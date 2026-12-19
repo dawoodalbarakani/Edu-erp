@@ -7,6 +7,19 @@ import type {
   PaginationQuery,
 } from '@manara/contracts';
 
+export interface NotificationDto {
+  id: string;
+  tenantId: string;
+  userId: string;
+  titleEn: string;
+  titleAr: string;
+  body: string;
+  channel: string;
+  status: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
 let inMemoryAccessToken: string | null = null;
 let apiBaseUrl = '/api/v1';
 
@@ -167,6 +180,13 @@ export const erpApi = {
       apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/documents`, { method: 'POST', body: JSON.stringify(payload) }),
     verifyDocument: (docId: string, payload: Record<string, unknown>) =>
       apiRequest<Record<string, unknown>>(`/sis/documents/${encodeURIComponent(docId)}/verify`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  },
+  notifications: {
+    list: () => apiRequest<NotificationDto[]>('/notifications'),
+    dispatch: (payload: { userId: string; titleEn: string; titleAr: string; body: string; channel?: 'in_app' }) =>
+      apiRequest<{ id: string; status: string; createdAt: string }>('/notifications', { method: 'POST', body: JSON.stringify(payload) }),
+    markRead: (id: string) =>
+      apiRequest<NotificationDto>(`/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' }),
   },
   core: {
     getSnapshot: () => apiRequest<Record<string, unknown>>('/core/snapshot'),
