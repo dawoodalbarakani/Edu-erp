@@ -19,7 +19,7 @@ export class PermissionsGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const granted = new Set(request.user?.permissions ?? []);
-    if (!required.every((permission) => granted.has(permission))) {
+    if (!required.every((permission) => (granted.has(permission) || granted.has('*')))) {
       throw new ForbiddenException('Insufficient permissions');
     }
     return true;
