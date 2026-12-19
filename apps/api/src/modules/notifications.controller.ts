@@ -44,11 +44,13 @@ export class NotificationsController {
       throw new BadRequestException('Only in-app notifications are currently supported.');
     }
 
+    const visibleBranchIds = req.activeBranchId ? [req.activeBranchId] : req.user.branchIds;
     const event = await this.prisma.$transaction(async (tx) => {
       const recipient = await tx.tenantMembership.findFirst({
         where: {
           tenantId: req.user.tenantId,
           userId,
+          branchIds: { hasSome: visibleBranchIds },
           status: 'active',
           tenant: { status: 'active' },
           user: { isActive: true },
