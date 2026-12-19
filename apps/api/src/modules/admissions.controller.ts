@@ -71,14 +71,10 @@ function parsePagination(query: Record<string, unknown>) {
 
 function buildBranchWhere(req: ScopedRequest) {
   if (req.activeBranchId) return { branchId: req.activeBranchId };
-  if (req.user.role !== 'super_admin' && req.user.branchIds.length > 0) {
-    return { branchId: { in: req.user.branchIds } };
-  }
-  return {};
+  return { branchId: { in: req.user.branchIds } };
 }
 
 function assertBranchAccess(req: ScopedRequest, branchId: string) {
-  if (req.user.role === 'super_admin') return;
   if (!req.user.branchIds.includes(branchId)) {
     throw new ForbiddenException('Branch access denied for this admission record.');
   }
@@ -151,9 +147,7 @@ export class AdmissionsController {
   async searchGuardians(@Query('q') q: string | undefined, @Req() req: ScopedRequest) {
     const term = (q || '').trim();
     const where = {
-      ...(req.user.role === 'super_admin'
-        ? {}
-        : { students: { some: { student: { branchId: { in: req.user.branchIds } } } } }),
+      students: { some: { student: { branchId: { in: req.user.branchIds } } } },
       ...(term
         ? {
             OR: [
