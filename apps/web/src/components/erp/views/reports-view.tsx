@@ -4,15 +4,31 @@ import * as React from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AlertTriangle, ArrowUpRight, Printer } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui/primitives';
-import { computeExecutiveKpis, computeFeeAgingReport, formatCurrency, formatNumber } from '@/lib/erp/domain';
-import { MONTHLY_ANALYTICS } from '@/lib/erp/seed-data';
+import { computeExecutiveKpis, computeFeeAgingReport, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { useErp } from '../store';
 
 export function ReportsView() {
   const { language, t, organization, branches, students, admissions, invoices, staff, alerts, selectedBranchId, setActiveSection, setFinanceTab, canAccess } = useErp();
-  const enrollmentTrend = React.useMemo(() => MONTHLY_ANALYTICS.map((row) => ({ month: language === 'ar' ? row.monthAr : row.monthEn, enrollment: row.enrollment, collected: Math.round(row.collected / 1000) })), [language]);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const enrollmentTrend = React.useMemo(() => {
+    const scopedStudents = filterByBranch(students, selectedBranchId);
+    const enrollmentYears = scopedStudents
+      .map((student) => student.enrolledDate.slice(0, 4))
+      .filter((year) => /^\\d{4}$/.test(year));
+    const latestYear = enrollmentYears.length > 0
+      ? Math.max(...enrollmentYears.map(Number))
+      : new Date().getUTCFullYear();
+
+    return Array.from({ length: 5 }, (_, index) => {
+      const year = String(latestYear - 4 + index);
+      return {
+        month: year,
+        enrollment: scopedStudents.filter((student) => student.enrolledDate.startsWith(year)).length,
+      };
+    });
+  }, [selectedBranchId, students]);
   const branchData = React.useMemo(() => branches.map((b) => { const bk = computeExecutiveKpis({ students, admissions, invoices, staff, branchId: b.id }); return { name: language === 'ar' ? b.cityAr : b.cityEn, attendance: bk.avgAttendance, collection: bk.collectionRate }; }), [admissions, branches, invoices, language, staff, students]);
-  const aging = React.useMemo(() => computeFeeAgingReport(invoices, '2026-12-19', selectedBranchId), [invoices, selectedBranchId]);
+  const aging = React.useMemo(() => computeFeeAgingReport(invoices, todayIso, selectedBranchId), [invoices, selectedBranchId, todayIso]);
 
   return (
     <div className="space-y-6">
@@ -74,7 +90,7 @@ export function ReportsView() {
               <AreaChart data={enrollmentTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="month" tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} width={48} domain={[1950, 2250]} />
+                <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} width={48} allowDecimals={false} />
                 <Tooltip contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '6px', fontSize: '12px' }} />
                 <Area type="monotone" dataKey="enrollment" name={t.nav.students} stroke="var(--primary)" fill="var(--accent)" strokeWidth={2} />
               </AreaChart>
