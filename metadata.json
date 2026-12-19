@@ -1,0 +1,6 @@
+{
+  "name": "Manara Education ERP",
+  "description": "Multilingual, multi-branch Education & School ERP platform for admissions, academics, attendance, grading, finance, accounting, HR, payroll, campus operations, and role portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
