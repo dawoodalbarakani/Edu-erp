@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { IsEmail, IsString, MinLength } from 'class-validator';
 import { AuthService } from './auth.service';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard, type VerifiedRequestUser } from '../../common/guards/auth.guards';
 
 class LoginDto {
@@ -31,16 +32,19 @@ export class AuthController {
   }
 
   @Post('bootstrap-admin')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   async bootstrapAdmin(@Body() dto: BootstrapAdminDto, @Res({ passthrough: true }) res: Response, @Req() req: Request) {
     return { success: true, data: await this.authService.bootstrapAdmin(dto, res, req) };
   }
 
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response, @Req() req: Request) {
     return { success: true, data: await this.authService.login(dto.email, dto.password, res, req) };
   }
 
   @Post('refresh')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return { success: true, data: await this.authService.rotateRefreshToken(req, res) };
   }
