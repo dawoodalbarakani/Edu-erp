@@ -42,7 +42,7 @@ jobs:
       - name: Run unit & architecture tests
         run: |
           pnpm test
-          pnpm exec tsx --test apps/api/src/common/guards/auth.guards.test.ts packages/metadata/src/metadata.test.ts packages/security/src/security.test.ts packages/kernel/src/kernel.test.ts packages/configuration/src/configuration.test.ts packages/workflows/src/workflows.test.ts packages/documents/src/documents.test.ts packages/reporting/src/reporting.test.ts packages/ui-platform/src/ui-platform.test.ts modules/school/src/school-module.test.ts
+          pnpm exec tsx --test packages/identity/src/identity.test.ts apps/api/src/common/guards/auth.guards.test.ts packages/metadata/src/metadata.test.ts packages/security/src/security.test.ts packages/kernel/src/kernel.test.ts packages/configuration/src/configuration.test.ts packages/workflows/src/workflows.test.ts packages/documents/src/documents.test.ts packages/reporting/src/reporting.test.ts packages/ui-platform/src/ui-platform.test.ts modules/school/src/school-module.test.ts
       - name: Validate CLI & module manifests
         run: |
           pnpm exec tsx apps/cli/src/main.ts doctor
