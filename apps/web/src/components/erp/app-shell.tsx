@@ -64,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (!mobileMenuOpen) return;
 
-    const closeButton = document.querySelector<HTMLButtonElement>('[data-mobile-nav-close]');
+    const closeButton = document.querySelector<HTMLButtonElement>('#mobile-navigation [data-mobile-nav-close]');
     closeButton?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
