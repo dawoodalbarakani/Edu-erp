@@ -7,6 +7,7 @@ import { detectTimetableConflict, filterByBranch, formatNumber } from '@/lib/erp
 import type { ClassSection, SubjectItem, TimetableSlot } from '@/lib/erp/types';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
+import { AcademicsSmartTab } from '@/modules/smart-school/academics-smart-tab';
 
 const DAYS: Array<'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu'> = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
 const DAY_LABELS_AR: Record<(typeof DAYS)[number], string> = { Sun: 'الأحد', Mon: 'الاثنين', Tue: 'الثلاثاء', Wed: 'الأربعاء', Thu: 'الخميس' };
@@ -170,6 +171,7 @@ export function AcademicsView() {
           <TabsTrigger value="classes">{t.academics.tabClasses}</TabsTrigger>
           <TabsTrigger value="subjects">{t.academics.tabSubjects}</TabsTrigger>
           <TabsTrigger value="timetable">{t.academics.tabTimetable}</TabsTrigger>
+          <TabsTrigger value="smartAdmin">{language === 'ar' ? 'الإدارة المدرسية المتقدمة' : 'Advanced Admin'}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="classes" className="space-y-4">
@@ -266,6 +268,10 @@ export function AcademicsView() {
               ))}</tbody>
             </table>
           </div>
+        </TabsContent>
+
+        <TabsContent value="smartAdmin">
+          <AcademicsSmartTab />
         </TabsContent>
       </Tabs>
 

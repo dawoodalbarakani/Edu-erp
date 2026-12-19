@@ -7,6 +7,7 @@ import { filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import type { InventoryItem, LibraryBook, MaintenanceTicket, PurchaseOrder, TransportRoute } from '@/lib/erp/types';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
+import { HousingAndLibraryTab } from '@/modules/smart-school/campus-smart-tabs';
 
 export function OperationsView() {
   const {
@@ -137,6 +138,7 @@ export function OperationsView() {
           <TabsTrigger value="inventory">{t.operations.tabInventory}</TabsTrigger>
           <TabsTrigger value="procurement">{t.operations.tabProcurement}</TabsTrigger>
           <TabsTrigger value="facilities">{t.operations.tabFacilities}</TabsTrigger>
+          <TabsTrigger value="housing">{language === 'ar' ? 'السكن واشتراكات المكتبة' : 'Housing & Library Subscriptions'}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="library" className="space-y-3">
@@ -162,6 +164,10 @@ export function OperationsView() {
         <TabsContent value="facilities" className="space-y-3">
           <div className="flex justify-end"><Button size="sm" onClick={() => { setTkForm({ titleAr: '', titleEn: '', location: '', branchId: defaultBranch, priority: 'medium', reportedDate: new Date().toISOString().slice(0, 10), status: 'open' }); setTkOpen(true); }}><Plus className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'فتح بلاغ صيانة' : 'Log Ticket'}</span></Button></div>
           <div className="rounded-lg border border-border bg-card overflow-x-auto"><table className="w-full text-sm border-collapse min-w-[700px]"><thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">#</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'البلاغ' : 'Ticket'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الموقع' : 'Location'}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead><tbody className="divide-y divide-border">{scopedTickets.map((tk) => (<tr key={tk.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{tk.ticketNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? tk.titleAr : tk.titleEn}</td><td dir="ltr" className="px-4 py-3 text-xs text-muted-foreground text-start">{tk.location}</td><td className="px-4 py-3"><StatusText tone={tk.status === 'resolved' ? 'success' : tk.priority === 'high' ? 'danger' : 'warning'} label={tkStatusLabel(tk.status)} /></td><td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{tk.status !== 'resolved' ? <Button variant="outline" size="sm" onClick={() => confirmOperation({ title: language === 'ar' ? 'تأكيد إغلاق البلاغ' : 'Confirm Ticket Resolution', description: language === 'ar' ? `إغلاق بلاغ الصيانة ${tk.ticketNo}؟` : `Mark maintenance ticket ${tk.ticketNo} as resolved?`, confirmLabel: t.operations.resolveTicket, destructive: false, onConfirm: async () => { await resolveTicket(tk.id); } })}>{t.operations.resolveTicket}</Button> : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setConfirmDelete({ type: 'tk', id: tk.id, label: tk.ticketNo })} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td></tr>))}</tbody></table></div>
+        </TabsContent>
+
+        <TabsContent value="housing">
+          <HousingAndLibraryTab />
         </TabsContent>
       </Tabs>
 

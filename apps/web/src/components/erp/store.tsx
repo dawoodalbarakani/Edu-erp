@@ -65,8 +65,8 @@ interface ErpContextValue {
   paymentReceipts: PaymentReceipt[];
   accounts: AccountItem[];
   journal: JournalEntry[];
-  financeTab: 'invoices' | 'feePlans' | 'reports' | 'journal' | 'accounts';
-  setFinanceTab: (tab: 'invoices' | 'feePlans' | 'reports' | 'journal' | 'accounts') => void;
+  financeTab: 'invoices' | 'feePlans' | 'reports' | 'journal' | 'accounts' | 'vouchers' | 'taxClosing';
+  setFinanceTab: (tab: 'invoices' | 'feePlans' | 'reports' | 'journal' | 'accounts' | 'vouchers' | 'taxClosing') => void;
   staff: StaffMember[];
   leaves: LeaveRequest[];
   library: LibraryBook[];
@@ -234,7 +234,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
   const [paymentReceipts, setPaymentReceipts] = React.useState<PaymentReceipt[]>(INITIAL_PAYMENT_RECEIPTS);
   const [accounts] = React.useState<AccountItem[]>(INITIAL_ACCOUNTS);
   const [journal, setJournal] = React.useState<JournalEntry[]>(INITIAL_JOURNAL);
-  const [financeTab, setFinanceTab] = React.useState<'invoices' | 'feePlans' | 'reports' | 'journal' | 'accounts'>('invoices');
+  const [financeTab, setFinanceTab] = React.useState<'invoices' | 'feePlans' | 'reports' | 'journal' | 'accounts' | 'vouchers' | 'taxClosing'>('invoices');
   const [staff, setStaff] = React.useState<StaffMember[]>(INITIAL_STAFF);
   const [leaves, setLeaves] = React.useState<LeaveRequest[]>(INITIAL_LEAVES);
   const [library, setLibrary] = React.useState<LibraryBook[]>(INITIAL_LIBRARY);

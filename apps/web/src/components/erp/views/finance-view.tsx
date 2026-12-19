@@ -17,6 +17,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/components/ui/primitives';
+import { TaxDiscountClosingTab, VouchersAndGlTab } from '@/modules/smart-school/finance-smart-tabs';
 import {
   calculateInvoiceBalance,
   calculateInvoiceNetAmount,
@@ -358,6 +359,8 @@ export function FinanceView() {
           <TabsTrigger value="reports">{t.finance.tabReports}</TabsTrigger>
           <TabsTrigger value="journal">{t.finance.tabJournal}</TabsTrigger>
           <TabsTrigger value="accounts">{t.finance.tabAccounts}</TabsTrigger>
+          <TabsTrigger value="vouchers">{isAr ? 'السندات والعملات' : 'Vouchers & GL'}</TabsTrigger>
+          <TabsTrigger value="taxClosing">{isAr ? 'الضرائب والإقفال' : 'Tax & Closing'}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="invoices">
@@ -448,6 +451,14 @@ export function FinanceView() {
               </tbody>
             </table>
           </div>
+        </TabsContent>
+
+        <TabsContent value="vouchers">
+          <VouchersAndGlTab />
+        </TabsContent>
+
+        <TabsContent value="taxClosing">
+          <TaxDiscountClosingTab />
         </TabsContent>
       </Tabs>
 

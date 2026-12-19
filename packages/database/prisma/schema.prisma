@@ -1900,3 +1900,704 @@ model OutboxEvent {
   @@index([tenantId, status, nextRetryAt])
   @@index([aggregateType, aggregateId])
 }
+
+// =========================================================================
+// Smart School Manual Extensions (Additive Models — Chapters 1 to 6)
+// =========================================================================
+
+model AcademicDepartment {
+  id         String   @id @default(cuid())
+  tenantId   String
+  code       String
+  nameAr     String
+  nameEn     String
+  branchId   String
+  headNameAr String
+  headNameEn String
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, branchId])
+}
+
+model SchoolBuilding {
+  id          String   @id @default(cuid())
+  tenantId    String
+  nameAr      String
+  nameEn      String
+  description String   @default("")
+  branchId    String
+  floorsCount Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, branchId])
+}
+
+model SubjectCategory {
+  id        String   @id @default(cuid())
+  tenantId  String
+  nameAr    String
+  nameEn    String
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model YearworkCriterion {
+  id           String  @id @default(cuid())
+  tenantId     String
+  sortOrder    Int
+  alias        String
+  nameAr       String
+  nameEn       String
+  defaultScore Float   @default(0)
+  isActive     Boolean @default(true)
+
+  @@index([tenantId, sortOrder])
+}
+
+model KgEvaluationCriterion {
+  id        String @id @default(cuid())
+  tenantId  String
+  sortOrder Int
+  alias     String
+  nameAr    String
+  nameEn    String
+
+  @@index([tenantId, sortOrder])
+}
+
+model SubjectGradeWeight {
+  id                    String  @id @default(cuid())
+  tenantId              String
+  termName              String
+  gradeLevel            String
+  subjectCode           String
+  subjectAr             String
+  subjectEn             String
+  optional              Boolean @default(false)
+  activityOnly          Boolean @default(false)
+  addToTotal            Boolean @default(true)
+  addToCertificate      Boolean @default(true)
+  weeklyHours           Int     @default(4)
+  periodPassScore       Float   @default(0)
+  periodExamScore       Float   @default(0)
+  periodCourseworkScore Float   @default(0)
+  termPassScore         Float   @default(0)
+  termExamScore         Float   @default(0)
+  termCourseworkScore   Float   @default(0)
+
+  @@index([tenantId, gradeLevel, subjectCode])
+}
+
+model PeriodCoverage {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  branchId            String
+  date                DateTime
+  day                 String
+  period              Int
+  gradeLevel          String
+  section             String
+  subjectAr           String
+  subjectEn           String
+  absentTeacherAr     String
+  absentTeacherEn     String
+  substituteTeacherAr String
+  substituteTeacherEn String
+  notified            Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  @@index([tenantId, branchId, date])
+}
+
+model TeacherReplacementLog {
+  id                     String   @id @default(cuid())
+  tenantId               String
+  date                   DateTime @default(now())
+  fromTeacherAr          String
+  fromTeacherEn          String
+  toTeacherAr            String
+  toTeacherEn            String
+  transferredClasses     Int      @default(0)
+  transferredSlots       Int      @default(0)
+  transferredAssignments Int      @default(0)
+  transferredExams       Int      @default(0)
+
+  @@index([tenantId])
+}
+
+model AcademicMonth {
+  id       String   @id @default(cuid())
+  tenantId String
+  termName String
+  nameAr   String
+  nameEn   String
+  fromDate DateTime
+  toDate   DateTime
+
+  @@index([tenantId, termName])
+}
+
+model ExamCommittee {
+  id          String   @id @default(cuid())
+  tenantId    String
+  termName    String
+  committeeNo Int
+  mode        String   @default("auto")
+  maxCapacity Int      @default(15)
+  gradeLevels String[]
+  studentIds  String[]
+  room        String
+
+  @@unique([tenantId, termName, committeeNo])
+}
+
+model SeatingAssignment {
+  id            String  @id @default(cuid())
+  tenantId      String
+  studentId     String
+  studentNo     String
+  studentNameAr String
+  studentNameEn String
+  gradeLevel    String
+  section       String
+  committeeNo   Int
+  seatNo        String
+  isMinisterial Boolean @default(false)
+  secretCode    String?
+
+  @@index([tenantId, committeeNo])
+  @@index([tenantId, seatNo])
+}
+
+model CommitteeInvigilator {
+  id            String   @id @default(cuid())
+  tenantId      String
+  committeeNo   Int
+  examTitle     String
+  subjectAr     String
+  subjectEn     String
+  invigilatorAr String
+  invigilatorEn String
+  date          DateTime
+  startTime     String
+  endTime       String
+
+  @@index([tenantId, committeeNo, date])
+}
+
+model CommitteeAttendance {
+  id            String   @id @default(cuid())
+  tenantId      String
+  committeeNo   Int
+  examTitle     String
+  date          DateTime
+  studentId     String
+  seatNo        String
+  studentNameAr String
+  studentNameEn String
+  status        String   @default("present")
+
+  @@index([tenantId, committeeNo, date])
+}
+
+model UnregisteredExamStudent {
+  id            String @id @default(cuid())
+  tenantId      String
+  studentId     String
+  studentNameAr String
+  studentNameEn String
+  gradeLevel    String
+  termName      String
+  reason        String
+  decision      String @default("pending")
+  notes         String @default("")
+
+  @@index([tenantId, termName])
+}
+
+model GradeAuditLog {
+  id            String   @id @default(cuid())
+  tenantId      String
+  timestamp     DateTime @default(now())
+  actorName     String
+  examTitle     String
+  studentId     String
+  studentNameAr String
+  subjectAr     String
+  previousScore Float
+  newScore      Float
+
+  @@index([tenantId, studentId])
+}
+
+model PromotionBatch {
+  id           String   @id @default(cuid())
+  tenantId     String
+  date         DateTime @default(now())
+  type         String
+  fromGrade    String
+  toGrade      String
+  studentCount Int
+  passedOnly   Boolean  @default(true)
+
+  @@index([tenantId])
+}
+
+model LessonResource {
+  id             String   @id @default(cuid())
+  tenantId       String
+  kind           String   @default("lesson")
+  gradeLevel     String
+  section        String
+  subjectAr      String
+  subjectEn      String
+  titleAr        String
+  titleEn        String
+  description    String   @default("")
+  publishDate    DateTime
+  videoUrl       String?
+  attachmentName String?
+  viewsCount     Int      @default(0)
+
+  @@index([tenantId, gradeLevel, section])
+}
+
+model StudyMemo {
+  id         String   @id @default(cuid())
+  tenantId   String
+  titleAr    String
+  titleEn    String
+  gradeLevel String
+  section    String
+  subjectAr  String
+  date       DateTime
+  fileName   String
+  viewsCount Int      @default(0)
+
+  @@index([tenantId, gradeLevel])
+}
+
+model HomeworkAssignment {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  titleAr            String
+  titleEn            String
+  description        String   @default("")
+  gradeLevel         String
+  section            String
+  subjectAr          String
+  mode               String   @default("online")
+  publishDate        DateTime
+  dueDate            DateTime
+  gradingDate        DateTime
+  answerRevealDate   DateTime
+  submittedStudentIds String[]
+  verifiedStudentIds  String[]
+
+  @@index([tenantId, gradeLevel, dueDate])
+}
+
+model StudentTask {
+  id               String   @id @default(cuid())
+  tenantId         String
+  titleAr          String
+  titleEn          String
+  details          String   @default("")
+  gradeLevel       String
+  section          String
+  subjectAr        String
+  publishDate      DateTime
+  dueDate          DateTime
+  submissionsCount Int      @default(0)
+
+  @@index([tenantId, gradeLevel])
+}
+
+model OnlineExam {
+  id                    String               @id @default(cuid())
+  tenantId              String
+  titleAr               String
+  titleEn               String
+  examType              String               @default("coursework")
+  gradeLevel            String
+  section               String
+  subjectAr             String
+  startDate             DateTime
+  endDate               DateTime
+  durationMinutes       Int                  @default(20)
+  passScore             Float                @default(10)
+  totalScore            Float                @default(20)
+  showResultAfterSubmit Boolean              @default(true)
+  attemptsCount         Int                  @default(0)
+  questions             OnlineExamQuestion[]
+
+  @@index([tenantId, gradeLevel])
+}
+
+model OnlineExamQuestion {
+  id                 String     @id @default(cuid())
+  onlineExamId       String
+  typeLabel          String
+  kind               String
+  promptAr           String
+  promptEn           String
+  marks              Float
+  options            String[]
+  correctOptions     String[]
+  acceptedTextValues String[]
+  onlineExam         OnlineExam @relation(fields: [onlineExamId], references: [id], onDelete: Cascade)
+
+  @@index([onlineExamId])
+}
+
+model ManualQuiz {
+  id            String   @id @default(cuid())
+  tenantId      String
+  titleAr       String
+  titleEn       String
+  gradeLevel    String
+  section       String
+  subjectAr     String
+  date          DateTime
+  passScore     Float
+  totalScore    Float
+  scoresEntered Boolean  @default(false)
+
+  @@index([tenantId, gradeLevel])
+}
+
+model TeacherLessonPrep {
+  id         String   @id @default(cuid())
+  tenantId   String
+  teacherAr  String
+  teacherEn  String
+  gradeLevel String
+  section    String
+  subjectAr  String
+  titleAr    String
+  summary    String
+  date       DateTime
+
+  @@index([tenantId, gradeLevel])
+}
+
+model SupervisorEvaluation {
+  id               String   @id @default(cuid())
+  tenantId         String
+  supervisorNameAr String
+  supervisorNameEn String
+  teacherNameAr    String
+  teacherNameEn    String
+  date             DateTime
+  titleAr          String
+  description      String
+  rating           String
+
+  @@index([tenantId, teacherNameEn])
+}
+
+model VirtualClassroomSession {
+  id          String   @id @default(cuid())
+  tenantId    String
+  provider    String
+  titleAr     String
+  subjectAr   String
+  gradeLevel  String
+  section     String
+  scheduledAt DateTime
+  joinUrl     String
+
+  @@index([tenantId, provider])
+}
+
+model CurrencyRate {
+  id       String  @id @default(cuid())
+  tenantId String
+  code     String
+  nameAr   String
+  nameEn   String
+  symbol   String
+  subUnit  String
+  isLocal  Boolean @default(false)
+  rate     Float
+  minRate  Float
+  maxRate  Float
+  active   Boolean @default(true)
+
+  @@unique([tenantId, code])
+}
+
+model AccountGroup {
+  id           String   @id @default(cuid())
+  tenantId     String
+  nameAr       String
+  nameEn       String
+  accountCodes String[]
+
+  @@index([tenantId])
+}
+
+model VoucherType {
+  id              String  @id @default(cuid())
+  tenantId        String
+  code            String
+  nameAr          String
+  nameEn          String
+  category        String
+  isDefault       Boolean @default(false)
+  hasTransactions Boolean @default(false)
+
+  @@unique([tenantId, code])
+}
+
+model OpeningBalance {
+  id            String @id @default(cuid())
+  tenantId      String
+  accountCode   String
+  accountNameAr String
+  currency      String
+  fxRate        Float  @default(1)
+  localDebit    Float  @default(0)
+  localCredit   Float  @default(0)
+  foreignDebit  Float  @default(0)
+  foreignCredit Float  @default(0)
+
+  @@index([tenantId, accountCode])
+}
+
+model VoucherRecord {
+  id              String   @id @default(cuid())
+  tenantId        String
+  voucherNo       String
+  recordKind      String
+  direction       String
+  method          String
+  bankChannel     String?
+  treasuryAccount String
+  partyName       String
+  currency        String
+  fxRate          Float    @default(1)
+  amount          Float
+  costCenter      String
+  reference       String   @default("")
+  description     String
+  date            DateTime
+  status          String   @default("draft")
+  sourceRequestNo String?
+  linesJson       Json
+
+  @@unique([tenantId, voucherNo])
+  @@index([tenantId, status, direction])
+}
+
+model TaxDefinition {
+  id               String  @id @default(cuid())
+  tenantId         String
+  nameAr           String
+  nameEn           String
+  authorityNameAr  String
+  liabilityAccount String
+  defaultRatePct   Float   @default(0)
+  exempt           Boolean @default(false)
+
+  @@index([tenantId])
+}
+
+model DiscountCode {
+  id       String  @id @default(cuid())
+  tenantId String
+  code     String
+  nameAr   String
+  nameEn   String
+  kind     String
+  value    Float
+  active   Boolean @default(true)
+
+  @@unique([tenantId, code])
+}
+
+model SalesReturn {
+  id            String   @id @default(cuid())
+  tenantId      String
+  returnNo      String
+  invoiceNo     String
+  studentNameAr String
+  description   String
+  amount        Float
+  date          DateTime
+
+  @@unique([tenantId, returnNo])
+}
+
+model BankDepositNotice {
+  id            String   @id @default(cuid())
+  tenantId      String
+  noticeNo      String
+  studentNameAr String
+  gradeLevel    String
+  bankName      String
+  amount        Float
+  date          DateTime
+  validUntil    DateTime
+
+  @@unique([tenantId, noticeNo])
+}
+
+model FiscalClosingRecord {
+  id                 String   @id @default(cuid())
+  tenantId           String
+  periodLabel        String
+  scope              String
+  closingAccountCode String
+  byCurrency         Boolean  @default(false)
+  netProfitOrLoss    Float
+  closedAt           DateTime @default(now())
+
+  @@index([tenantId, periodLabel])
+}
+
+model SchoolNewsItem {
+  id         String   @id @default(cuid())
+  tenantId   String
+  titleAr    String
+  titleEn    String
+  audience   String   @default("all")
+  date       DateTime
+  active     Boolean  @default(true)
+  viewsCount Int      @default(0)
+
+  @@index([tenantId, active])
+}
+
+model SchoolEventItem {
+  id         String   @id @default(cuid())
+  tenantId   String
+  titleAr    String
+  titleEn    String
+  locationAr String
+  locationEn String
+  audience   String   @default("all")
+  date       DateTime
+  active     Boolean  @default(true)
+  viewsCount Int      @default(0)
+
+  @@index([tenantId, active])
+}
+
+model MediaAlbum {
+  id          String @id @default(cuid())
+  tenantId    String
+  titleAr     String
+  titleEn     String
+  description String @default("")
+  itemsCount  Int    @default(0)
+  type        String @default("photo")
+
+  @@index([tenantId])
+}
+
+model OpinionPoll {
+  id       String              @id @default(cuid())
+  tenantId String
+  titleAr  String
+  titleEn  String
+  audience String              @default("all")
+  active   Boolean             @default(false)
+  comments String[]
+  options  OpinionPollOption[]
+
+  @@index([tenantId, active])
+}
+
+model OpinionPollOption {
+  id      String      @id @default(cuid())
+  pollId  String
+  labelAr String
+  labelEn String
+  votes   Int         @default(0)
+  poll    OpinionPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+
+  @@index([pollId])
+}
+
+model StaticCmsPage {
+  id       String  @id @default(cuid())
+  tenantId String
+  titleAr  String
+  titleEn  String
+  bodyAr   String
+  active   Boolean @default(true)
+
+  @@index([tenantId])
+}
+
+model ContactInquiry {
+  id       String   @id @default(cuid())
+  tenantId String
+  name     String
+  email    String
+  phone    String
+  subject  String
+  message  String
+  date     DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model StudentDormitory {
+  id            String   @id @default(cuid())
+  tenantId      String
+  nameAr        String
+  nameEn        String
+  type          String
+  address       String
+  supervisorAr  String
+  capacity      Int      @default(20)
+  residentNames String[]
+
+  @@index([tenantId])
+}
+
+model LibrarySubscription {
+  id           String  @id @default(cuid())
+  tenantId     String
+  memberNo     String
+  memberNameAr String
+  memberNameEn String
+  role         String  @default("student")
+  active       Boolean @default(true)
+
+  @@unique([tenantId, memberNo])
+}
+
+model LibraryBorrowRecord {
+  id           String    @id @default(cuid())
+  tenantId     String
+  borrowCode   String
+  bookId       String
+  bookTitleAr  String
+  memberNo     String
+  memberNameAr String
+  borrowDate   DateTime
+  dueDate      DateTime
+  returnedDate DateTime?
+
+  @@unique([tenantId, borrowCode])
+  @@index([tenantId, bookId])
+}
+
+model ReportHeaderConfig {
+  id              String   @id @default(cuid())
+  tenantId        String   @unique
+  rightLines      String[]
+  leftLines       String[]
+  signaturesTitle String
+  signaturesJson  Json
+  updatedAt       DateTime @updatedAt
+}
+

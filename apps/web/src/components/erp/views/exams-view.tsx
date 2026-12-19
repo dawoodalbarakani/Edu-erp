@@ -7,6 +7,8 @@ import { calculateGradeTotal, calculateLetterGrade, calculateWeightedGpa, filter
 import type { ExamScheduleItem } from '@/lib/erp/types';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
+import { ControlRoomTab } from '@/modules/smart-school/control-room-tab';
+import { LmsTab } from '@/modules/smart-school/lms-tab';
 
 export function ExamsView() {
   const { language, t, organization, branches, students, grades, examSchedule, selectedBranchId, updateGradeScore, addExamSchedule, updateExamSchedule, deleteExamSchedule } = useErp();
@@ -67,7 +69,13 @@ export function ExamsView() {
     <div className="space-y-6">
       <PageHeader title={t.exams.title} subtitle={t.exams.subtitle} />
       <Tabs defaultValue="scores">
-        <TabsList className="no-print"><TabsTrigger value="scores">{t.exams.tabScores}</TabsTrigger><TabsTrigger value="schedule">{t.exams.tabSchedule}</TabsTrigger><TabsTrigger value="reportCard">{t.exams.tabReportCard}</TabsTrigger></TabsList>
+        <TabsList className="no-print">
+          <TabsTrigger value="scores">{t.exams.tabScores}</TabsTrigger>
+          <TabsTrigger value="schedule">{t.exams.tabSchedule}</TabsTrigger>
+          <TabsTrigger value="reportCard">{t.exams.tabReportCard}</TabsTrigger>
+          <TabsTrigger value="controlRoom">{language === 'ar' ? 'الكنترول واللجان' : 'Control Room'}</TabsTrigger>
+          <TabsTrigger value="lms">{language === 'ar' ? 'منصة التعلم (LMS)' : 'LMS & E-Learning'}</TabsTrigger>
+        </TabsList>
         <TabsContent value="scores">
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[760px]">
@@ -146,6 +154,12 @@ export function ExamsView() {
               </CardContent>
             </Card>
           ) : null}
+        </TabsContent>
+        <TabsContent value="controlRoom">
+          <ControlRoomTab />
+        </TabsContent>
+        <TabsContent value="lms">
+          <LmsTab />
         </TabsContent>
       </Tabs>
 

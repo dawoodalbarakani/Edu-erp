@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpRight, Printer } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui/primitives';
 import { computeExecutiveKpis, computeFeeAgingReport, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { useErp } from '../store';
+import { ReportsSmartTab } from '@/modules/smart-school/reports-smart-tab';
 
 export function ReportsView() {
   const { language, t, organization, branches, students, admissions, invoices, staff, alerts, selectedBranchId, setActiveSection, setFinanceTab, canAccess } = useErp();
@@ -49,8 +50,8 @@ export function ReportsView() {
       />
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'حالية (غير مستحقة)' : 'Current Receivables'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--success)] tabular-nums">{formatCurrency(aging.current, organization.currency, language)}</div></CardContent></Card>
-        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة ١ – ٣٠ يوماً' : '1–30 Days Overdue'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--warning)] tabular-nums">{formatCurrency(aging.days_1_30, organization.currency, language)}</div></CardContent></Card>
-        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة ٣١ – ٦٠ يوماً' : '31–60 Days Overdue'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--danger)] tabular-nums">{formatCurrency(aging.days_31_60, organization.currency, language)}</div></CardContent></Card>
+        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة 1 – 30 يوماً' : '1–30 Days Overdue'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--warning)] tabular-nums">{formatCurrency(aging.days_1_30, organization.currency, language)}</div></CardContent></Card>
+        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة 31 – 60 يوماً' : '31–60 Days Overdue'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--danger)] tabular-nums">{formatCurrency(aging.days_31_60, organization.currency, language)}</div></CardContent></Card>
         <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'إجمالي الذمم المفتوحة' : 'Total Open Receivables'}</div><div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatCurrency(aging.totalReceivable, organization.currency, language)}</div></CardContent></Card>
       </div>
 
@@ -122,6 +123,7 @@ export function ReportsView() {
           </table>
         </div>
       </Card>
+      <ReportsSmartTab />
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { WorkflowsApprovalsPage } from '@/modules/core/components/workflows-appr
 import { StudioBatchIoPage } from '@/modules/core/components/studio-batch-io-page';
 import { ObservabilityPage } from '@/modules/core/components/observability-page';
 import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
+import { SmartSchoolProvider } from '@/modules/smart-school/use-smart-school-store';
 import { GuardiansPage } from '@/modules/sis/components/guardians-page';
 import { BehaviorPage } from '@/modules/sis/components/behavior-page';
 import { HealthPage } from '@/modules/sis/components/health-page';
@@ -223,7 +224,9 @@ export function ErpWorkspace({ initialRole }: { initialRole?: SystemRole } = {})
         <OperationConfirmProvider>
           <CoreProvider>
             <SisProvider>
-              <WorkspaceRouter />
+              <SmartSchoolProvider>
+                <WorkspaceRouter />
+              </SmartSchoolProvider>
             </SisProvider>
           </CoreProvider>
         </OperationConfirmProvider>

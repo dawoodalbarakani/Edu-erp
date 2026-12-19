@@ -8,7 +8,7 @@
     "build": "vite build --config apps/web/vite.config.ts",
     "start": "vite preview --config apps/web/vite.config.ts --port 3000 --host 0.0.0.0",
     "lint": "eslint apps/web/src packages/domain/src packages/core/src packages/modules/sis/src packages/ui/src packages/contracts/src packages/api-client/src",
-    "test": "tsx --test packages/domain/src/domain.test.ts packages/core/src/core.test.ts packages/modules/sis/src/sis.test.ts",
+    "test": "tsx --test packages/domain/src/domain.test.ts packages/domain/src/smart-school.test.ts packages/core/src/core.test.ts packages/modules/sis/src/sis.test.ts",
     "test:ui": "vitest run",
     "typecheck": "tsc --noEmit",
     "turbo:build": "turbo run build",

@@ -10,6 +10,7 @@ import { useAuth } from '@/modules/auth/auth-provider';
 import type { Announcement, DocumentItem } from '@/lib/erp/types';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
+import { PortalCmsTab } from '@/modules/smart-school/campus-smart-tabs';
 
 export function CommunicationView() {
   const { language, t, announcements, documents, selectedBranchId, addAnnouncement, updateAnnouncement, deleteAnnouncement, addDocument, deleteDocument } = useErp();
@@ -89,7 +90,12 @@ export function CommunicationView() {
         }
       />
       <Tabs defaultValue="announcements">
-        <TabsList><TabsTrigger value="announcements">{t.communication.tabAnnouncements}</TabsTrigger><TabsTrigger value="documents">{t.communication.tabDocuments}</TabsTrigger>{isAuthenticated ? <TabsTrigger value="notifications">{language === 'ar' ? 'الإشعارات' : 'Notifications'}</TabsTrigger> : null}</TabsList>
+        <TabsList>
+          <TabsTrigger value="announcements">{t.communication.tabAnnouncements}</TabsTrigger>
+          <TabsTrigger value="documents">{t.communication.tabDocuments}</TabsTrigger>
+          {isAuthenticated ? <TabsTrigger value="notifications">{language === 'ar' ? 'الإشعارات' : 'Notifications'}</TabsTrigger> : null}
+          <TabsTrigger value="portal">{language === 'ar' ? 'البوابة الإعلامية والاستطلاعات' : 'Portal CMS & Polls'}</TabsTrigger>
+        </TabsList>
         <TabsContent value="announcements" className="space-y-4">
           {scopedAnnouncements.map((item) => (
             <Card key={item.id}>
@@ -127,6 +133,9 @@ export function CommunicationView() {
             ))}
           </TabsContent>
         ) : null}
+        <TabsContent value="portal">
+          <PortalCmsTab />
+        </TabsContent>
       </Tabs>
 
       <Dialog open={open} onOpenChange={setOpen}>
