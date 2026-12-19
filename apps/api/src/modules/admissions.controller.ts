@@ -147,6 +147,7 @@ export class AdmissionsController {
   async searchGuardians(@Query('q') q: string | undefined, @Req() req: ScopedRequest) {
     const term = (q || '').trim();
     const where = {
+      tenantId: req.user.tenantId,
       students: { some: { student: { branchId: { in: req.user.branchIds } } } },
       ...(term
         ? {
