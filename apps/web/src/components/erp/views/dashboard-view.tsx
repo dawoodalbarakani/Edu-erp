@@ -4,13 +4,12 @@ import * as React from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowUpRight, CalendarCheck2, Check, GraduationCap, Megaphone, Plus, Receipt, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, KpiTile, StatusText } from '@/components/ui/primitives';
-import { computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
-import { MONTHLY_ANALYTICS } from '@/lib/erp/seed-data';
+import { calculateInvoiceNetAmount, computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { useErp } from '../store';
 
 export function DashboardView() {
   const {
-    language, t, organization, branches, students, admissions, invoices, staff, leaves,
+    language, t, organization, branches, students, admissions, invoices, paymentReceipts, staff, leaves,
     purchaseOrders, auditLogs, selectedBranchId, setActiveSection, convertAdmissionToStudent,
     updateLeaveStatus, approvePurchaseOrder,
   } = useErp();
@@ -21,7 +20,29 @@ export function DashboardView() {
   const pendingAdmissions = React.useMemo(() => filterByBranch(admissions, selectedBranchId).filter((a) => a.stage === 'approved'), [admissions, selectedBranchId]);
   const pendingPos = React.useMemo(() => filterByBranch(purchaseOrders, selectedBranchId).filter((p) => p.status === 'pending'), [purchaseOrders, selectedBranchId]);
 
-  const chartData = React.useMemo(() => MONTHLY_ANALYTICS.map((row) => ({ month: language === 'ar' ? row.monthAr : row.monthEn, collected: Math.round(row.collected / 1000), billed: Math.round(row.billed / 1000) })), [language]);
+  const chartData = React.useMemo(() => {
+    const scopedInvoices = filterByBranch(invoices, selectedBranchId);
+    const scopedReceipts = filterByBranch(paymentReceipts, selectedBranchId);
+    const activityDates = [
+      ...scopedInvoices.map((invoice) => invoice.dueDate),
+      ...scopedReceipts.map((receipt) => receipt.paidAt),
+    ].filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
+    const latestDate = activityDates.at(-1);
+    const anchor = latestDate ? new Date(`${latestDate.slice(0, 7)}-01T00:00:00Z`) : new Date();
+    const monthKeys = Array.from({ length: 4 }, (_, index) => {
+      const date = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 3 + index, 1));
+      return {
+        key: date.toISOString().slice(0, 7),
+        label: new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', { month: 'short', timeZone: 'UTC' }).format(date),
+      };
+    });
+
+    return monthKeys.map(({ key, label }) => ({
+      month: label,
+      billed: Math.round(scopedInvoices.filter((invoice) => invoice.dueDate.startsWith(key)).reduce((total, invoice) => total + calculateInvoiceNetAmount(invoice), 0) / 1000),
+      collected: Math.round(scopedReceipts.filter((receipt) => receipt.paidAt.startsWith(key)).reduce((total, receipt) => total + receipt.amount, 0) / 1000),
+    }));
+  }, [invoices, language, paymentReceipts, selectedBranchId]);
   const branchSummary = React.useMemo(() => scopedBranches.map((branch) => ({ branch, ...computeExecutiveKpis({ students, admissions, invoices, staff, branchId: branch.id }) })), [admissions, invoices, scopedBranches, staff, students]);
 
   return (
