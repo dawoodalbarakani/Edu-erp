@@ -4,13 +4,14 @@
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/apps/worker/src/main.js",
+    "start": "node --import tsx dist/apps/worker/src/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {
     "@manara/database": "workspace:*",
     "bullmq": "^5.45.1",
-    "ioredis": "^5.6.0"
+    "ioredis": "^5.6.0",
+    "tsx": "^4.20.6"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
