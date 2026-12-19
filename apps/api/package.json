@@ -38,7 +38,17 @@
     "@momken/module-base": "workspace:*",
     "@momken/module-party": "workspace:*",
     "@momken/module-school": "workspace:*",
-    "@momken/module-inventory": "workspace:*"
+    "@momken/module-inventory": "workspace:*",
+    "@momken/identity": "workspace:*",
+    "@momken/shared": "workspace:*",
+    "@momken/localization": "workspace:*",
+    "@momken/workflows": "workspace:*",
+    "@momken/documents": "workspace:*",
+    "@momken/reporting": "workspace:*",
+    "@momken/messaging": "workspace:*",
+    "@momken/audit": "workspace:*",
+    "@momken/sdk": "workspace:*",
+    "@momken/testing": "workspace:*"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.5",
