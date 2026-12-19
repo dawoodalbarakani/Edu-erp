@@ -34,3 +34,7 @@ jobs:
           pnpm exec tsx apps/cli/src/main.ts module validate
       - name: Build web frontend
         run: pnpm run build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run browser end-to-end tests
+        run: pnpm run test:e2e
