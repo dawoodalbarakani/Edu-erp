@@ -109,6 +109,7 @@ CREATE TABLE "IrField" (
   "fieldType" TEXT NOT NULL,
   "required" BOOLEAN NOT NULL DEFAULT false,
   "searchable" BOOLEAN NOT NULL DEFAULT false,
+  "isCustom" BOOLEAN NOT NULL DEFAULT false,
   "min" DOUBLE PRECISION,
   "max" DOUBLE PRECISION,
   "computedExpr" TEXT,
