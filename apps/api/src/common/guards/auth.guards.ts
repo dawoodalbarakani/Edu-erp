@@ -70,10 +70,16 @@ export class BranchScopeGuard implements CanActivate {
     const queryBranch = typeof request.query?.branchId === 'string' ? request.query.branchId : undefined;
     const requestedBranch = (typeof headerBranch === 'string' && headerBranch) || queryBranch;
 
+    if (user.role !== 'super_admin' && user.branchIds.length === 0) {
+      throw new ForbiddenException('No branch access is assigned to this account.');
+    }
+
     if (!requestedBranch || requestedBranch === 'all') {
       if (user.role !== 'super_admin' && user.branchIds.length === 1) {
         request.activeBranchId = user.branchIds[0];
       }
+      // Multi-branch users are scoped by controllers to their assigned branchIds.
+      // Never interpret an empty branch list as unrestricted access.
       return true;
     }
 
