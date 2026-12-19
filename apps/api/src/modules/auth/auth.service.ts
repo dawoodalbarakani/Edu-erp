@@ -36,7 +36,10 @@ export class AuthService {
     if (!superAdminRole) {
       throw new ConflictException('System roles are not seeded yet.');
     }
-    const branches = await this.prisma.branch.findMany({ select: { id: true } });
+    const tenant = await this.prisma.tenant.findFirst({ where: { code: 'MANARA-TENANT', status: 'active' } });
+    if (!tenant) throw new ConflictException('The default tenant is not provisioned. Run the database seed first.');
+    const branches = await this.prisma.branch.findMany({ where: { organization: { tenantId: tenant.id } }, select: { id: true } });
+    const branchIds = branches.map((branch) => branch.id);
 
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -47,6 +50,16 @@ export class AuthService {
           roles: { create: { roleId: superAdminRole.id } },
           branches: {
             create: branches.map((b, idx) => ({ branchId: b.id, isDefault: idx === 0 })),
+          },
+          tenantMemberships: {
+            create: {
+              tenantId: tenant.id,
+              roleCodes: ['super_admin'],
+              branchIds,
+              defaultBranchId: branchIds[0] ?? null,
+              isDefaultTenant: true,
+              status: 'active',
+            },
           },
         },
       });
@@ -114,20 +127,27 @@ export class AuthService {
       include: {
         roles: { include: { role: { include: { permissions: { include: { permission: true } } } } } },
         branches: true,
+        tenantMemberships: { where: { status: 'active' }, include: { tenant: true } },
       },
     });
     if (!user) throw new UnauthorizedException('Account no longer exists.');
+    const membership = user.tenantMemberships.find((item) => item.isDefaultTenant) ?? user.tenantMemberships[0];
+    if (!membership || membership.tenant.status !== 'active') {
+      throw new UnauthorizedException('No active tenant membership is assigned to this account.');
+    }
     const permissions = Array.from(
       new Set(user.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.code)))
     );
     const defaultBranch = user.branches.find((b) => b.isDefault)?.branchId ?? user.branches[0]?.branchId ?? null;
     return {
       id: user.id,
+      tenantId: membership.tenantId,
+      tenantCode: membership.tenant.code,
       email: user.email,
       displayName: user.displayName,
       role: user.roles[0]?.role.code ?? 'parent',
-      branchIds: user.branches.map((b) => b.branchId),
-      defaultBranchId: defaultBranch,
+      branchIds: membership.branchIds,
+      defaultBranchId: membership.defaultBranchId ?? defaultBranch,
       preferredLanguage: user.preferredLanguage === 'en' ? 'en' : 'ar',
       permissions,
     };
@@ -138,6 +158,9 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync(
       {
         sub: sessionUser.id,
+        tenantId: sessionUser.tenantId,
+        tenantCode: sessionUser.tenantCode,
+        displayName: sessionUser.displayName,
         email: sessionUser.email,
         role: sessionUser.role,
         permissions: sessionUser.permissions,
