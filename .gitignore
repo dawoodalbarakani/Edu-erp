@@ -1,7 +1,13 @@
 node_modules/
+**/node_modules/
 .next/
+**/.next/
+dist/
+**/dist/
 coverage/
 .DS_Store
 *.log
 .env*
 !.env.example
+!.env.development.example
+!.env.production.example
