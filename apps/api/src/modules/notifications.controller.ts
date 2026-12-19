@@ -6,7 +6,7 @@ import { PrismaService } from '../infrastructure/database/prisma.service';
 import { BranchScopeGuard, JwtAuthGuard, PermissionsGuard, type VerifiedRequestUser } from '../common/guards/auth.guards';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 
-type ScopedRequest = Request & { user: VerifiedRequestUser; correlationId?: string };
+type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
 @ApiTags('Notifications')
 @ApiBearerAuth()
