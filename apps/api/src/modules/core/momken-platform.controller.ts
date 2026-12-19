@@ -400,7 +400,7 @@ export class MomkenPlatformController {
       tenantId: document.tenantId,
       moduleCode: document.moduleCode,
       modelCode: document.modelCode,
-      version: document.activeVersion,
+      version: (document.draftSchemaJson as { version?: number } | null)?.version ?? document.activeVersion,
       status: document.status,
       updatedAt: document.updatedAt.toISOString(),
       versions: document.versions.map((version) => ({ version: version.version, publishedBy: version.publishedBy, changelog: version.changelog, createdAt: version.createdAt.toISOString() })),
@@ -500,7 +500,7 @@ export class MomkenPlatformController {
     if (!version) throw new NotFoundException('UI document version not found.');
     const rolled = await this.prisma.uiDocument.update({
       where: { id: document.id },
-      data: { activeVersion: version.version, status: 'published', publishedSchemaJson: version.schemaJson as Prisma.InputJsonValue, draftSchemaJson: null, draftUpdatedAt: null },
+      data: { activeVersion: version.version, status: 'published', publishedSchemaJson: version.schemaJson as Prisma.InputJsonValue, draftSchemaJson: Prisma.DbNull, draftUpdatedAt: null },
     });
     return { success: true, data: { document: rolled, version }, correlationId: req.correlationId };
   }
