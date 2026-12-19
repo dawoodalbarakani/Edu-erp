@@ -7,5 +7,11 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@momken/sdk": "workspace:*",
+    "@momken/metadata": "workspace:*",
+    "@momken/ui-platform": "workspace:*",
+    "@momken/workflows": "workspace:*"
   }
 }
