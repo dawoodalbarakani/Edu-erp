@@ -15,7 +15,10 @@ class LoginDto {
   password!: string;
 }
 
-class BootstrapAdminDto extends LoginDto {
+class BootstrapAdminDto {
+  @IsEmail()
+  email!: string;
+
   @IsString()
   @MinLength(12)
   password!: string;
