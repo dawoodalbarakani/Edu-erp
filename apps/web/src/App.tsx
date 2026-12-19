@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './modules/auth/auth-provider';
 import { BootstrapPage, LoginPage } from './modules/auth/auth-pages';
 import { ErpWorkspace } from './components/erp/erp-workspace';
-import type { SystemRole } from './lib/erp/types';
+import type { SystemRole } from '@/lib/erp/types';
 
 function AuthenticatedRoutes() {
   const { required, user, loading, needsBootstrap, error } = useAuth();
