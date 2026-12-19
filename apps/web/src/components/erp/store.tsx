@@ -264,7 +264,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [initialRole]);
 
   React.useEffect(() => {
     if (initialRole) setActiveRoleState(initialRole);
