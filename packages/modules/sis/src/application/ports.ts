@@ -13,12 +13,12 @@ import type {
 export interface SisRepositoryPort {
   findStudentById(studentId: string): Promise<Student | null>;
   listStudents(branchId?: string): Promise<Student[]>;
-  listGuardians(): Promise<Guardian[]>;
+  listGuardians(branchIds?: string[]): Promise<Guardian[]>;
   createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian>;
   linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student>;
   unlinkStudentGuardian(studentId: string, guardianId: string): Promise<Student>;
 
-  listBehaviorRecords(studentId?: string, branchId?: string): Promise<StudentBehaviorRecord[]>;
+  listBehaviorRecords(studentId?: string, branchScope?: string | string[]): Promise<StudentBehaviorRecord[]>;
   createBehaviorRecord(input: Omit<StudentBehaviorRecord, 'id'>): Promise<StudentBehaviorRecord>;
   updateBehaviorStatus(id: string, status: StudentBehaviorRecord['status'], actionTaken?: string): Promise<StudentBehaviorRecord>;
 
