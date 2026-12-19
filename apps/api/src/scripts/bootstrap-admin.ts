@@ -39,7 +39,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
-  await prisma.$transaction(async (tx) => {
+  const setup = await prisma.$transaction(async (tx) => {
     const organization = await tx.organization.create({
       data: {
         name: orgName,

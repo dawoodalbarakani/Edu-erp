@@ -40,8 +40,9 @@ services:
       API_PORT: 4000
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       REDIS_URL: redis://redis:6379
-      AUTH_ORGANIZATION_ID: ${AUTH_ORGANIZATION_ID:?Set AUTH_ORGANIZATION_ID}
+      AUTH_ORGANIZATION_ID: ${AUTH_ORGANIZATION_ID:-}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+    command: ["sh", "-c", "pnpm --filter @edu-erp/database prisma:migrate:deploy && pnpm --filter @edu-erp/api start"]
     depends_on:
       postgres:
         condition: service_healthy
