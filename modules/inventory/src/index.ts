@@ -1,7 +1,7 @@
 import { defineErpModule } from '@momken/sdk';
 import type { IrModelDef } from '@momken/metadata';
 import type { ModelStateMachineDef } from '@momken/workflows';
-import type { UiDocumentSchema } from '@momken/ui-platform';
+import type { UiDocumentSchema } from '@momken/ui-platform/schema';
 
 export const inventoryItemModel: IrModelDef = {
   code: 'inventory.item',
