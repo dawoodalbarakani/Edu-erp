@@ -36,7 +36,7 @@ import {
 import {
   uiDocumentSchema,
   validateUiDocumentAgainstModel,
-} from '@momken/ui-platform';
+} from '@momken/ui-platform/schema';
 import { baseModuleManifest } from '@momken/module-base';
 import { partyModuleManifest } from '@momken/module-party';
 import { schoolModuleManifest } from '@momken/module-school';
