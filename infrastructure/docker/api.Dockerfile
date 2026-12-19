@@ -13,6 +13,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 RUN addgroup -S erp && adduser -S erp -G erp
 COPY --from=builder --chown=erp:erp /app/node_modules ./node_modules
+COPY --from=builder --chown=erp:erp /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=builder --chown=erp:erp /app/packages ./packages
 COPY --from=builder --chown=erp:erp /app/modules ./modules
 COPY --from=builder --chown=erp:erp /app/apps/api/dist ./apps/api/dist
