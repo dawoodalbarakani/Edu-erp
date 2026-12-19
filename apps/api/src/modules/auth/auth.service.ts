@@ -27,10 +27,6 @@ export class AuthService {
   }
 
   async bootstrapAdmin(input: { email: string; displayName: string; password: string }, res: Response, req: Request): Promise<AuthTokenResponse> {
-    const existing = await this.prisma.user.count();
-    if (existing > 0) {
-      throw new ConflictException('Initial administrator has already been configured.');
-    }
     const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
     const superAdminRole = await this.prisma.role.findUnique({ where: { code: 'super_admin' } });
     if (!superAdminRole) {
@@ -42,6 +38,9 @@ export class AuthService {
     const branchIds = branches.map((branch) => branch.id);
 
     const user = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(741852963)`;
+      const existing = await tx.user.count();
+      if (existing > 0) throw new ConflictException('Initial administrator has already been configured.');
       const created = await tx.user.create({
         data: {
           email: input.email.trim().toLowerCase(),
@@ -130,7 +129,7 @@ export class AuthService {
         tenantMemberships: { where: { status: 'active' }, include: { tenant: true } },
       },
     });
-    if (!user) throw new UnauthorizedException('Account no longer exists.');
+    if (!user || !user.isActive) throw new UnauthorizedException('Account is unavailable.');
     const membership = user.tenantMemberships.find((item) => item.isDefaultTenant) ?? user.tenantMemberships[0];
     if (!membership || membership.tenant.status !== 'active') {
       throw new UnauthorizedException('No active tenant membership is assigned to this account.');
@@ -139,7 +138,10 @@ export class AuthService {
     const permissions = Array.from(
       new Set(tenantRoles.flatMap((userRole) => userRole.role.permissions.map((rp) => rp.permission.code)))
     );
-    const defaultBranch = user.branches.find((b) => b.isDefault)?.branchId ?? user.branches[0]?.branchId ?? null;
+    const preferredBranch = user.branches.find((b) => b.isDefault)?.branchId ?? user.branches[0]?.branchId ?? null;
+    const defaultBranch = preferredBranch && membership.branchIds.includes(preferredBranch)
+      ? preferredBranch
+      : membership.branchIds[0] ?? null;
     return {
       id: user.id,
       tenantId: membership.tenantId,
@@ -171,7 +173,8 @@ export class AuthService {
     );
 
     const rawRefresh = randomBytes(48).toString('base64url');
-    const newSession = await this.prisma.session.create({
+    const newSession = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.session.create({
       data: {
         userId,
         refreshTokenHash: sha256(rawRefresh),
@@ -180,13 +183,14 @@ export class AuthService {
         ipAddress: req.ip,
       },
     });
-
-    if (revokePreviousId) {
-      await this.prisma.session.update({
-        where: { id: revokePreviousId },
-        data: { revokedAt: new Date(), replacedById: newSession.id },
-      });
-    }
+      if (revokePreviousId) {
+        await tx.session.update({
+          where: { id: revokePreviousId },
+          data: { revokedAt: new Date(), replacedById: created.id },
+        });
+      }
+      return created;
+    });
 
     res.cookie(REFRESH_COOKIE, rawRefresh, { ...this.cookieOptions(), maxAge: REFRESH_TTL_MS });
     return { accessToken, expiresInSeconds: ACCESS_TTL_SECONDS, user: sessionUser };
