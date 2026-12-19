@@ -66,6 +66,21 @@
       ],
       "@manara/sis/prisma": [
         "../../packages/modules/sis/src/infrastructure/prisma-sis.repository.ts"
+      ],
+      "@momken/ui-platform": [
+        "../../packages/ui-platform/src/index.ts"
+      ],
+      "@momken/module-base": [
+        "../../modules/base/src/index.ts"
+      ],
+      "@momken/module-party": [
+        "../../modules/party/src/index.ts"
+      ],
+      "@momken/module-school": [
+        "../../modules/school/src/index.ts"
+      ],
+      "@momken/module-inventory": [
+        "../../modules/inventory/src/index.ts"
       ]
     },
     "rootDir": "./src"
