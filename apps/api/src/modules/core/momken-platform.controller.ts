@@ -83,9 +83,11 @@ export class MomkenPlatformController {
         this.uiDocs.publish(doc.code, 'system@momken.erp', 'Initial seed');
       }
     }
-    const masterKey =
-      process.env.SECRETS_MASTER_KEY || 'momken-dev-master-key-change-in-prod-32';
-    this.vault = new SecretsVault(masterKey);
+    const configuredMasterKey = process.env.SECRETS_MASTER_KEY;
+    if (process.env.NODE_ENV === 'production' && (!configuredMasterKey || configuredMasterKey.length < 32)) {
+      throw new Error('SECRETS_MASTER_KEY must be configured with at least 32 characters in production.');
+    }
+    this.vault = new SecretsVault(configuredMasterKey || 'momken-dev-master-key-change-in-prod-32');
   }
 
   private resolveTenantId(req: ScopedRequest): string {
