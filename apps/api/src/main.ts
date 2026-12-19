@@ -1,13 +1,13 @@
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, {
-    bufferLogs: true,
-  });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
 
   app.use(helmet());
   app.setGlobalPrefix('api/v1');
@@ -21,7 +21,20 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  const port = Number(process.env.API_PORT ?? 4000);
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle('Edu-ERP API')
+    .setDescription('Education ERP API for a single institution with multiple branches.')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('api/docs', app, document, {
+    jsonDocumentUrl: 'api/docs-json',
+    swaggerOptions: { persistAuthorization: false },
+  });
+
+  const config = app.get(ConfigService);
+  const port = config.get<number>('API_PORT', 4000);
   await app.listen(port, '0.0.0.0');
 }
 
