@@ -41,6 +41,7 @@ model Organization {
   sequences           Sequence[]
   notificationTpls    NotificationTemplate[]
   documents           Document[]
+  @@index([tenantId])
 }
 
 model OrganizationSettings {
@@ -466,6 +467,7 @@ model Guardian {
 
   @@index([phone])
   @@index([email])
+  @@index([tenantId])
 }
 
 model StudentGuardian {
