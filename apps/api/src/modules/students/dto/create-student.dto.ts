@@ -1,17 +1,5 @@
+import { StudentGender, StudentStatus } from '@edu-erp/database';
 import { IsDateString, IsEmail, IsEnum, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
-
-export enum StudentStatusDto {
-  ACTIVE = 'ACTIVE',
-  INACTIVE = 'INACTIVE',
-  GRADUATED = 'GRADUATED',
-  TRANSFERRED = 'TRANSFERRED',
-}
-
-export enum StudentGenderDto {
-  MALE = 'MALE',
-  FEMALE = 'FEMALE',
-  OTHER = 'OTHER',
-}
 
 export class CreateStudentDto {
   @IsString() @MinLength(1) @MaxLength(40)
@@ -44,8 +32,8 @@ export class CreateStudentDto {
   @IsOptional() @IsEmail() @MaxLength(180)
   guardianEmail?: string;
 
-  @IsOptional() @IsEnum(StudentGenderDto)
-  gender?: StudentGenderDto;
+  @IsOptional() @IsEnum(StudentGender)
+  gender?: StudentGender;
 
   @IsOptional() @IsDateString()
   dateOfBirth?: string;
@@ -53,8 +41,8 @@ export class CreateStudentDto {
   @IsOptional() @IsDateString()
   enrolledAt?: string;
 
-  @IsOptional() @IsEnum(StudentStatusDto)
-  status?: StudentStatusDto;
+  @IsOptional() @IsEnum(StudentStatus)
+  status?: StudentStatus;
 
   @IsOptional() @IsNumber() @Min(0) @Max(100)
   gpa?: number;
