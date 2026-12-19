@@ -56,7 +56,7 @@ export class SisController {
   @Get('students/:id/360')
   @RequirePermissions('students.read')
   async getStudent360(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const bundle = await this.useCases.getStudent360(id, req.user.role as SystemRole);
+    const bundle = await this.useCases.getStudent360(id, req.user.role as SystemRole, req.user.tenantId, req.user.branchIds);
     if (!bundle) throw new NotFoundException('Student not found.');
     assertBranchAccess(req, bundle.student.branchId);
     return { success: true, data: bundle, correlationId: req.correlationId };
