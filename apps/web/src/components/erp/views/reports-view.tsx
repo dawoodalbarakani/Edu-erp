@@ -14,7 +14,7 @@ export function ReportsView() {
     const scopedStudents = filterByBranch(students, selectedBranchId);
     const enrollmentYears = scopedStudents
       .map((student) => student.enrolledDate.slice(0, 4))
-      .filter((year) => /^\\d{4}$/.test(year));
+      .filter((year) => /^\d{4}$/.test(year));
     const latestYear = enrollmentYears.length > 0
       ? Math.max(...enrollmentYears.map(Number))
       : new Date().getUTCFullYear();
