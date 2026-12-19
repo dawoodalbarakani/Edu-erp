@@ -207,13 +207,13 @@ function parseInitialRoute(): { section: NavSectionId; studentId: string | null 
   return known.includes(seg) ? { section: seg, studentId: null } : { section: 'dashboard', studentId: null };
 }
 
-export function ErpProvider({ children }: { children: React.ReactNode }) {
+export function ErpProvider({ children, initialRole }: { children: React.ReactNode; initialRole?: SystemRole }) {
   const [language, setLanguageState] = React.useState<Language>('ar');
   const [theme, setTheme] = React.useState<ThemeSettings>(INITIAL_THEME_SETTINGS);
   const [activeSection, setActiveSection] = React.useState<NavSectionId>(() => parseInitialRoute().section);
   const [selectedStudent360Id, setSelectedStudent360Id] = React.useState<string | null>(() => parseInitialRoute().studentId);
   const [selectedBranchId, setSelectedBranchId] = React.useState<string>('all');
-  const [activeRole, setActiveRoleState] = React.useState<SystemRole>('super_admin');
+  const [activeRole, setActiveRoleState] = React.useState<SystemRole>(initialRole ?? 'super_admin');
   const [readAlertIds, setReadAlertIds] = React.useState<string[]>([]);
   const [commandOpen, setCommandOpen] = React.useState<boolean>(false);
   const [dataHydrated, setDataHydrated] = React.useState<boolean>(false);
@@ -258,13 +258,17 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         if (parsed.language === 'ar' || parsed.language === 'en') setLanguageState(parsed.language);
         if (parsed.theme) setTheme((prev) => ({ ...prev, ...parsed.theme }));
         if (Array.isArray(parsed.readAlertIds)) setReadAlertIds(parsed.readAlertIds);
-        if (parsed.activeRole) setActiveRoleState(parsed.activeRole);
+        if (!initialRole && parsed.activeRole) setActiveRoleState(parsed.activeRole);
       } catch {
         // ignore invalid stored prefs
       }
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  React.useEffect(() => {
+    if (initialRole) setActiveRoleState(initialRole);
+  }, [initialRole]);
 
   React.useEffect(() => {
     const root = document.documentElement;
