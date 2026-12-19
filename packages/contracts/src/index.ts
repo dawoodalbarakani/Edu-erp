@@ -34,6 +34,8 @@ export interface PaginationMeta {
 
 export interface AuthSessionUser {
   id: string;
+  tenantId: string;
+  tenantCode: string;
   email: string;
   displayName: string;
   role: string;
