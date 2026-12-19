@@ -267,10 +267,6 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
   }, [initialRole]);
 
   React.useEffect(() => {
-    if (initialRole) setActiveRoleState(initialRole);
-  }, [initialRole]);
-
-  React.useEffect(() => {
     const root = document.documentElement;
     root.lang = language;
     root.dir = language === 'ar' ? 'rtl' : 'ltr';
