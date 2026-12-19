@@ -215,7 +215,7 @@ async function main() {
       moduleCode: 'inventory',
       labelEn: 'Inventory Stock Item',
       labelAr: 'صنف مخزني',
-      isDynamicOnly: false,
+      isDynamicOnly: true,
       supportsAudit: true,
       supportsWorkflow: true,
       supportsCustomFields: true,
