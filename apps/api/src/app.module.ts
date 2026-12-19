@@ -10,6 +10,7 @@ import { HealthController } from './health/health.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { AdmissionsController } from './modules/admissions.controller';
+import { NotificationsController } from './modules/notifications.controller';
 import { CoreModule } from './modules/core/core.module';
 import { SisModule } from './modules/sis/sis.module';
 import {
@@ -33,6 +34,7 @@ const jwtFallbackSecret = randomBytes(32).toString('hex');
   controllers: [
     HealthController,
     AuthController,
+    NotificationsController,
     AccessControlController,
     OrganizationController,
     BranchesController,
