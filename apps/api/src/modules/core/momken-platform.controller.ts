@@ -33,7 +33,6 @@ import {
   type IrRecordRule,
 } from '@momken/security';
 import {
-  UiDocumentRegistry,
   UiDocumentSchema,
   validateUiDocumentAgainstModel,
 } from '@momken/ui-platform';
@@ -64,7 +63,6 @@ type ScopedRequest = Request & {
 export class MomkenPlatformController {
   private readonly kernel: ErpKernel;
   private readonly models = new MetadataModelRegistry();
-  private readonly uiDocsByTenant = new Map<string, UiDocumentRegistry>();
   private readonly vault: SecretsVault;
 
   constructor(private readonly prisma: PrismaService) {
@@ -132,15 +130,6 @@ export class MomkenPlatformController {
       select: { id: true },
     });
     if (!installation) throw new ForbiddenException('The requested module is not installed for this tenant.');
-  }
-
-  private getTenantUiDocs(tenantId: string): UiDocumentRegistry {
-    let registry = this.uiDocsByTenant.get(tenantId);
-    if (!registry) {
-      registry = new UiDocumentRegistry();
-      this.uiDocsByTenant.set(tenantId, registry);
-    }
-    return registry;
   }
 
   private resolveTenantId(req: ScopedRequest): string {
@@ -397,11 +386,25 @@ export class MomkenPlatformController {
   @Get('ui-documents')
   @RequirePermissions('settings.read')
   async listUiDocuments(@Req() req: ScopedRequest) {
-    return {
-      success: true,
-      data: this.getTenantUiDocs(this.resolveTenantId(req)).list(),
-      correlationId: req.correlationId,
-    };
+    const tenantId = this.resolveTenantId(req);
+    const documents = await this.prisma.uiDocument.findMany({
+      where: { tenantId },
+      include: { versions: { orderBy: { version: 'desc' } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const data = documents.map((document) => ({
+      ...((document.draftSchemaJson ?? document.publishedSchemaJson ?? {}) as Record<string, unknown>),
+      id: document.id,
+      code: document.code,
+      tenantId: document.tenantId,
+      moduleCode: document.moduleCode,
+      modelCode: document.modelCode,
+      version: document.activeVersion,
+      status: document.status,
+      updatedAt: document.updatedAt.toISOString(),
+      versions: document.versions.map((version) => ({ version: version.version, publishedBy: version.publishedBy, changelog: version.changelog, createdAt: version.createdAt.toISOString() })),
+    }));
+    return { success: true, data, correlationId: req.correlationId };
   }
 
   @Put('ui-documents/:code/draft')
@@ -426,8 +429,33 @@ export class MomkenPlatformController {
     if (!validation.valid) {
       throw new BadRequestException(validation.errors.join('; '));
     }
-    const entry = this.getTenantUiDocs(tenantId).saveDraft({ ...parsed.data, tenantId, code });
-    return { success: true, data: entry, correlationId: req.correlationId };
+    const draft = { ...parsed.data, tenantId, code, version: 0, status: 'draft' as const };
+    const saved = await this.prisma.uiDocument.upsert({
+      where: { tenantId_code: { tenantId, code } },
+      update: {
+        moduleCode: model.moduleCode,
+        modelCode: model.code,
+        kind: parsed.data.viewType,
+        titleEn: parsed.data.titleEn,
+        titleAr: parsed.data.titleAr,
+        status: 'draft',
+        draftSchemaJson: draft as never,
+        draftUpdatedAt: new Date(),
+      },
+      create: {
+        tenantId,
+        code,
+        moduleCode: model.moduleCode,
+        modelCode: model.code,
+        kind: parsed.data.viewType,
+        titleEn: parsed.data.titleEn,
+        titleAr: parsed.data.titleAr,
+        status: 'draft',
+        activeVersion: 0,
+        draftSchemaJson: draft as never,
+      },
+    });
+    return { success: true, data: { ...draft, id: saved.id, updatedAt: saved.updatedAt.toISOString() }, correlationId: req.correlationId };
   }
 
   @Post('ui-documents/:code/publish')
@@ -437,12 +465,22 @@ export class MomkenPlatformController {
     @Body() body: { changelog?: string },
     @Req() req: ScopedRequest
   ) {
-    try {
-      const version = this.getTenantUiDocs(this.resolveTenantId(req)).publish(code, req.user.email, body?.changelog || '');
-      return { success: true, data: version, correlationId: req.correlationId };
-    } catch (err) {
-      throw new BadRequestException(err instanceof Error ? err.message : 'Unable to publish UIDocument.');
-    }
+    const tenantId = this.resolveTenantId(req);
+    const document = await this.prisma.uiDocument.findUnique({ where: { tenantId_code: { tenantId, code } } });
+    if (!document || !document.draftSchemaJson) throw new NotFoundException('UI document draft not found.');
+    const versionNumber = document.activeVersion + 1;
+    const publishedSchema = { ...(document.draftSchemaJson as Record<string, unknown>), version: versionNumber, status: 'published' };
+    const result = await this.prisma.$transaction(async (tx) => {
+      const version = await tx.uiDocumentVersion.create({
+        data: { documentId: document.id, version: versionNumber, schemaJson: publishedSchema, publishedBy: req.user.email, changelog: body?.changelog || '' },
+      });
+      const updated = await tx.uiDocument.update({
+        where: { id: document.id },
+        data: { activeVersion: versionNumber, status: 'published', publishedSchemaJson: publishedSchema, draftSchemaJson: null, draftUpdatedAt: null },
+      });
+      return { document: updated, version };
+    });
+    return { success: true, data: { document: result.document, version: result.version }, correlationId: req.correlationId };
   }
 
   @Post('ui-documents/:code/rollback')
@@ -452,12 +490,18 @@ export class MomkenPlatformController {
     @Body() body: { version: number },
     @Req() req: ScopedRequest
   ) {
-    try {
-      const rolled = this.getTenantUiDocs(this.resolveTenantId(req)).rollback(code, Number(body.version));
-      return { success: true, data: rolled, correlationId: req.correlationId };
-    } catch (err) {
-      throw new BadRequestException(err instanceof Error ? err.message : 'Unable to rollback UIDocument.');
-    }
+    const tenantId = this.resolveTenantId(req);
+    const document = await this.prisma.uiDocument.findUnique({ where: { tenantId_code: { tenantId, code } } });
+    if (!document) throw new NotFoundException('UI document not found.');
+    const version = await this.prisma.uiDocumentVersion.findUnique({
+      where: { documentId_version: { documentId: document.id, version: Number(body.version) } },
+    });
+    if (!version) throw new NotFoundException('UI document version not found.');
+    const rolled = await this.prisma.uiDocument.update({
+      where: { id: document.id },
+      data: { activeVersion: version.version, status: 'published', publishedSchemaJson: version.schemaJson, draftSchemaJson: null, draftUpdatedAt: null },
+    });
+    return { success: true, data: { document: rolled, version }, correlationId: req.correlationId };
   }
 
   @Get('secrets')
