@@ -184,10 +184,11 @@ export class AuthService {
       },
     });
       if (revokePreviousId) {
-        await tx.session.update({
-          where: { id: revokePreviousId },
+        const revoked = await tx.session.updateMany({
+          where: { id: revokePreviousId, revokedAt: null, expiresAt: { gt: new Date() } },
           data: { revokedAt: new Date(), replacedById: created.id },
         });
+        if (revoked.count !== 1) throw new UnauthorizedException('Refresh session has already been rotated or revoked.');
       }
       return created;
     });
@@ -214,14 +215,14 @@ export class AuthService {
     if (origin && host) {
       try {
         const parsed = new URL(origin);
-        if (parsed.host !== host && !hasCustomHeader) {
+        if (parsed.host !== host) {
           throw new UnauthorizedException('Invalid request origin.');
         }
       } catch {
         throw new UnauthorizedException('Invalid request origin.');
       }
-    } else if (!hasCustomHeader) {
-      throw new UnauthorizedException('Missing CSRF verification header.');
+    } else if (!hasCustomHeader || req.headers['sec-fetch-site'] === 'cross-site') {
+      throw new UnauthorizedException('Missing or invalid CSRF verification context.');
     }
   }
 }
