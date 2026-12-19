@@ -64,7 +64,8 @@
       "@momken/testing": [
         "../../packages/testing/src/index.ts"
       ]
-    }
+    },
+    "rootDir": "./src"
   },
   "include": [
     "src/**/*.ts"
