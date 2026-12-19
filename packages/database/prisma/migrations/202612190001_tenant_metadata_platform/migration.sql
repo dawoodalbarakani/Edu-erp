@@ -28,6 +28,17 @@ ALTER TABLE "Organization" ALTER COLUMN "tenantId" SET NOT NULL;
 ALTER TABLE "Organization" ADD CONSTRAINT "Organization_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE INDEX "Organization_tenantId_idx" ON "Organization"("tenantId");
 
+ALTER TABLE "Guardian" ADD COLUMN "tenantId" TEXT;
+UPDATE "Guardian" g
+SET "tenantId" = COALESCE(
+  (SELECT o."tenantId" FROM "StudentGuardian" sg JOIN "Student" s ON s."id" = sg."studentId" JOIN "Branch" b ON b."id" = s."branchId" JOIN "Organization" o ON o."id" = b."organizationId" WHERE sg."guardianId" = g."id" LIMIT 1),
+  (SELECT o."tenantId" FROM "AdmissionGuardian" ag JOIN "Admission" a ON a."id" = ag."admissionId" JOIN "Branch" b ON b."id" = a."branchId" JOIN "Organization" o ON o."id" = b."organizationId" WHERE ag."guardianId" = g."id" LIMIT 1),
+  (SELECT "id" FROM "Tenant" WHERE "code" = 'MANARA-TENANT')
+);
+ALTER TABLE "Guardian" ALTER COLUMN "tenantId" SET NOT NULL;
+ALTER TABLE "Guardian" ADD CONSTRAINT "Guardian_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+CREATE INDEX "Guardian_tenantId_idx" ON "Guardian"("tenantId");
+
 CREATE TABLE "TenantMembership" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,
