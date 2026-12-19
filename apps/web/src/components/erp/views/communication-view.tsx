@@ -4,6 +4,9 @@ import * as React from 'react';
 import { FileText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@/components/ui/primitives';
 import { filterByBranch, formatNumber } from '@/lib/erp/domain';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { erpApi } from '@manara/api-client';
+import { useAuth } from '@/modules/auth/auth-provider';
 import type { Announcement, DocumentItem } from '@/lib/erp/types';
 import { useErp } from '../store';
 
@@ -15,6 +18,10 @@ export function CommunicationView() {
   const [docOpen, setDocOpen] = React.useState(false);
   const [docForm, setDocForm] = React.useState({ code: '', titleAr: '', titleEn: '', category: 'policy' as DocumentItem['category'], fileType: 'PDF' as DocumentItem['fileType'], sizeKb: '480' });
   const [delTarget, setDelTarget] = React.useState<{ kind: 'ann' | 'doc'; id: string; label: string } | null>(null);
+  const { isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
+  const notificationsQuery = useQuery({ queryKey: ['notifications', 'inbox'], queryFn: async () => (await erpApi.notifications.list()).data, enabled: isAuthenticated, staleTime: 30_000 });
+  const markNotificationRead = useMutation({ mutationFn: (id: string) => erpApi.notifications.markRead(id), onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications', 'inbox'] }) });
 
   const scopedAnnouncements = React.useMemo(() => filterByBranch(announcements, selectedBranchId), [announcements, selectedBranchId]);
   const scopedDocuments = React.useMemo(() => filterByBranch(documents, selectedBranchId), [documents, selectedBranchId]);
@@ -63,7 +70,7 @@ export function CommunicationView() {
         }
       />
       <Tabs defaultValue="announcements">
-        <TabsList><TabsTrigger value="announcements">{t.communication.tabAnnouncements}</TabsTrigger><TabsTrigger value="documents">{t.communication.tabDocuments}</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="announcements">{t.communication.tabAnnouncements}</TabsTrigger><TabsTrigger value="documents">{t.communication.tabDocuments}</TabsTrigger>{isAuthenticated ? <TabsTrigger value="notifications">{language === 'ar' ? 'الإشعارات' : 'Notifications'}</TabsTrigger> : null}</TabsList>
         <TabsContent value="announcements" className="space-y-4">
           {scopedAnnouncements.map((item) => (
             <Card key={item.id}>
@@ -82,6 +89,25 @@ export function CommunicationView() {
         <TabsContent value="documents">
           <div className="rounded-lg border border-border bg-card overflow-x-auto"><table className="w-full text-sm border-collapse min-w-[660px]"><thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الرمز' : 'Code'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الوثيقة' : 'Document'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'النوع' : 'Type'}</th><th className="px-4 py-2.5 text-end font-medium">{language === 'ar' ? 'الحجم' : 'Size'}</th><th className="px-4 py-2.5 text-start font-medium">{t.date}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead><tbody className="divide-y divide-border">{scopedDocuments.map((docItem) => (<tr key={docItem.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{docItem.code}</td><td className="px-4 py-3 font-medium"><span className="inline-flex items-center gap-2"><FileText className="h-4 w-4 text-primary shrink-0" /><span>{language === 'ar' ? docItem.titleAr : docItem.titleEn}</span></span></td><td dir="ltr" className="px-4 py-3 text-xs font-mono text-start">{docItem.fileType}</td><td className="px-4 py-3 text-end tabular-nums text-xs text-muted-foreground">{formatNumber(docItem.sizeKb, language)} KB</td><td dir="ltr" className="px-4 py-3 text-xs tabular-nums text-muted-foreground text-start">{docItem.updatedDate}</td><td className="px-4 py-3 text-end"><Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDelTarget({ kind: 'doc', id: docItem.id, label: docItem.code })} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></td></tr>))}</tbody></table></div>
         </TabsContent>
+        {isAuthenticated ? (
+          <TabsContent value="notifications" className="space-y-3">
+            {notificationsQuery.isLoading ? <p className="text-sm text-muted-foreground">{language === 'ar' ? 'جارٍ تحميل الإشعارات…' : 'Loading notifications…'}</p> : null}
+            {notificationsQuery.isError ? <p role="alert" className="text-sm text-destructive">{language === 'ar' ? 'تعذر تحميل الإشعارات.' : 'Unable to load notifications.'}</p> : null}
+            {!notificationsQuery.isLoading && !notificationsQuery.isError && (notificationsQuery.data?.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">{language === 'ar' ? 'لا توجد إشعارات.' : 'No notifications yet.'}</p> : null}
+            {notificationsQuery.data?.map((notification) => (
+              <Card key={notification.id}>
+                <CardContent className="flex items-start justify-between gap-3 p-4">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium text-sm">{language === 'ar' ? notification.titleAr : notification.titleEn}</p>
+                    <p className="text-sm text-muted-foreground whitespace-pre-wrap">{notification.body}</p>
+                    <p className="text-xs text-muted-foreground" dir="ltr">{new Date(notification.createdAt).toLocaleString(language === 'ar' ? 'ar' : 'en')}</p>
+                  </div>
+                  {notification.readAt ? <span className="text-xs text-muted-foreground">{language === 'ar' ? 'مقروء' : 'Read'}</span> : <Button size="sm" variant="outline" disabled={markNotificationRead.isPending} onClick={() => markNotificationRead.mutate(notification.id)}>{language === 'ar' ? 'تحديد كمقروء' : 'Mark read'}</Button>}
+                </CardContent>
+              </Card>
+            ))}
+          </TabsContent>
+        ) : null}
       </Tabs>
 
       <Dialog open={open} onOpenChange={setOpen}>
