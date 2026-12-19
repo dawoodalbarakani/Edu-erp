@@ -7,6 +7,7 @@ type BootstrapCredentials = Credentials & { displayName: string };
 type AuthContextValue = {
   required: boolean;
   user: AuthSessionUser | null;
+  isAuthenticated: boolean;
   loading: boolean;
   needsBootstrap: boolean;
   error: string | null;
@@ -98,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = React.useMemo<AuthContextValue>(() => ({
     required: authRequired,
     user,
+    isAuthenticated: Boolean(user),
     loading,
     needsBootstrap,
     error,
