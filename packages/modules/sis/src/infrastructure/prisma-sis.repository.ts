@@ -77,8 +77,8 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return rows.map((r: Record<string, unknown>) => mapPrismaStudent(r));
   }
 
-  async listGuardians(branchIds?: string[]): Promise<Guardian[]> {
-    const where = branchIds ? { students: { some: { student: { branchId: { in: branchIds } } } } } : {};
+  async listGuardians(tenantId: string, branchIds: string[]): Promise<Guardian[]> {
+    const where = { tenantId, students: { some: { student: { branchId: { in: branchIds } } } } };
     const rows = await this.prisma.guardian.findMany({ where, orderBy: { createdAt: 'desc' } });
     return rows.map((g: Record<string, unknown>) => ({
       id: String(g.id),
@@ -92,9 +92,10 @@ export class PrismaSisRepository implements SisRepositoryPort {
     }));
   }
 
-  async createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian> {
+  async createGuardian(input: Omit<Guardian, 'id'>, tenantId: string): Promise<Guardian> {
     const created = await this.prisma.guardian.create({
       data: {
+        tenantId,
         fullNameEn: input.fullNameEn.trim(),
         fullNameAr: input.fullNameAr.trim(),
         phone: input.phone.trim(),
@@ -258,10 +259,11 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return this.prisma.clinicVisit.create({ data: input });
   }
 
-  async listStudentDocuments(studentId?: string, branchId?: string): Promise<StudentDocumentRecord[]> {
+  async listStudentDocuments(studentId?: string, branchScope?: string | string[]): Promise<StudentDocumentRecord[]> {
     const where: Record<string, unknown> = {};
     if (studentId) where.studentId = studentId;
-    if (branchId && branchId !== 'all') where.branchId = branchId;
+    if (Array.isArray(branchScope)) where.branchId = { in: branchScope };
+    else if (branchScope && branchScope !== 'all') where.branchId = branchScope;
     const rows = await this.prisma.studentDocument.findMany({ where, orderBy: { createdAt: 'desc' } });
     return rows.map((d: Record<string, unknown>) => ({
       id: String(d.id),
