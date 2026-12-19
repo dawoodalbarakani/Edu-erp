@@ -75,7 +75,7 @@ export class OrganizationController {
 
   @Get()
   async getProfile(@Req() req: ScopedRequest) {
-    const org = await this.prisma.organization.findFirst({ where: { tenantId: req.user.tenantId }, include: { settings: true, branches: true } });
+    const org = await this.prisma.organization.findFirst({ where: { tenantId: req.user.tenantId }, include: { settings: true, branches: { where: { id: { in: req.user.branchIds } } } } });
     return { success: true, data: org, correlationId: req.correlationId };
   }
 
@@ -111,7 +111,30 @@ export class BranchesController {
   async create(@Body() body: { organizationId: string; code: string; nameEn: string; nameAr: string; cityEn: string; cityAr: string; capacity?: number }, @Req() req: ScopedRequest) {
     const organization = await this.prisma.organization.findFirst({ where: { id: body.organizationId, tenantId: req.user.tenantId }, select: { id: true } });
     if (!organization) throw new ForbiddenException('Branch organization is outside the active tenant.');
-    const branch = await this.prisma.branch.create({ data: { ...body, organizationId: organization.id, capacity: body.capacity ?? 600 } });
+    const branch = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.branch.create({ data: { ...body, organizationId: organization.id, capacity: body.capacity ?? 600 } });
+      const memberships = await tx.tenantMembership.findMany({
+        where: { tenantId: req.user.tenantId, status: 'active', OR: [{ userId: req.user.sub }, { roleCodes: { has: 'super_admin' } }] },
+        select: { id: true, userId: true, branchIds: true, defaultBranchId: true },
+      });
+      for (const membership of memberships) {
+        if (!membership.branchIds.includes(created.id)) {
+          await tx.tenantMembership.update({
+            where: { id: membership.id },
+            data: {
+              branchIds: { push: created.id },
+              ...(membership.defaultBranchId ? {} : { defaultBranchId: created.id }),
+            },
+          });
+        }
+        await tx.userBranch.upsert({
+          where: { userId_branchId: { userId: membership.userId, branchId: created.id } },
+          update: {},
+          create: { userId: membership.userId, branchId: created.id, isDefault: !membership.defaultBranchId },
+        });
+      }
+      return created;
+    });
     await this.prisma.auditLog.create({
       data: { actorUserId: req.user.sub, branchId: branch.id, action: 'CREATE_BRANCH', module: 'branches', entityType: 'Branch', entityId: branch.id, correlationId: req.correlationId },
     });
