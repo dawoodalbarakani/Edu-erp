@@ -14,6 +14,7 @@ import {
   type StudentBehaviorRecord,
 } from '@manara/sis';
 import { DataTable, type DataColumn } from '@/components/erp/data-table';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useErp } from '@/components/erp/store';
 import { useSis } from '../hooks/use-sis-store';
 import { SisSubnav } from './sis-subnav';
@@ -21,6 +22,7 @@ import { SisSubnav } from './sis-subnav';
 export function BehaviorPage() {
   const { language, t, students, selectedBranchId, activeRole, openStudent360 } = useErp();
   const { behaviorRecords, counselorNotes, recordBehavior, updateBehaviorStatus, addCounselorNote } = useSis();
+  const { confirmOperation } = useOperationConfirm();
 
   const [kindFilter, setKindFilter] = React.useState<'all' | 'merit' | 'incident' | 'open'>('all');
   const [behaviorOpen, setBehaviorOpen] = React.useState(false);
@@ -172,7 +174,15 @@ export function BehaviorPage() {
               variant="outline"
               size="sm"
               className="whitespace-nowrap shrink-0"
-              onClick={() => void updateBehaviorStatus(r.id, 'resolved')}
+              onClick={() => confirmOperation({
+                title: language === 'ar' ? 'تأكيد إغلاق الحالة السلوكية' : 'Confirm Resolve Incident',
+                description: language === 'ar'
+                  ? `هل تريد إغلاق المخالفة "${r.titleAr}" ووسمها كمعالجة؟`
+                  : `Mark incident "${r.titleEn}" as resolved?`,
+                confirmLabel: language === 'ar' ? 'إغلاق الحالة' : 'Resolve',
+                destructive: false,
+                onConfirm: () => updateBehaviorStatus(r.id, 'resolved'),
+              })}
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               <span>{language === 'ar' ? 'إغلاق' : 'Resolve'}</span>
@@ -184,7 +194,7 @@ export function BehaviorPage() {
         </div>
       ),
     },
-  ], [language, openStudent360, studentMap, t, updateBehaviorStatus]);
+  ], [confirmOperation, language, openStudent360, studentMap, t, updateBehaviorStatus]);
 
   return (
     <div className="space-y-6">
@@ -348,27 +358,37 @@ export function BehaviorPage() {
       <Dialog open={behaviorOpen} onOpenChange={setBehaviorOpen}>
         <DialogContent title={language === 'ar' ? 'تسجيل سلوك أو تميز طلابي' : 'Record Behavior / Merit Entry'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const stu = studentMap.get(behForm.studentId);
               if (!stu) return;
-              await recordBehavior({
-                studentId: stu.id,
-                branchId: stu.branchId,
-                kind: behForm.kind,
-                category: behForm.category,
-                titleEn: behForm.titleEn,
-                titleAr: behForm.titleAr || behForm.titleEn,
-                description: behForm.description,
-                points: behForm.points,
-                severity: behForm.severity,
-                actionTaken: behForm.actionTaken,
-                parentNotified: behForm.parentNotified,
-                recordedBy: language === 'ar' ? 'شؤون الطلاب' : 'Student Affairs',
-                recordedDate: new Date().toISOString().slice(0, 10),
-                status: behForm.kind === 'merit' ? 'resolved' : 'open',
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تسجيل السلوك / التميز' : 'Confirm Behavior Entry',
+                description: language === 'ar'
+                  ? `سيتم تسجيل "${behForm.titleAr || behForm.titleEn}" في ملف الطالب "${stu.nameAr}".`
+                  : `Record "${behForm.titleEn}" on "${stu.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: behForm.kind === 'incident' && behForm.severity === 'high',
+                onConfirm: async () => {
+                  await recordBehavior({
+                    studentId: stu.id,
+                    branchId: stu.branchId,
+                    kind: behForm.kind,
+                    category: behForm.category,
+                    titleEn: behForm.titleEn,
+                    titleAr: behForm.titleAr || behForm.titleEn,
+                    description: behForm.description,
+                    points: behForm.points,
+                    severity: behForm.severity,
+                    actionTaken: behForm.actionTaken,
+                    parentNotified: behForm.parentNotified,
+                    recordedBy: language === 'ar' ? 'شؤون الطلاب' : 'Student Affairs',
+                    recordedDate: new Date().toISOString().slice(0, 10),
+                    status: behForm.kind === 'merit' ? 'resolved' : 'open',
+                  });
+                  setBehaviorOpen(false);
+                },
               });
-              setBehaviorOpen(false);
             }}
             className="space-y-4"
           >
@@ -415,21 +435,31 @@ export function BehaviorPage() {
       <Dialog open={counselorOpen} onOpenChange={setCounselorOpen}>
         <DialogContent title={language === 'ar' ? 'إضافة ملاحظة مرشد طلابي' : 'Add Counselor Guidance Note'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const stu = studentMap.get(cnsForm.studentId);
               if (!stu) return;
-              await addCounselorNote({
-                studentId: stu.id,
-                branchId: stu.branchId,
-                category: cnsForm.category,
-                titleEn: cnsForm.titleEn,
-                titleAr: cnsForm.titleAr || cnsForm.titleEn,
-                summary: cnsForm.summary,
-                followUpDate: cnsForm.followUpDate,
-                confidential: cnsForm.confidential,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد إضافة ملاحظة الإرشاد' : 'Confirm Counselor Note',
+                description: language === 'ar'
+                  ? `هل تريد حفظ ملاحظة الإرشاد "${cnsForm.titleAr || cnsForm.titleEn}" في ملف "${stu.nameAr}"؟`
+                  : `Save counselor note "${cnsForm.titleEn}" for "${stu.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await addCounselorNote({
+                    studentId: stu.id,
+                    branchId: stu.branchId,
+                    category: cnsForm.category,
+                    titleEn: cnsForm.titleEn,
+                    titleAr: cnsForm.titleAr || cnsForm.titleEn,
+                    summary: cnsForm.summary,
+                    followUpDate: cnsForm.followUpDate,
+                    confidential: cnsForm.confidential,
+                  });
+                  setCounselorOpen(false);
+                },
               });
-              setCounselorOpen(false);
             }}
             className="space-y-4"
           >

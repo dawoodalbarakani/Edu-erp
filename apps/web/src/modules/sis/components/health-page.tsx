@@ -14,6 +14,7 @@ import {
   type StudentVaccination,
 } from '@manara/sis';
 import { DataTable, type DataColumn } from '@/components/erp/data-table';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useErp } from '@/components/erp/store';
 import { useSis } from '../hooks/use-sis-store';
 import { SisSubnav } from './sis-subnav';
@@ -28,6 +29,7 @@ export function HealthPage() {
     healthProfiles, vaccinations, clinicVisits,
     upsertHealthProfile, addVaccination, toggleVaccinationVerified, logClinicVisit,
   } = useSis();
+  const { confirmOperation } = useOperationConfirm();
 
   const scopedStudents = React.useMemo(() => filterByBranch(students, selectedBranchId), [selectedBranchId, students]);
   const studentMap = React.useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
@@ -277,7 +279,22 @@ export function HealthPage() {
       header: language === 'ar' ? 'الاعتماد الطبي' : 'Verification',
       accessor: (r) => (r.verified ? 'verified' : 'pending'),
       cell: (r) => (
-        <button type="button" onClick={(e) => { e.stopPropagation(); void toggleVaccinationVerified(r.id); }} className="cursor-pointer">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            confirmOperation({
+              title: language === 'ar' ? 'تأكيد تغيير حالة اعتماد التطعيم' : 'Confirm Immunization Verification',
+              description: language === 'ar'
+                ? `هل تريد تغيير حالة اعتماد لقاح "${r.vaccineNameAr}"؟`
+                : `Toggle verification status for "${r.vaccineNameEn}"?`,
+              confirmLabel: t.save,
+              destructive: r.verified,
+              onConfirm: () => toggleVaccinationVerified(r.id),
+            });
+          }}
+          className="cursor-pointer"
+        >
           <StatusText
             tone={r.verified ? 'success' : 'warning'}
             label={r.verified ? (language === 'ar' ? 'معتمد' : 'Verified') : (language === 'ar' ? 'بانتظار التحقق' : 'Pending Verification')}
@@ -285,7 +302,7 @@ export function HealthPage() {
         </button>
       ),
     },
-  ], [language, openStudent360, studentMap, t, toggleVaccinationVerified]);
+  ], [confirmOperation, language, openStudent360, studentMap, t, toggleVaccinationVerified]);
 
   return (
     <div className="space-y-6">
@@ -394,24 +411,34 @@ export function HealthPage() {
       <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
         <DialogContent title={language === 'ar' ? 'تحديث الملف الطبي للطالب' : 'Update Student Medical Profile'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const stu = studentMap.get(hlthForm.studentId);
               if (!stu) return;
-              await upsertHealthProfile({
-                studentId: stu.id,
-                branchId: stu.branchId,
-                bloodType: hlthForm.bloodType,
-                allergiesEn: hlthForm.allergiesEn,
-                allergiesAr: hlthForm.allergiesAr || hlthForm.allergiesEn,
-                chronicConditionsEn: hlthForm.chronicConditionsEn,
-                chronicConditionsAr: hlthForm.chronicConditionsAr || hlthForm.chronicConditionsEn,
-                medications: hlthForm.medications,
-                emergencyProtocol: hlthForm.emergencyProtocol,
-                insuranceProvider: hlthForm.insuranceProvider,
-                lastCheckupDate: hlthForm.lastCheckupDate,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تحديث الملف الطبي' : 'Confirm Medical Profile Update',
+                description: language === 'ar'
+                  ? `سيتم حفظ التعديلات الطبية وفصيلة الدم "${hlthForm.bloodType}" للطالب "${stu.nameAr}".`
+                  : `Save medical profile updates (${hlthForm.bloodType}) for "${stu.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await upsertHealthProfile({
+                    studentId: stu.id,
+                    branchId: stu.branchId,
+                    bloodType: hlthForm.bloodType,
+                    allergiesEn: hlthForm.allergiesEn,
+                    allergiesAr: hlthForm.allergiesAr || hlthForm.allergiesEn,
+                    chronicConditionsEn: hlthForm.chronicConditionsEn,
+                    chronicConditionsAr: hlthForm.chronicConditionsAr || hlthForm.chronicConditionsEn,
+                    medications: hlthForm.medications,
+                    emergencyProtocol: hlthForm.emergencyProtocol,
+                    insuranceProvider: hlthForm.insuranceProvider,
+                    lastCheckupDate: hlthForm.lastCheckupDate,
+                  });
+                  setProfileOpen(false);
+                },
               });
-              setProfileOpen(false);
             }}
             className="space-y-4"
           >
@@ -445,26 +472,36 @@ export function HealthPage() {
       <Dialog open={clinicOpen} onOpenChange={setClinicOpen}>
         <DialogContent title={language === 'ar' ? 'تسجيل زيارة عيادة مدرسية' : 'Log Campus Clinic Visit'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const stu = studentMap.get(clinicForm.studentId);
               if (!stu) return;
-              const now = new Date();
-              await logClinicVisit({
-                studentId: stu.id,
-                branchId: stu.branchId,
-                visitDate: now.toISOString().slice(0, 10),
-                visitTime: now.toTimeString().slice(0, 5),
-                symptomsEn: clinicForm.symptomsEn,
-                symptomsAr: clinicForm.symptomsAr || clinicForm.symptomsEn,
-                temperatureC: Number(clinicForm.temperatureC) || undefined,
-                actionTakenEn: clinicForm.actionTakenEn,
-                actionTakenAr: clinicForm.actionTakenAr || clinicForm.actionTakenEn,
-                guardianNotified: clinicForm.guardianNotified,
-                sentHome: clinicForm.sentHome,
-                nurseName: clinicForm.nurseName,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تسجيل زيارة العيادة' : 'Confirm Clinic Visit Log',
+                description: language === 'ar'
+                  ? `هل تريد توثيق زيارة العيادة للطالب "${stu.nameAr}"؟`
+                  : `Log campus clinic visit for "${stu.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  const now = new Date();
+                  await logClinicVisit({
+                    studentId: stu.id,
+                    branchId: stu.branchId,
+                    visitDate: now.toISOString().slice(0, 10),
+                    visitTime: now.toTimeString().slice(0, 5),
+                    symptomsEn: clinicForm.symptomsEn,
+                    symptomsAr: clinicForm.symptomsAr || clinicForm.symptomsEn,
+                    temperatureC: Number(clinicForm.temperatureC) || undefined,
+                    actionTakenEn: clinicForm.actionTakenEn,
+                    actionTakenAr: clinicForm.actionTakenAr || clinicForm.actionTakenEn,
+                    guardianNotified: clinicForm.guardianNotified,
+                    sentHome: clinicForm.sentHome,
+                    nurseName: clinicForm.nurseName,
+                  });
+                  setClinicOpen(false);
+                },
               });
-              setClinicOpen(false);
             }}
             className="space-y-4"
           >
@@ -496,20 +533,30 @@ export function HealthPage() {
       <Dialog open={vacOpen} onOpenChange={setVacOpen}>
         <DialogContent title={language === 'ar' ? 'إضافة سجل تطعيم طلابي' : 'Record Student Vaccination'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const stu = studentMap.get(vacForm.studentId);
               if (!stu) return;
-              await addVaccination({
-                studentId: stu.id,
-                branchId: stu.branchId,
-                vaccineNameEn: vacForm.vaccineNameEn,
-                vaccineNameAr: vacForm.vaccineNameAr || vacForm.vaccineNameEn,
-                doseNumber: vacForm.doseNumber,
-                administeredDate: vacForm.administeredDate,
-                verified: vacForm.verified,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تسجيل التطعيم' : 'Confirm Vaccination Record',
+                description: language === 'ar'
+                  ? `هل تريد تسجيل لقاح "${vacForm.vaccineNameAr || vacForm.vaccineNameEn}" (جرعة ${vacForm.doseNumber}) للطالب "${stu.nameAr}"؟`
+                  : `Record vaccine "${vacForm.vaccineNameEn}" (dose ${vacForm.doseNumber}) for "${stu.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await addVaccination({
+                    studentId: stu.id,
+                    branchId: stu.branchId,
+                    vaccineNameEn: vacForm.vaccineNameEn,
+                    vaccineNameAr: vacForm.vaccineNameAr || vacForm.vaccineNameEn,
+                    doseNumber: vacForm.doseNumber,
+                    administeredDate: vacForm.administeredDate,
+                    verified: vacForm.verified,
+                  });
+                  setVacOpen(false);
+                },
               });
-              setVacOpen(false);
             }}
             className="space-y-4"
           >

@@ -14,6 +14,7 @@ import {
   formatCurrency, formatNumber, getNextGradeLevel, validateUploadFile,
 } from '@manara/domain';
 import { canViewCounselorNotes, type StudentClearance } from '@manara/sis';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useErp } from '@/components/erp/store';
 import { RELATIONSHIP_LABELS, DOC_CATEGORIES, DOC_CATEGORY_LABELS } from '@/components/erp/views/admissions/admission-labels';
 import { useGenerateStudentIdCard, useSis } from '../hooks/use-sis-store';
@@ -37,6 +38,7 @@ export function Student360Page({
     upsertHealthProfile, addVaccination, toggleVaccinationVerified, logClinicVisit,
     addStudentDocument, verifyStudentDocument, deleteStudentDocument, updateClearance, addTransferLog,
   } = useSis();
+  const { confirmOperation } = useOperationConfirm();
 
   const bundle = getStudent360(studentId);
   const idCardPayload = useGenerateStudentIdCard(studentId);
@@ -234,7 +236,19 @@ export function Student360Page({
             <span>{language === 'ar' ? 'نقل فرع' : 'Transfer'}</span>
           </Button>
           {student.status === 'active' ? (
-            <Button variant="outline" size="sm" onClick={() => void promoteStudent(student.id)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => confirmOperation({
+                title: language === 'ar' ? 'تأكيد ترفيع الطالب' : 'Confirm Student Promotion',
+                description: language === 'ar'
+                  ? `سيتم ترفيع الطالب "${student.nameAr}" إلى الصف ${getNextGradeLevel(student.gradeLevel)}.`
+                  : `Promote "${student.nameEn}" to ${getNextGradeLevel(student.gradeLevel)}?`,
+                confirmLabel: language === 'ar' ? 'تأكيد الترفيع' : 'Promote',
+                destructive: false,
+                onConfirm: () => promoteStudent(student.id),
+              })}
+            >
               <ArrowUpCircle className="h-3.5 w-3.5" />
               <span>{language === 'ar' ? `ترفيع (${getNextGradeLevel(student.gradeLevel)})` : `Promote → ${getNextGradeLevel(student.gradeLevel)}`}</span>
             </Button>
@@ -315,7 +329,7 @@ export function Student360Page({
       </Card>
 
       <Tabs defaultValue="overview">
-        <TabsList className="flex-wrap">
+        <TabsList>
           <TabsTrigger value="overview">{language === 'ar' ? 'الملف والأسرة' : 'Overview & Household'}</TabsTrigger>
           <TabsTrigger value="academics">{language === 'ar' ? 'الأكاديمي والدرجات' : 'Academics'}</TabsTrigger>
           <TabsTrigger value="attendance">{language === 'ar' ? 'الحضور' : 'Attendance'}</TabsTrigger>
@@ -370,7 +384,21 @@ export function Student360Page({
                       <div className="flex items-center gap-2 shrink-0">
                         {link.isPrimary ? <StatusText tone="success" label={language === 'ar' ? 'رئيسي' : 'Primary'} /> : null}
                         {bundle.guardians.length > 1 ? (
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => void unlinkGuardianFromStudent(student.id, guardian.id)} aria-label="Unlink guardian">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive"
+                            onClick={() => confirmOperation({
+                              title: language === 'ar' ? 'تأكيد فك ارتباط ولي الأمر' : 'Confirm Unlink Guardian',
+                              description: language === 'ar'
+                                ? `هل تريد فك ارتباط "${guardian.fullNameAr}" بالطالب "${student.nameAr}"؟`
+                                : `Unlink "${guardian.fullNameEn}" from "${student.nameEn}"?`,
+                              confirmLabel: language === 'ar' ? 'فك الارتباط' : 'Unlink',
+                              destructive: true,
+                              onConfirm: () => unlinkGuardianFromStudent(student.id, guardian.id),
+                            })}
+                            aria-label="Unlink guardian"
+                          >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         ) : null}
@@ -555,7 +583,19 @@ export function Student360Page({
                       <div className="flex items-center gap-2 shrink-0">
                         <span dir="ltr" className="text-xs text-muted-foreground tabular-nums">{rec.recordedDate}</span>
                         {rec.kind === 'incident' && rec.status !== 'resolved' ? (
-                          <Button variant="outline" size="sm" onClick={() => void updateBehaviorStatus(rec.id, 'resolved')}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => confirmOperation({
+                              title: language === 'ar' ? 'تأكيد إغلاق الحالة السلوكية' : 'Confirm Resolve Incident',
+                              description: language === 'ar'
+                                ? `هل تريد إغلاق المخالفة "${rec.titleAr}" ووسمها كمعالجة؟`
+                                : `Mark incident "${rec.titleEn}" as resolved?`,
+                              confirmLabel: language === 'ar' ? 'إغلاق ومعالجة' : 'Mark Resolved',
+                              destructive: false,
+                              onConfirm: () => updateBehaviorStatus(rec.id, 'resolved'),
+                            })}
+                          >
                             {language === 'ar' ? 'إغلاق ومعالجة' : 'Mark Resolved'}
                           </Button>
                         ) : (
@@ -643,7 +683,19 @@ export function Student360Page({
                           <div className="font-medium text-foreground">{language === 'ar' ? v.vaccineNameAr : v.vaccineNameEn}</div>
                           <div dir="ltr" className="text-muted-foreground tabular-nums">Dose #{v.doseNumber} · {v.administeredDate}</div>
                         </div>
-                        <button type="button" onClick={() => void toggleVaccinationVerified(v.id)} className="cursor-pointer">
+                        <button
+                          type="button"
+                          onClick={() => confirmOperation({
+                            title: language === 'ar' ? 'تأكيد تغيير حالة التطعيم' : 'Confirm Vaccination Toggle',
+                            description: language === 'ar'
+                              ? `هل تريد تغيير حالة اعتماد لقاح "${v.vaccineNameAr}"؟`
+                              : `Toggle verification status for "${v.vaccineNameEn}"?`,
+                            confirmLabel: t.save,
+                            destructive: v.verified,
+                            onConfirm: () => toggleVaccinationVerified(v.id),
+                          })}
+                          className="cursor-pointer"
+                        >
                           <StatusText tone={v.verified ? 'success' : 'warning'} label={v.verified ? (language === 'ar' ? 'معتمد' : 'Verified') : (language === 'ar' ? 'بانتظار التحقق' : 'Pending')} />
                         </button>
                       </div>
@@ -709,11 +761,37 @@ export function Student360Page({
                             label={doc.status === 'verified' ? (language === 'ar' ? 'معتمد' : 'Verified') : doc.status === 'rejected' ? (language === 'ar' ? 'مرفوض' : 'Rejected') : (language === 'ar' ? 'قيد المراجعة' : 'Pending')}
                           />
                           {doc.status !== 'verified' ? (
-                            <Button variant="outline" size="sm" onClick={() => void verifyStudentDocument(doc.id, 'verified')}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => confirmOperation({
+                                title: language === 'ar' ? 'تأكيد اعتماد المستند' : 'Confirm Verify Document',
+                                description: language === 'ar'
+                                  ? `اعتماد المستند "${doc.titleAr}" بشكل رسمي؟`
+                                  : `Verify document "${doc.titleEn}"?`,
+                                confirmLabel: language === 'ar' ? 'اعتماد' : 'Verify',
+                                destructive: false,
+                                onConfirm: () => verifyStudentDocument(doc.id, 'verified'),
+                              })}
+                            >
                               <BadgeCheck className="h-3.5 w-3.5" />
                             </Button>
                           ) : null}
-                          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => void deleteStudentDocument(doc.id)} aria-label={t.delete}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive"
+                            onClick={() => confirmOperation({
+                              title: language === 'ar' ? 'تأكيد حذف المستند' : 'Confirm Delete Document',
+                              description: language === 'ar'
+                                ? `حذف المستند "${doc.titleAr}" نهائياً؟`
+                                : `Permanently delete "${doc.titleEn}"?`,
+                              confirmLabel: t.delete,
+                              destructive: true,
+                              onConfirm: () => deleteStudentDocument(doc.id),
+                            })}
+                            aria-label={t.delete}
+                          >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -791,13 +869,29 @@ export function Student360Page({
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => void updateClearance({ studentId: student.id, branchId: student.branchId, academicYear: organization.academicYear, ...clearanceDraft, signOff: false })}
+                    onClick={() => confirmOperation({
+                      title: language === 'ar' ? 'تأكيد حفظ مسودة إخلاء الطرف' : 'Confirm Save Clearance Draft',
+                      description: language === 'ar'
+                        ? `حفظ تحديثات إخلاء الطرف للطالب "${student.nameAr}"؟`
+                        : `Save clearance updates for "${student.nameEn}"?`,
+                      confirmLabel: t.save,
+                      destructive: false,
+                      onConfirm: () => updateClearance({ studentId: student.id, branchId: student.branchId, academicYear: organization.academicYear, ...clearanceDraft, signOff: false }),
+                    })}
                   >
                     <span>{t.save}</span>
                   </Button>
                   <Button
                     size="sm"
-                    onClick={() => void updateClearance({ studentId: student.id, branchId: student.branchId, academicYear: organization.academicYear, ...clearanceDraft, signOff: true })}
+                    onClick={() => confirmOperation({
+                      title: language === 'ar' ? 'تأكيد اعتماد إخلاء الطرف النهائي' : 'Confirm Sign Off Clearance',
+                      description: language === 'ar'
+                        ? `اعتماد إخلاء الطرف النهائي للطالب "${student.nameAr}"؟`
+                        : `Sign off final clearance for "${student.nameEn}"?`,
+                      confirmLabel: language === 'ar' ? 'اعتماد إخلاء الطرف' : 'Sign Off Clearance',
+                      destructive: false,
+                      onConfirm: () => updateClearance({ studentId: student.id, branchId: student.branchId, academicYear: organization.academicYear, ...clearanceDraft, signOff: true }),
+                    })}
                   >
                     <ShieldCheck className="h-3.5 w-3.5" />
                     <span>{language === 'ar' ? 'اعتماد إخلاء الطرف' : 'Sign Off Clearance'}</span>
@@ -851,10 +945,20 @@ export function Student360Page({
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent title={language === 'ar' ? 'تعديل ملف الطالب' : 'Edit Student Profile'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await updateStudent(student.id, editForm);
-              setEditOpen(false);
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تعديل ملف الطالب' : 'Confirm Profile Update',
+                description: language === 'ar'
+                  ? `حفظ التعديلات على ملف الطالب "${editForm.nameAr || student.nameAr}"؟`
+                  : `Save changes to "${editForm.nameEn || student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await updateStudent(student.id, editForm);
+                  setEditOpen(false);
+                },
+              });
             }}
             className="space-y-4"
           >
@@ -885,20 +989,30 @@ export function Student360Page({
       <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
         <DialogContent title={language === 'ar' ? 'نقل الطالب إلى فرع آخر' : 'Transfer Student Branch'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await transferStudent(student.id, transferForm.branchId, transferForm.section || student.section);
-              addTransferLog({
-                studentId: student.id,
-                fromBranchId: student.branchId,
-                toBranchId: transferForm.branchId,
-                fromSection: student.section,
-                toSection: transferForm.section || student.section,
-                reason: transferForm.reason || 'Branch transfer',
-                transferDate: new Date().toISOString().slice(0, 10),
-                approvedBy: 'Administration',
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد نقل الطالب بين الفروع' : 'Confirm Branch Transfer',
+                description: language === 'ar'
+                  ? `نقل الطالب "${student.nameAr}" إلى الفرع الجديد (شعبة ${transferForm.section || student.section})؟`
+                  : `Transfer "${student.nameEn}" to target branch (section ${transferForm.section || student.section})?`,
+                confirmLabel: language === 'ar' ? 'تأكيد النقل' : 'Confirm Transfer',
+                destructive: false,
+                onConfirm: async () => {
+                  await transferStudent(student.id, transferForm.branchId, transferForm.section || student.section);
+                  addTransferLog({
+                    studentId: student.id,
+                    fromBranchId: student.branchId,
+                    toBranchId: transferForm.branchId,
+                    fromSection: student.section,
+                    toSection: transferForm.section || student.section,
+                    reason: transferForm.reason || 'Branch transfer',
+                    transferDate: new Date().toISOString().slice(0, 10),
+                    approvedBy: 'Administration',
+                  });
+                  setTransferOpen(false);
+                },
               });
-              setTransferOpen(false);
             }}
             className="space-y-4"
           >
@@ -921,25 +1035,35 @@ export function Student360Page({
       <Dialog open={behaviorOpen} onOpenChange={setBehaviorOpen}>
         <DialogContent title={language === 'ar' ? 'تسجيل سلوك أو تميز طلابي' : 'Record Student Behavior / Merit'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await recordBehavior({
-                studentId: student.id,
-                branchId: student.branchId,
-                kind: behForm.kind,
-                category: behForm.category,
-                titleEn: behForm.titleEn,
-                titleAr: behForm.titleAr || behForm.titleEn,
-                description: behForm.description,
-                points: behForm.points,
-                severity: behForm.severity,
-                actionTaken: behForm.actionTaken,
-                parentNotified: behForm.parentNotified,
-                recordedBy: language === 'ar' ? 'الإدارة الأكاديمية' : 'Academic Staff',
-                recordedDate: new Date().toISOString().slice(0, 10),
-                status: behForm.kind === 'merit' ? 'resolved' : 'open',
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تسجيل السلوك / التميز' : 'Confirm Behavior Entry',
+                description: language === 'ar'
+                  ? `تسجيل "${behForm.titleAr || behForm.titleEn}" للطالب "${student.nameAr}"؟`
+                  : `Record "${behForm.titleEn}" for "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: behForm.kind === 'incident' && behForm.severity === 'high',
+                onConfirm: async () => {
+                  await recordBehavior({
+                    studentId: student.id,
+                    branchId: student.branchId,
+                    kind: behForm.kind,
+                    category: behForm.category,
+                    titleEn: behForm.titleEn,
+                    titleAr: behForm.titleAr || behForm.titleEn,
+                    description: behForm.description,
+                    points: behForm.points,
+                    severity: behForm.severity,
+                    actionTaken: behForm.actionTaken,
+                    parentNotified: behForm.parentNotified,
+                    recordedBy: language === 'ar' ? 'الإدارة الأكاديمية' : 'Academic Staff',
+                    recordedDate: new Date().toISOString().slice(0, 10),
+                    status: behForm.kind === 'merit' ? 'resolved' : 'open',
+                  });
+                  setBehaviorOpen(false);
+                },
               });
-              setBehaviorOpen(false);
             }}
             className="space-y-4"
           >
@@ -978,19 +1102,29 @@ export function Student360Page({
       <Dialog open={counselorOpen} onOpenChange={setCounselorOpen}>
         <DialogContent title={language === 'ar' ? 'إضافة ملاحظة إرشاد طلابي' : 'Add Counselor Guidance Note'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await addCounselorNote({
-                studentId: student.id,
-                branchId: student.branchId,
-                category: cnsForm.category,
-                titleEn: cnsForm.titleEn,
-                titleAr: cnsForm.titleAr || cnsForm.titleEn,
-                summary: cnsForm.summary,
-                followUpDate: cnsForm.followUpDate,
-                confidential: cnsForm.confidential,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد إضافة ملاحظة الإرشاد' : 'Confirm Counselor Note',
+                description: language === 'ar'
+                  ? `حفظ ملاحظة الإرشاد "${cnsForm.titleAr || cnsForm.titleEn}" للطالب "${student.nameAr}"؟`
+                  : `Save counselor note "${cnsForm.titleEn}" for "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await addCounselorNote({
+                    studentId: student.id,
+                    branchId: student.branchId,
+                    category: cnsForm.category,
+                    titleEn: cnsForm.titleEn,
+                    titleAr: cnsForm.titleAr || cnsForm.titleEn,
+                    summary: cnsForm.summary,
+                    followUpDate: cnsForm.followUpDate,
+                    confidential: cnsForm.confidential,
+                  });
+                  setCounselorOpen(false);
+                },
               });
-              setCounselorOpen(false);
             }}
             className="space-y-4"
           >
@@ -1014,10 +1148,20 @@ export function Student360Page({
       <Dialog open={healthOpen} onOpenChange={setHealthOpen}>
         <DialogContent title={language === 'ar' ? 'تحديث الملف الطبي للطالب' : 'Update Student Health Profile'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await upsertHealthProfile({ studentId: student.id, branchId: student.branchId, ...hlthForm });
-              setHealthOpen(false);
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تحديث الملف الطبي' : 'Confirm Health Profile Update',
+                description: language === 'ar'
+                  ? `حفظ بيانات الملف الطبي للطالب "${student.nameAr}"؟`
+                  : `Save medical profile updates for "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await upsertHealthProfile({ studentId: student.id, branchId: student.branchId, ...hlthForm });
+                  setHealthOpen(false);
+                },
+              });
             }}
             className="space-y-4"
           >
@@ -1046,24 +1190,34 @@ export function Student360Page({
       <Dialog open={clinicOpen} onOpenChange={setClinicOpen}>
         <DialogContent title={language === 'ar' ? 'تسجيل زيارة للعيادة المدرسية' : 'Log Campus Clinic Visit'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              const now = new Date();
-              await logClinicVisit({
-                studentId: student.id,
-                branchId: student.branchId,
-                visitDate: now.toISOString().slice(0, 10),
-                visitTime: now.toTimeString().slice(0, 5),
-                symptomsEn: clinicForm.symptomsEn,
-                symptomsAr: clinicForm.symptomsAr || clinicForm.symptomsEn,
-                temperatureC: Number(clinicForm.temperatureC) || undefined,
-                actionTakenEn: clinicForm.actionTakenEn,
-                actionTakenAr: clinicForm.actionTakenAr || clinicForm.actionTakenEn,
-                guardianNotified: clinicForm.guardianNotified,
-                sentHome: clinicForm.sentHome,
-                nurseName: clinicForm.nurseName,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تسجيل زيارة العيادة' : 'Confirm Clinic Visit',
+                description: language === 'ar'
+                  ? `توثيق زيارة العيادة للطالب "${student.nameAr}"؟`
+                  : `Log clinic visit for "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  const now = new Date();
+                  await logClinicVisit({
+                    studentId: student.id,
+                    branchId: student.branchId,
+                    visitDate: now.toISOString().slice(0, 10),
+                    visitTime: now.toTimeString().slice(0, 5),
+                    symptomsEn: clinicForm.symptomsEn,
+                    symptomsAr: clinicForm.symptomsAr || clinicForm.symptomsEn,
+                    temperatureC: Number(clinicForm.temperatureC) || undefined,
+                    actionTakenEn: clinicForm.actionTakenEn,
+                    actionTakenAr: clinicForm.actionTakenAr || clinicForm.actionTakenEn,
+                    guardianNotified: clinicForm.guardianNotified,
+                    sentHome: clinicForm.sentHome,
+                    nurseName: clinicForm.nurseName,
+                  });
+                  setClinicOpen(false);
+                },
               });
-              setClinicOpen(false);
             }}
             className="space-y-4"
           >
@@ -1089,10 +1243,20 @@ export function Student360Page({
       <Dialog open={vacOpen} onOpenChange={setVacOpen}>
         <DialogContent title={language === 'ar' ? 'إضافة سجل تطعيم' : 'Record Student Vaccination'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await addVaccination({ studentId: student.id, branchId: student.branchId, ...vacForm });
-              setVacOpen(false);
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد تسجيل التطعيم' : 'Confirm Vaccination Record',
+                description: language === 'ar'
+                  ? `تسجيل لقاح "${vacForm.vaccineNameAr || vacForm.vaccineNameEn}" للطالب "${student.nameAr}"؟`
+                  : `Record vaccination "${vacForm.vaccineNameEn}" for "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await addVaccination({ studentId: student.id, branchId: student.branchId, ...vacForm });
+                  setVacOpen(false);
+                },
+              });
             }}
             className="space-y-4"
           >
@@ -1113,23 +1277,33 @@ export function Student360Page({
       <Dialog open={docOpen} onOpenChange={setDocOpen}>
         <DialogContent title={language === 'ar' ? 'إضافة مستند لملف الطالب' : 'Add Document to Student Vault'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              await addStudentDocument({
-                studentId: student.id,
-                branchId: student.branchId,
-                category: docForm.category,
-                titleEn: docForm.titleEn,
-                titleAr: docForm.titleAr || docForm.titleEn,
-                fileName: docForm.fileName,
-                mimeType: 'application/pdf',
-                sizeBytes: docForm.sizeBytes,
-                uploadedAt: new Date().toISOString().slice(0, 10),
-                uploadedBy: language === 'ar' ? 'شؤون الطلاب' : 'Registrar Office',
-                status: 'pending',
-                restricted: docForm.restricted,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد رفع المستند' : 'Confirm Add Document',
+                description: language === 'ar'
+                  ? `إضافة المستند "${docForm.titleAr || docForm.titleEn}" لملف الطالب "${student.nameAr}"؟`
+                  : `Add document "${docForm.titleEn}" to "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await addStudentDocument({
+                    studentId: student.id,
+                    branchId: student.branchId,
+                    category: docForm.category,
+                    titleEn: docForm.titleEn,
+                    titleAr: docForm.titleAr || docForm.titleEn,
+                    fileName: docForm.fileName,
+                    mimeType: 'application/pdf',
+                    sizeBytes: docForm.sizeBytes,
+                    uploadedAt: new Date().toISOString().slice(0, 10),
+                    uploadedBy: language === 'ar' ? 'شؤون الطلاب' : 'Registrar Office',
+                    status: 'pending',
+                    restricted: docForm.restricted,
+                  });
+                  setDocOpen(false);
+                },
               });
-              setDocOpen(false);
             }}
             className="space-y-4"
           >
@@ -1158,29 +1332,39 @@ export function Student360Page({
       <Dialog open={linkGuardianOpen} onOpenChange={setLinkGuardianOpen}>
         <DialogContent title={language === 'ar' ? 'ربط ولي أمر بالطالب' : 'Link Guardian to Student'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
-              let gId = linkForm.guardianId;
-              if (linkForm.mode === 'new') {
-                const created = addGuardian({
-                  fullNameEn: linkForm.fullNameEn,
-                  fullNameAr: linkForm.fullNameAr || linkForm.fullNameEn,
-                  phone: linkForm.phone,
-                  email: linkForm.email,
-                  nationalId: linkForm.nationalId,
-                  emergencyFlag: true,
-                });
-                gId = created.id;
-              }
-              if (gId) {
-                await linkGuardianToStudent(student.id, {
-                  guardianId: gId,
-                  relationship: linkForm.relationship,
-                  isPrimary: linkForm.isPrimary,
-                  pickupAuthorized: linkForm.pickupAuthorized,
-                });
-              }
-              setLinkGuardianOpen(false);
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد ربط ولي الأمر' : 'Confirm Link Guardian',
+                description: language === 'ar'
+                  ? `ربط ولي الأمر بملف الطالب "${student.nameAr}"؟`
+                  : `Link guardian to "${student.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  let gId = linkForm.guardianId;
+                  if (linkForm.mode === 'new') {
+                    const created = addGuardian({
+                      fullNameEn: linkForm.fullNameEn,
+                      fullNameAr: linkForm.fullNameAr || linkForm.fullNameEn,
+                      phone: linkForm.phone,
+                      email: linkForm.email,
+                      nationalId: linkForm.nationalId,
+                      emergencyFlag: true,
+                    });
+                    gId = created.id;
+                  }
+                  if (gId) {
+                    await linkGuardianToStudent(student.id, {
+                      guardianId: gId,
+                      relationship: linkForm.relationship,
+                      isPrimary: linkForm.isPrimary,
+                      pickupAuthorized: linkForm.pickupAuthorized,
+                    });
+                  }
+                  setLinkGuardianOpen(false);
+                },
+              });
             }}
             className="space-y-4"
           >

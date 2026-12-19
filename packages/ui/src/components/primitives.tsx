@@ -5,9 +5,12 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import * as SwitchPrimitive from '@radix-ui/react-switch';
 import * as SeparatorPrimitive from '@radix-ui/react-separator';
+import * as DirectionPrimitive from '@radix-ui/react-direction';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { CheckCircle2, AlertCircle, Clock, Info, X, XCircle } from 'lucide-react';
 import { cn } from '../utils';
+
+export const DirectionProvider = DirectionPrimitive.DirectionProvider;
 
 const buttonVariants = cva(
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
@@ -245,14 +248,22 @@ export function Drawer({
 export const Tabs = TabsPrimitive.Root;
 
 export function TabsList({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className={cn('inline-flex flex-wrap items-center gap-1 border-b border-border w-full', className)} {...props} />;
+  return (
+    <TabsPrimitive.List
+      className={cn(
+        'flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border w-full',
+        className
+      )}
+      {...props}
+    />
+  );
 }
 
 export function TabsTrigger({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>) {
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        'relative -mb-px px-3.5 py-2.5 text-sm font-medium text-muted-foreground border-b-2 border-transparent transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground whitespace-nowrap cursor-pointer',
+        'relative -mb-px px-3.5 py-2.5 text-sm font-medium text-muted-foreground border-b-2 border-transparent transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground whitespace-nowrap shrink-0 cursor-pointer',
         className
       )}
       {...props}

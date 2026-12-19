@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/primitives';
 import { DynamicDataTable, DynamicForm, MetricStrip, type DynamicFormField, type DynamicTableColumn } from '@manara/ui';
 import { useErp } from '@/components/erp/store';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useCore } from '../hooks/use-core-store';
 import { CoreSubnav } from './core-subnav';
 
@@ -54,6 +55,8 @@ export function IdentityRbacPage() {
     revokeUserSession,
     updateSecurityPolicy,
   } = useCore();
+  const { confirmOperation } = useOperationConfirm();
+  const isAr = language === 'ar';
 
   const [selectedRole, setSelectedRole] = React.useState<SystemRole>(activeRole);
   const [selectedGroupId, setSelectedGroupId] = React.useState<string>(groups[0]?.id || '');
@@ -301,7 +304,16 @@ export function IdentityRbacPage() {
                             <Switch
                               checked={selectedRole === 'super_admin' ? true : granted.has(act)}
                               disabled={selectedRole === 'super_admin'}
-                              onCheckedChange={() => toggleRoleActionPermission(selectedRole, mod.code, act)}
+                              onCheckedChange={() =>
+                                confirmOperation({
+                                  title: isAr ? 'تأكيد تعديل صلاحية الدور' : 'Confirm Role Permission Change',
+                                  description: isAr
+                                    ? `هل تريد تغيير صلاحية "${ACTION_LABELS[act].ar}" للوحدة ${mod.nameAr}؟`
+                                    : `Change "${ACTION_LABELS[act].en}" permission on ${mod.nameEn} for role ${selectedRole}?`,
+                                  destructive: false,
+                                  onConfirm: () => toggleRoleActionPermission(selectedRole, mod.code, act),
+                                })
+                              }
                               aria-label={`${mod.code} ${act}`}
                             />
                           </div>
@@ -377,7 +389,16 @@ export function IdentityRbacPage() {
                               <div className="flex justify-center">
                                 <Switch
                                   checked={granted.has(act)}
-                                  onCheckedChange={() => toggleGroupActionPermission(selectedGroup.id, mod.code, act)}
+                                  onCheckedChange={() =>
+                                    confirmOperation({
+                                      title: isAr ? 'تأكيد تعديل صلاحية المجموعة' : 'Confirm Group Permission Change',
+                                      description: isAr
+                                        ? `هل تريد تعديل صلاحية "${ACTION_LABELS[act].ar}" لمجموعة ${selectedGroup.nameAr}؟`
+                                        : `Change "${ACTION_LABELS[act].en}" permission for group ${selectedGroup.nameEn}?`,
+                                      destructive: false,
+                                      onConfirm: () => toggleGroupActionPermission(selectedGroup.id, mod.code, act),
+                                    })
+                                  }
                                   aria-label={`${selectedGroup.code} ${mod.code} ${act}`}
                                 />
                               </div>
@@ -413,7 +434,21 @@ export function IdentityRbacPage() {
                       label={ses.status === 'active' ? (language === 'ar' ? 'نشطة' : 'Active') : language === 'ar' ? 'ملغاة' : 'Revoked'}
                     />
                     {ses.status === 'active' ? (
-                      <Button variant="outline" size="sm" onClick={() => revokeUserSession(ses.id)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          confirmOperation({
+                            title: isAr ? 'تأكيد إنهاء الجلسة' : 'Confirm Session Revocation',
+                            description: isAr
+                              ? `هل أنت متأكد من إنهاء جلسة "${ses.userNameEn}" (${ses.ipAddress}) فوراً؟`
+                              : `Immediately revoke active session for "${ses.userNameEn}" (${ses.ipAddress})?`,
+                            confirmLabel: isAr ? 'إنهاء الجلسة' : 'Revoke Session',
+                            destructive: true,
+                            onConfirm: () => revokeUserSession(ses.id),
+                          })
+                        }
+                      >
                         <ShieldAlert className="h-3.5 w-3.5" />
                         <span>{language === 'ar' ? 'إنهاء الجلسة' : 'Revoke'}</span>
                       </Button>
@@ -471,7 +506,16 @@ export function IdentityRbacPage() {
                   <span className="text-xs font-medium">{language === 'ar' ? item.ar : item.en}</span>
                   <Switch
                     checked={Boolean(securityPolicy[item.key])}
-                    onCheckedChange={(checked) => updateSecurityPolicy({ [item.key]: checked })}
+                    onCheckedChange={(checked) =>
+                      confirmOperation({
+                        title: isAr ? 'تأكيد تحديث سياسة الأمان' : 'Confirm Security Policy Update',
+                        description: isAr
+                          ? `هل تريد ${checked ? 'تفعيل' : 'تعطيل'} "${item.ar}"؟`
+                          : `${checked ? 'Enable' : 'Disable'} "${item.en}"?`,
+                        destructive: !checked,
+                        onConfirm: () => updateSecurityPolicy({ [item.key]: checked }),
+                      })
+                    }
                     aria-label={language === 'ar' ? item.ar : item.en}
                   />
                 </div>
@@ -504,8 +548,17 @@ export function IdentityRbacPage() {
                 status: 'active',
                 lastLoginAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
               };
-              saveUserAccount(newUser);
-              setUserDialogOpen(false);
+              confirmOperation({
+                title: isAr ? 'تأكيد إضافة المستخدم' : 'Confirm New User Account',
+                description: isAr
+                  ? `إنشاء حساب للمستخدم "${newUser.displayNameAr}" (${newUser.email})؟`
+                  : `Create user account for "${newUser.displayNameEn}" (${newUser.email})?`,
+                destructive: false,
+                onConfirm: () => {
+                  saveUserAccount(newUser);
+                  setUserDialogOpen(false);
+                },
+              });
             }}
           />
         </DialogContent>
@@ -545,9 +598,18 @@ export function IdentityRbacPage() {
                 branchScope: [String(vals.branchScope || 'all')],
                 permissions: { core: ['view'], students: ['view'] },
               };
-              saveUserGroup(newGrp);
-              setSelectedGroupId(newGrp.id);
-              setGroupDialogOpen(false);
+              confirmOperation({
+                title: isAr ? 'تأكيد إنشاء المجموعة الأمنية' : 'Confirm New Security Group',
+                description: isAr
+                  ? `إنشاء المجموعة "${newGrp.nameAr}" (${newGrp.code})؟`
+                  : `Create security group "${newGrp.nameEn}" (${newGrp.code})?`,
+                destructive: false,
+                onConfirm: () => {
+                  saveUserGroup(newGrp);
+                  setSelectedGroupId(newGrp.id);
+                  setGroupDialogOpen(false);
+                },
+              });
             }}
           />
         </DialogContent>

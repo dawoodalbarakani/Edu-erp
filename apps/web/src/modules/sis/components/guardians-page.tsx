@@ -9,6 +9,7 @@ import {
 import { formatCurrency } from '@manara/domain';
 import type { GuardianHouseholdSummary } from '@manara/sis';
 import { DataTable, type DataColumn } from '@/components/erp/data-table';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useErp } from '@/components/erp/store';
 import { RELATIONSHIP_LABELS } from '@/components/erp/views/admissions/admission-labels';
 import { useSis } from '../hooks/use-sis-store';
@@ -19,6 +20,7 @@ type HouseholdRow = GuardianHouseholdSummary & { id: string };
 export function GuardiansPage() {
   const { language, t, organization, students, selectedBranchId, addGuardian, linkGuardianToStudent, openStudent360 } = useErp();
   const { households } = useSis();
+  const { confirmOperation } = useOperationConfirm();
 
   const [selectedHousehold, setSelectedHousehold] = React.useState<HouseholdRow | null>(null);
   const [filterMode, setFilterMode] = React.useState<'all' | 'sibling' | 'balance'>('all');
@@ -230,9 +232,19 @@ export function GuardiansPage() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              addGuardian(form);
-              setAddOpen(false);
-              setForm({ fullNameAr: '', fullNameEn: '', phone: '', email: '', nationalId: '', occupation: '', emergencyFlag: true });
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد إضافة ولي أمر' : 'Confirm Add Guardian',
+                description: language === 'ar'
+                  ? `سيتم إنشاء ملف ولي الأمر "${form.fullNameAr}" في الدليل الأسري.`
+                  : `Create guardian profile for "${form.fullNameEn}"?`,
+                confirmLabel: t.create,
+                destructive: false,
+                onConfirm: () => {
+                  addGuardian(form);
+                  setAddOpen(false);
+                  setForm({ fullNameAr: '', fullNameEn: '', phone: '', email: '', nationalId: '', occupation: '', emergencyFlag: true });
+                },
+              });
             }}
             className="space-y-4"
           >
@@ -255,16 +267,27 @@ export function GuardiansPage() {
       <Dialog open={Boolean(linkTarget)} onOpenChange={(o) => !o && setLinkTarget(null)}>
         <DialogContent title={language === 'ar' ? 'ربط طالب بملف ولي الأمر' : 'Link Student to Guardian'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               if (!linkTarget || !linkStudentId) return;
-              await linkGuardianToStudent(linkStudentId, {
-                guardianId: linkTarget.guardian.id,
-                relationship: linkRel,
-                isPrimary: false,
-                pickupAuthorized: true,
+              const targetStudent = students.find((s) => s.id === linkStudentId);
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد ربط الطالب بولي الأمر' : 'Confirm Student-Guardian Link',
+                description: language === 'ar'
+                  ? `ربط الطالب "${targetStudent?.nameAr || linkStudentId}" بملف "${linkTarget.guardian.fullNameAr}"؟`
+                  : `Link "${targetStudent?.nameEn || linkStudentId}" to "${linkTarget.guardian.fullNameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await linkGuardianToStudent(linkStudentId, {
+                    guardianId: linkTarget.guardian.id,
+                    relationship: linkRel,
+                    isPrimary: false,
+                    pickupAuthorized: true,
+                  });
+                  setLinkTarget(null);
+                },
               });
-              setLinkTarget(null);
             }}
             className="space-y-4"
           >

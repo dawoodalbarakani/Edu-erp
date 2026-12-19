@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/primitives';
 import { DynamicDataTable, DynamicForm, MetricStrip, type DynamicTableColumn } from '@manara/ui';
 import { useErp } from '@/components/erp/store';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useCore } from '../hooks/use-core-store';
 import { CoreSubnav } from './core-subnav';
 
@@ -45,6 +46,8 @@ export function ConfigLocalizationPage() {
     saveLocalizationOverride,
     saveSystemMessage,
   } = useCore();
+  const { confirmOperation } = useOperationConfirm();
+  const isAr = language === 'ar';
 
   const [configModalOpen, setConfigModalOpen] = React.useState(false);
   const [editingConfig, setEditingConfig] = React.useState<GlobalConfigEntry | null>(null);
@@ -464,7 +467,7 @@ export function ConfigLocalizationPage() {
               onChange={(name, val) => setEditingConfig((prev) => (prev ? { ...prev, [name]: val } : null))}
               onCancel={() => setConfigModalOpen(false)}
               onSubmit={(vals) => {
-                saveGlobalConfig({
+                const nextCfg: GlobalConfigEntry = {
                   ...editingConfig,
                   key: String(vals.key).trim(),
                   category: String(vals.category) as GlobalConfigEntry['category'],
@@ -473,8 +476,18 @@ export function ConfigLocalizationPage() {
                   valueType: String(vals.valueType) as GlobalConfigEntry['valueType'],
                   value: String(vals.value),
                   updatedAt: new Date().toISOString().slice(0, 10),
+                };
+                confirmOperation({
+                  title: isAr ? 'تأكيد حفظ الإعداد العام' : 'Confirm Global Config Save',
+                  description: isAr
+                    ? `حفظ الإعداد "${nextCfg.key}" بالقيمة "${nextCfg.value}"؟`
+                    : `Save config "${nextCfg.key}" with value "${nextCfg.value}"?`,
+                  destructive: false,
+                  onConfirm: () => {
+                    saveGlobalConfig(nextCfg);
+                    setConfigModalOpen(false);
+                  },
                 });
-                setConfigModalOpen(false);
               }}
             />
           ) : null}
@@ -548,12 +561,22 @@ export function ConfigLocalizationPage() {
                     const nextOverrides = { ...editingVar.branchOverride };
                     if (varBranchValue.trim()) nextOverrides[varBranchTarget] = varBranchValue.trim();
                     else delete nextOverrides[varBranchTarget];
-                    saveGlobalVariable({
+                    const nextVar: GlobalVariableEntry = {
                       ...editingVar,
                       key: editingVar.key.trim(),
                       branchOverride: nextOverrides,
+                    };
+                    confirmOperation({
+                      title: isAr ? 'تأكيد حفظ المتغير العام' : 'Confirm Global Variable Save',
+                      description: isAr
+                        ? `حفظ المتغير "{{${nextVar.key}}}" وتخصيصات الفروع؟`
+                        : `Save global variable "{{${nextVar.key}}}" and branch overrides?`,
+                      destructive: false,
+                      onConfirm: () => {
+                        saveGlobalVariable(nextVar);
+                        setVarModalOpen(false);
+                      },
                     });
-                    setVarModalOpen(false);
                   }}
                 >
                   {language === 'ar' ? 'حفظ المتغير' : 'Save Variable'}
@@ -578,15 +601,25 @@ export function ConfigLocalizationPage() {
             onChange={(n, v) => setLocForm((prev) => ({ ...prev, [n]: v }))}
             onCancel={() => setLocModalOpen(false)}
             onSubmit={(vals) => {
-              saveLocalizationOverride({
+              const nextLoc: LocalizationOverrideEntry = {
                 id: `loc-${Date.now()}`,
                 key: String(vals.key).trim(),
                 moduleCode: String(vals.moduleCode).trim() || 'core',
                 ar: String(vals.ar),
                 en: String(vals.en),
                 updatedAt: new Date().toISOString().slice(0, 10),
+              };
+              confirmOperation({
+                title: isAr ? 'تأكيد إضافة مفتاح الترجمة' : 'Confirm Translation Key',
+                description: isAr
+                  ? `حفظ الترجمة المخصصة للمفتاح "${nextLoc.key}"؟`
+                  : `Save custom translation override for "${nextLoc.key}"?`,
+                destructive: false,
+                onConfirm: () => {
+                  saveLocalizationOverride(nextLoc);
+                  setLocModalOpen(false);
+                },
               });
-              setLocModalOpen(false);
             }}
           />
         </DialogContent>
@@ -638,8 +671,17 @@ export function ConfigLocalizationPage() {
                 </Button>
                 <Button
                   onClick={() => {
-                    saveSystemMessage(editingMsg);
-                    setMsgModalOpen(false);
+                    confirmOperation({
+                      title: isAr ? 'تأكيد حفظ رسالة النظام' : 'Confirm System Message Save',
+                      description: isAr
+                        ? `حفظ قالب الرسالة "${editingMsg.code}"؟`
+                        : `Save system message template "${editingMsg.code}"?`,
+                      destructive: false,
+                      onConfirm: () => {
+                        saveSystemMessage(editingMsg);
+                        setMsgModalOpen(false);
+                      },
+                    });
                   }}
                 >
                   {language === 'ar' ? 'حفظ الرسالة' : 'Save Message'}

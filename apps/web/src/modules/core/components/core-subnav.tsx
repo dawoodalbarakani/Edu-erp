@@ -31,29 +31,33 @@ export function CoreSubnav() {
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 border-b border-border pb-3 mb-5 no-print">
+    <nav
+      aria-label={language === 'ar' ? 'التنقل داخل نواة النظام' : 'Core platform navigation'}
+      className="flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border pb-px mb-5 no-print"
+    >
       {CORE_TABS.map(({ id, ar, en, icon: Icon }) => {
         const active = activeSection === id;
         return (
           <button
             key={id}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => setActiveSection(id)}
             className={cn(
-              'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+              'inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
               active
-                ? 'bg-primary text-primary-foreground'
-                : 'border border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                ? 'border-primary text-foreground font-semibold'
+                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
             )}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
             <span>{language === 'ar' ? ar : en}</span>
             {id === 'core_workflows' && pendingCount > 0 ? (
-              <span className="tabular-nums opacity-85">({pendingCount})</span>
+              <span className="tabular-nums text-[11px] text-primary font-semibold">({pendingCount})</span>
             ) : null}
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }

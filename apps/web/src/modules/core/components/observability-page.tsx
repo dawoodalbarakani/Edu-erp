@@ -27,12 +27,15 @@ import {
 } from '@/components/ui/primitives';
 import { DynamicDataTable, MetricStrip, SlideOverDrawer, type DynamicTableColumn } from '@manara/ui';
 import { useErp } from '@/components/erp/store';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useCore } from '../hooks/use-core-store';
 import { CoreSubnav } from './core-subnav';
 
 export function ObservabilityPage() {
   const { language } = useErp();
   const { auditDiffs, systemLogs, notificationRules, saveNotificationRule, interpolate } = useCore();
+  const { confirmOperation } = useOperationConfirm();
+  const isAr = language === 'ar';
 
   const [selectedAudit, setSelectedAudit] = React.useState<AuditDiffEntry | null>(null);
   const [logLevelFilter, setLogLevelFilter] = React.useState<'all' | 'info' | 'warn' | 'error'>('all');
@@ -232,7 +235,16 @@ export function ObservabilityPage() {
                   </div>
                   <Switch
                     checked={rule.isActive}
-                    onCheckedChange={(checked) => saveNotificationRule({ ...rule, isActive: checked })}
+                    onCheckedChange={(checked) =>
+                      confirmOperation({
+                        title: isAr ? 'تأكيد تعديل قاعدة الإشعار' : 'Confirm Notification Rule Toggle',
+                        description: isAr
+                          ? `${checked ? 'تفعيل' : 'إيقاف'} قاعدة الإشعار "${rule.nameAr}"؟`
+                          : `${checked ? 'Enable' : 'Disable'} notification rule "${rule.nameEn}"?`,
+                        destructive: !checked,
+                        onConfirm: () => saveNotificationRule({ ...rule, isActive: checked }),
+                      })
+                    }
                     aria-label={rule.code}
                   />
                 </div>
@@ -410,8 +422,17 @@ export function ObservabilityPage() {
                 </Button>
                 <Button
                   onClick={() => {
-                    saveNotificationRule(editingRule);
-                    setEditingRule(null);
+                    confirmOperation({
+                      title: isAr ? 'تأكيد حفظ قالب الإشعار' : 'Confirm Notification Template Save',
+                      description: isAr
+                        ? `حفظ تعديلات قالب الإشعار "${editingRule.nameAr}"؟`
+                        : `Save changes to notification template "${editingRule.nameEn}"?`,
+                      destructive: false,
+                      onConfirm: () => {
+                        saveNotificationRule(editingRule);
+                        setEditingRule(null);
+                      },
+                    });
                   }}
                 >
                   <Activity className="h-4 w-4" />

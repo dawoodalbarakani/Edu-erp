@@ -300,7 +300,16 @@ export function WorkflowsApprovalsPage() {
                     <div className="flex items-center gap-3">
                       <Switch
                         checked={selectedWorkflow.isActive}
-                        onCheckedChange={(checked) => saveWorkflow({ ...selectedWorkflow, isActive: checked })}
+                        onCheckedChange={(checked) =>
+                          confirmOperation({
+                            title: language === 'ar' ? 'تأكيد تعديل حالة مسار العمل' : 'Confirm Workflow Status',
+                            description: language === 'ar'
+                              ? `هل تريد ${checked ? 'تفعيل' : 'إيقاف'} المسار "${selectedWorkflow.nameAr}"؟`
+                              : `${checked ? 'Activate' : 'Pause'} workflow "${selectedWorkflow.nameEn}"?`,
+                            destructive: !checked,
+                            onConfirm: () => saveWorkflow({ ...selectedWorkflow, isActive: checked }),
+                          })
+                        }
                         aria-label="Toggle workflow active"
                       />
                       <Button
@@ -367,10 +376,18 @@ export function WorkflowsApprovalsPage() {
                             className="h-7 w-7 text-destructive"
                             disabled={selectedWorkflow.stages.length <= 1}
                             onClick={() =>
-                              updateWorkflowStages(
-                                selectedWorkflow,
-                                selectedWorkflow.stages.filter((_, i) => i !== idx)
-                              )
+                              confirmOperation({
+                                title: language === 'ar' ? 'تأكيد حذف مرحلة الاعتماد' : 'Confirm Stage Removal',
+                                description: language === 'ar'
+                                  ? `هل أنت متأكد من حذف المرحلة "${st.nameAr}" من مسار العمل؟`
+                                  : `Remove approval stage "${st.nameEn}" from this workflow?`,
+                                destructive: true,
+                                onConfirm: () =>
+                                  updateWorkflowStages(
+                                    selectedWorkflow,
+                                    selectedWorkflow.stages.filter((_, i) => i !== idx)
+                                  ),
+                              })
                             }
                             aria-label="Delete stage"
                           >
@@ -576,9 +593,18 @@ export function WorkflowsApprovalsPage() {
                   { order: 2, nameAr: 'الاعتماد التنفيذي', nameEn: 'Executive Sign-off', approverRole: 'super_admin', slaHours: 48 },
                 ],
               };
-              saveWorkflow(wf);
-              setSelectedWfId(wf.id);
-              setNewWfOpen(false);
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد إنشاء مسار اعتماد جديد' : 'Confirm New Workflow',
+                description: language === 'ar'
+                  ? `إنشاء مسار الاعتماد "${wf.nameAr}" (${wf.code})؟`
+                  : `Create approval workflow "${wf.nameEn}" (${wf.code})?`,
+                destructive: false,
+                onConfirm: () => {
+                  saveWorkflow(wf);
+                  setSelectedWfId(wf.id);
+                  setNewWfOpen(false);
+                },
+              });
             }}
           />
         </DialogContent>

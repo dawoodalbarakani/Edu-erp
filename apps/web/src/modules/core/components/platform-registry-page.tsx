@@ -226,8 +226,17 @@ export function PlatformRegistryPage() {
   };
 
   const handleTestAllocate = (rule: SequenceRule) => {
-    const allocated = allocateSequenceNumber(rule.key, activeBranchCode);
-    setLastAllocatedMap((prev) => ({ ...prev, [rule.key]: allocated }));
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد توليد رقم تسلسلي' : 'Confirm Sequence Allocation',
+      description: language === 'ar'
+        ? `تخصيص الرقم التالي لتسلسل "${rule.labelAr}" (${rule.key}) للفرع ${activeBranchCode}؟`
+        : `Allocate the next number for "${rule.labelEn}" (${rule.key}) on branch ${activeBranchCode}?`,
+      destructive: false,
+      onConfirm: () => {
+        const allocated = allocateSequenceNumber(rule.key, activeBranchCode);
+        setLastAllocatedMap((prev) => ({ ...prev, [rule.key]: allocated }));
+      },
+    });
   };
 
   return (
@@ -278,16 +287,16 @@ export function PlatformRegistryPage() {
                 {language === 'ar' ? 'التسلسل الطوبولوجي للتحميل (Kahn Algorithm Topo-Sort)' : 'Topological Kahn Module Load Order'}
               </span>
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-              <span className="px-2 py-1 rounded bg-primary text-primary-foreground font-semibold">1. core.kernel [kernel]</span>
+            <div dir="ltr" className="flex flex-wrap items-center gap-2 text-xs font-mono text-start">
+              <span className="font-semibold text-primary">1. core.kernel</span>
               <span className="text-muted-foreground">→</span>
-              <span className="px-2 py-1 rounded bg-card border border-border text-foreground font-medium">2. base [foundation]</span>
+              <span className="font-medium text-foreground">2. base</span>
               <span className="text-muted-foreground">→</span>
-              <span className="px-2 py-1 rounded bg-card border border-border text-foreground font-medium">3. inventory [vertical]</span>
+              <span className="font-medium text-foreground">3. inventory</span>
               <span className="text-muted-foreground">/</span>
-              <span className="px-2 py-1 rounded bg-card border border-border text-foreground font-medium">4. party [foundation]</span>
+              <span className="font-medium text-foreground">4. party</span>
               <span className="text-muted-foreground">→</span>
-              <span className="px-2 py-1 rounded bg-card border border-border text-foreground font-medium">5. school [vertical]</span>
+              <span className="font-medium text-foreground">5. school</span>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -537,7 +546,7 @@ export function PlatformRegistryPage() {
                 }
                 onCancel={() => setSeqModalOpen(false)}
                 onSubmit={(vals) => {
-                  saveSequenceRule({
+                  const nextRule: SequenceRule = {
                     ...editingSeq,
                     labelAr: String(vals.labelAr),
                     labelEn: String(vals.labelEn),
@@ -546,8 +555,18 @@ export function PlatformRegistryPage() {
                     pattern: String(vals.pattern),
                     padding: Math.max(1, Number(vals.padding) || 4),
                     currentValue: Math.max(0, Number(vals.currentValue) || 0),
+                  };
+                  confirmOperation({
+                    title: language === 'ar' ? 'تأكيد حفظ قاعدة الترقيم' : 'Confirm Sequence Rule Save',
+                    description: language === 'ar'
+                      ? `حفظ النمط "${nextRule.pattern}" للتسلسل ${nextRule.key}؟`
+                      : `Save numbering pattern "${nextRule.pattern}" for ${nextRule.key}?`,
+                    destructive: false,
+                    onConfirm: () => {
+                      saveSequenceRule(nextRule);
+                      setSeqModalOpen(false);
+                    },
                   });
-                  setSeqModalOpen(false);
                 }}
               />
               <div className="rounded-md border border-border bg-muted/25 px-3.5 py-2.5 flex items-center justify-between text-xs">

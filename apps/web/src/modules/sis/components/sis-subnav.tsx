@@ -23,21 +23,27 @@ export function SisSubnav({ onNavigate }: { onNavigate?: (id: NavSectionId) => v
   const { language, activeSection, setActiveSection, setSelectedStudent360Id } = useErp();
 
   return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/45 p-1 no-print">
+    <nav
+      aria-label={language === 'ar' ? 'التنقل داخل شؤون الطلاب' : 'SIS navigation'}
+      className="flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border pb-px no-print"
+    >
       {SIS_TABS.map(({ id, labelEn, labelAr, icon: Icon }) => {
         const active = activeSection === id;
         return (
           <button
             key={id}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => {
               setSelectedStudent360Id(null);
               setActiveSection(id);
               onNavigate?.(id);
             }}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
-              active ? 'bg-card text-foreground shadow-xs border border-border' : 'text-muted-foreground hover:text-foreground'
+              'inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer',
+              active
+                ? 'border-primary text-foreground font-semibold'
+                : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
             )}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -45,6 +51,6 @@ export function SisSubnav({ onNavigate }: { onNavigate?: (id: NavSectionId) => v
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }

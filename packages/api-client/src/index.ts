@@ -229,4 +229,46 @@ export const erpApi = {
     batchDryRun: (payload: Record<string, unknown>) =>
       apiRequest<Record<string, unknown>>('/core/batch-io/dry-run', { method: 'POST', body: JSON.stringify(payload) }),
   },
+  corePlatform: {
+    listKernelModules: () =>
+      apiRequest<{ manifests: Array<Record<string, unknown>>; installations: Array<Record<string, unknown>> }>('/core/kernel/modules'),
+    installModule: (code: string) =>
+      apiRequest<Record<string, unknown>>(`/core/kernel/modules/${encodeURIComponent(code)}/install`, { method: 'POST' }),
+    disableModule: (code: string) =>
+      apiRequest<Record<string, unknown>>(`/core/kernel/modules/${encodeURIComponent(code)}/disable`, { method: 'POST' }),
+    listModels: () => apiRequest<Array<Record<string, unknown>>>('/core/metadata/models'),
+    addCustomField: (modelCode: string, field: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/core/metadata/models/${encodeURIComponent(modelCode)}/fields`, {
+        method: 'POST',
+        body: JSON.stringify(field),
+      }),
+    listRecords: (modelCode: string) =>
+      apiRequest<Array<{ id: string; tenantId: string; modelCode: string; branchId?: string; state: string; data: Record<string, unknown> }>>(
+        `/core/records/${encodeURIComponent(modelCode)}`
+      ),
+    createRecord: (modelCode: string, data: Record<string, unknown>, branchId?: string) =>
+      apiRequest<{ id: string; tenantId: string; modelCode: string; branchId?: string; state: string; data: Record<string, unknown> }>(
+        `/core/records/${encodeURIComponent(modelCode)}`,
+        { method: 'POST', body: JSON.stringify({ data, branchId }) }
+      ),
+    listUiDocuments: () =>
+      apiRequest<Array<{ code: string; active: Record<string, unknown> | null; versions: Array<Record<string, unknown>> }>>(
+        '/core/ui-documents'
+      ),
+    saveUiDocumentDraft: (code: string, doc: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/core/ui-documents/${encodeURIComponent(code)}/draft`, {
+        method: 'PUT',
+        body: JSON.stringify(doc),
+      }),
+    publishUiDocument: (code: string, version?: number, changelog?: string) =>
+      apiRequest<Record<string, unknown>>(`/core/ui-documents/${encodeURIComponent(code)}/publish`, {
+        method: 'POST',
+        body: JSON.stringify({ version, changelog }),
+      }),
+    rollbackUiDocument: (code: string, version: number) =>
+      apiRequest<Record<string, unknown>>(`/core/ui-documents/${encodeURIComponent(code)}/rollback`, {
+        method: 'POST',
+        body: JSON.stringify({ version }),
+      }),
+  },
 };

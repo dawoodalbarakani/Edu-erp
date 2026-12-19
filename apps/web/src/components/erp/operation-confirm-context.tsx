@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { ConfirmDialog } from '@/components/ui/primitives';
+import { useErp } from './store';
 
 export interface ConfirmOperationOptions {
   title: string;
@@ -19,6 +20,7 @@ interface OperationConfirmContextValue {
 const OperationConfirmContext = React.createContext<OperationConfirmContextValue | null>(null);
 
 export function OperationConfirmProvider({ children }: { children: React.ReactNode }) {
+  const { language } = useErp();
   const [currentPrompt, setCurrentPrompt] = React.useState<ConfirmOperationOptions | null>(null);
 
   const confirmOperation = React.useCallback((options: ConfirmOperationOptions) => {
@@ -38,6 +40,9 @@ export function OperationConfirmProvider({ children }: { children: React.ReactNo
     await fn();
   }, [currentPrompt]);
 
+  const defaultConfirm = language === 'ar' ? 'تأكيد العملية' : 'Confirm Action';
+  const defaultCancel = language === 'ar' ? 'إلغاء' : 'Cancel';
+
   return (
     <OperationConfirmContext.Provider value={{ confirmOperation }}>
       {children}
@@ -47,8 +52,8 @@ export function OperationConfirmProvider({ children }: { children: React.ReactNo
           onOpenChange={handleClose}
           title={currentPrompt.title}
           description={currentPrompt.description}
-          confirmLabel={currentPrompt.confirmLabel || 'تأكيد العملية'}
-          cancelLabel={currentPrompt.cancelLabel || 'إلغاء'}
+          confirmLabel={currentPrompt.confirmLabel || defaultConfirm}
+          cancelLabel={currentPrompt.cancelLabel || defaultCancel}
           destructive={currentPrompt.destructive !== false}
           onConfirm={handleExecute}
         />

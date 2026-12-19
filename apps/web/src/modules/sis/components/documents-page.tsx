@@ -20,6 +20,7 @@ import {
   type StudentIdCardPayload,
 } from '@manara/sis';
 import { DataTable, type DataColumn } from '@/components/erp/data-table';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useErp } from '@/components/erp/store';
 import { DOC_CATEGORIES, DOC_CATEGORY_LABELS } from '@/components/erp/views/admissions/admission-labels';
 import { useSis } from '../hooks/use-sis-store';
@@ -39,6 +40,7 @@ export function DocumentsPage() {
     studentDocuments, clearances, healthProfiles,
     addStudentDocument, verifyStudentDocument, deleteStudentDocument, updateClearance,
   } = useSis();
+  const { confirmOperation } = useOperationConfirm();
 
   const scopedStudents = React.useMemo(() => filterByBranch(students, selectedBranchId), [selectedBranchId, students]);
   const studentMap = React.useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
@@ -185,18 +187,44 @@ export function DocumentsPage() {
       cell: (r) => (
         <div className="inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
           {r.status !== 'verified' ? (
-            <Button variant="outline" size="sm" onClick={() => void verifyStudentDocument(r.id, 'verified')}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => confirmOperation({
+                title: language === 'ar' ? 'تأكيد اعتماد المستند' : 'Confirm Document Verification',
+                description: language === 'ar'
+                  ? `هل تريد اعتماد المستند "${r.titleAr}" بشكل رسمي؟`
+                  : `Verify document "${r.titleEn}"?`,
+                confirmLabel: language === 'ar' ? 'اعتماد' : 'Verify',
+                destructive: false,
+                onConfirm: () => verifyStudentDocument(r.id, 'verified'),
+              })}
+            >
               <BadgeCheck className="h-3.5 w-3.5" />
               <span>{language === 'ar' ? 'اعتماد' : 'Verify'}</span>
             </Button>
           ) : null}
-          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => void deleteStudentDocument(r.id)} aria-label={t.delete}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-destructive"
+            onClick={() => confirmOperation({
+              title: language === 'ar' ? 'تأكيد حذف المستند' : 'Confirm Delete Document',
+              description: language === 'ar'
+                ? `هل أنت متأكد من حذف المستند "${r.titleAr}" من خزنة الطالب؟`
+                : `Permanently delete document "${r.titleEn}"?`,
+              confirmLabel: t.delete,
+              destructive: true,
+              onConfirm: () => deleteStudentDocument(r.id),
+            })}
+            aria-label={t.delete}
+          >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
       ),
     },
-  ], [deleteStudentDocument, language, openStudent360, studentMap, t, verifyStudentDocument]);
+  ], [confirmOperation, deleteStudentDocument, language, openStudent360, studentMap, t, verifyStudentDocument]);
 
   const clearanceColumns: DataColumn<ClearanceRow>[] = React.useMemo(() => [
     {
@@ -432,25 +460,35 @@ export function DocumentsPage() {
       <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
         <DialogContent title={language === 'ar' ? 'إضافة مستند إلى خزنة الطالب' : 'Upload Student Document'}>
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               const stu = studentMap.get(docForm.studentId);
               if (!stu) return;
-              await addStudentDocument({
-                studentId: stu.id,
-                branchId: stu.branchId,
-                category: docForm.category,
-                titleEn: docForm.titleEn,
-                titleAr: docForm.titleAr || docForm.titleEn,
-                fileName: docForm.fileName,
-                mimeType: 'application/pdf',
-                sizeBytes: docForm.sizeBytes,
-                uploadedAt: new Date().toISOString().slice(0, 10),
-                uploadedBy: language === 'ar' ? 'شؤون الطلاب' : 'Registrar Office',
-                status: 'pending',
-                restricted: docForm.restricted,
+              confirmOperation({
+                title: language === 'ar' ? 'تأكيد رفع المستند' : 'Confirm Document Upload',
+                description: language === 'ar'
+                  ? `سيتم إضافة المستند "${docForm.titleAr || docForm.titleEn}" إلى خزنة الطالب "${stu.nameAr}".`
+                  : `Add document "${docForm.titleEn}" to "${stu.nameEn}"?`,
+                confirmLabel: t.save,
+                destructive: false,
+                onConfirm: async () => {
+                  await addStudentDocument({
+                    studentId: stu.id,
+                    branchId: stu.branchId,
+                    category: docForm.category,
+                    titleEn: docForm.titleEn,
+                    titleAr: docForm.titleAr || docForm.titleEn,
+                    fileName: docForm.fileName,
+                    mimeType: 'application/pdf',
+                    sizeBytes: docForm.sizeBytes,
+                    uploadedAt: new Date().toISOString().slice(0, 10),
+                    uploadedBy: language === 'ar' ? 'شؤون الطلاب' : 'Registrar Office',
+                    status: 'pending',
+                    restricted: docForm.restricted,
+                  });
+                  setUploadOpen(false);
+                },
               });
-              setUploadOpen(false);
             }}
             className="space-y-4"
           >
@@ -540,30 +578,46 @@ export function DocumentsPage() {
                 <Button variant="outline" onClick={() => setEditingClearance(null)}>{t.cancel}</Button>
                 <Button
                   variant="outline"
-                  onClick={async () => {
-                    await updateClearance({
-                      studentId: editingClearance.student.id,
-                      branchId: editingClearance.student.branchId,
-                      academicYear: organization.academicYear,
-                      ...clearanceDraft,
-                      signOff: false,
-                    });
-                    setEditingClearance(null);
-                  }}
+                  onClick={() => confirmOperation({
+                    title: language === 'ar' ? 'تأكيد حفظ مسودة إخلاء الطرف' : 'Confirm Save Clearance Draft',
+                    description: language === 'ar'
+                      ? `هل تريد حفظ تحديثات إخلاء الطرف للطالب "${editingClearance.student.nameAr}"؟`
+                      : `Save clearance checklist updates for "${editingClearance.student.nameEn}"?`,
+                    confirmLabel: t.save,
+                    destructive: false,
+                    onConfirm: async () => {
+                      await updateClearance({
+                        studentId: editingClearance.student.id,
+                        branchId: editingClearance.student.branchId,
+                        academicYear: organization.academicYear,
+                        ...clearanceDraft,
+                        signOff: false,
+                      });
+                      setEditingClearance(null);
+                    },
+                  })}
                 >
                   {t.save}
                 </Button>
                 <Button
-                  onClick={async () => {
-                    await updateClearance({
-                      studentId: editingClearance.student.id,
-                      branchId: editingClearance.student.branchId,
-                      academicYear: organization.academicYear,
-                      ...clearanceDraft,
-                      signOff: true,
-                    });
-                    setEditingClearance(null);
-                  }}
+                  onClick={() => confirmOperation({
+                    title: language === 'ar' ? 'تأكيد الاعتماد النهائي لإخلاء الطرف' : 'Confirm Final Clearance Sign-Off',
+                    description: language === 'ar'
+                      ? `هل تريد اعتماد إخلاء الطرف النهائي للطالب "${editingClearance.student.nameAr}"؟`
+                      : `Sign off final departmental clearance for "${editingClearance.student.nameEn}"?`,
+                    confirmLabel: language === 'ar' ? 'اعتماد النهائي' : 'Sign Off',
+                    destructive: false,
+                    onConfirm: async () => {
+                      await updateClearance({
+                        studentId: editingClearance.student.id,
+                        branchId: editingClearance.student.branchId,
+                        academicYear: organization.academicYear,
+                        ...clearanceDraft,
+                        signOff: true,
+                      });
+                      setEditingClearance(null);
+                    },
+                  })}
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>{language === 'ar' ? 'اعتماد النهائي' : 'Sign Off'}</span>

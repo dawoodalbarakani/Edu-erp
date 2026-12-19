@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/primitives';
 import { DynamicDataTable, MetricStrip, SlideOverDrawer, type DynamicTableColumn } from '@manara/ui';
 import { useErp } from '@/components/erp/store';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useCore } from '../hooks/use-core-store';
 import { CoreSubnav } from './core-subnav';
 
@@ -70,6 +71,8 @@ const ENTITY_SCHEMAS: Record<BatchIoJobRecord['entityType'], { required: string[
 export function StudioBatchIoPage() {
   const { language, organization, theme, documents, branches } = useErp();
   const { printTemplates, batchJobs, updatePrintTemplate, runBatchCsvDryRun } = useCore();
+  const { confirmOperation } = useOperationConfirm();
+  const isAr = language === 'ar';
 
   const [activeDocType, setActiveDocType] = React.useState<PrintDocumentType>('transcript');
   const [ioEntity, setIoEntity] = React.useState<BatchIoJobRecord['entityType']>('students');
@@ -266,7 +269,16 @@ export function StudioBatchIoPage() {
                     <span className="text-xs font-medium">{language === 'ar' ? item.ar : item.en}</span>
                     <Switch
                       checked={Boolean(selectedTemplate[item.key])}
-                      onCheckedChange={(checked) => updatePrintTemplate(selectedTemplate.code, { [item.key]: checked })}
+                      onCheckedChange={(checked) =>
+                        confirmOperation({
+                          title: isAr ? 'تأكيد تعديل إعدادات الطباعة' : 'Confirm Print Template Update',
+                          description: isAr
+                            ? `${checked ? 'تفعيل' : 'إيقاف'} "${item.ar}" لقالب ${selectedTemplate.nameAr}؟`
+                            : `${checked ? 'Enable' : 'Disable'} "${item.en}" for ${selectedTemplate.nameEn}?`,
+                          destructive: false,
+                          onConfirm: () => updatePrintTemplate(selectedTemplate.code, { [item.key]: checked }),
+                        })
+                      }
                       aria-label={language === 'ar' ? item.ar : item.en}
                     />
                   </div>
@@ -495,18 +507,28 @@ export function StudioBatchIoPage() {
                     {language === 'ar' ? 'تشغيل الفحص التجريبي (Dry-Run)' : 'Run Dry-Run Check'}
                   </Button>
                   <Button
-                    onClick={() => {
-                      const schema = ENTITY_SCHEMAS[ioEntity];
-                      const res = runBatchCsvDryRun({
-                        entityType: ioEntity,
-                        fileName: csvFilename,
-                        csvText,
-                        requiredFields: schema.required,
-                        uniqueField: schema.unique,
-                        commit: true,
-                      });
-                      setDryRunResult(res);
-                    }}
+                    onClick={() =>
+                      confirmOperation({
+                        title: isAr ? 'تأكيد اعتماد استيراد الدفعة' : 'Confirm Batch CSV Import',
+                        description: isAr
+                          ? `هل أنت متأكد من اعتماد استيراد الملف "${csvFilename}" لكيان (${ioEntity})؟`
+                          : `Commit validated rows from "${csvFilename}" into "${ioEntity}"?`,
+                        confirmLabel: isAr ? 'اعتماد الاستيراد' : 'Commit Batch',
+                        destructive: false,
+                        onConfirm: () => {
+                          const schema = ENTITY_SCHEMAS[ioEntity];
+                          const res = runBatchCsvDryRun({
+                            entityType: ioEntity,
+                            fileName: csvFilename,
+                            csvText,
+                            requiredFields: schema.required,
+                            uniqueField: schema.unique,
+                            commit: true,
+                          });
+                          setDryRunResult(res);
+                        },
+                      })
+                    }
                   >
                     {language === 'ar' ? 'اعتماد الاستيراد' : 'Commit Valid Batch'}
                   </Button>

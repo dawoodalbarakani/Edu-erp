@@ -6,6 +6,7 @@ import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelec
 import { filterByBranch, formatNumber, getNextGradeLevel } from '@/lib/erp/domain';
 import type { Student } from '@/lib/erp/types';
 import { DataTable, type DataColumn } from '../data-table';
+import { useOperationConfirm } from '../operation-confirm-context';
 import { useErp } from '../store';
 import { SisSubnav } from '@/modules/sis/components/sis-subnav';
 import { Student360Page } from '@/modules/sis/components/student-360-page';
@@ -15,6 +16,7 @@ export function StudentsView() {
     language, t, branches, students, selectedBranchId, selectedStudent360Id, setSelectedStudent360Id, openStudent360,
     addStudent, updateStudent, transferStudent, promoteActiveStudentsInBranch, deleteStudent,
   } = useErp();
+  const { confirmOperation } = useOperationConfirm();
 
   const [statusFilter, setStatusFilter] = React.useState<string>('all');
   const [formOpen, setFormOpen] = React.useState(false);
@@ -81,7 +83,7 @@ export function StudentsView() {
     },
   ], [branchName, branches, language, openStudent360, t]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nameAr.trim() || !form.nameEn.trim() || !form.guardianNameAr.trim()) return;
     const payload = {
@@ -91,16 +93,39 @@ export function StudentsView() {
       guardianPhone: form.guardianPhone.trim() || '+966 50 000 0000', guardianEmail: form.guardianEmail.trim() || 'guardian@manara.edu.sa',
       gender: form.gender, dob: editingStudent?.dob || '2011-05-15', status: form.status,
     };
-    if (editingStudent) await updateStudent(editingStudent.id, payload);
-    else await addStudent(payload, { autoGenerateInvoices: form.autoGenerateInvoices });
-    setFormOpen(false);
+    confirmOperation({
+      title: editingStudent
+        ? (language === 'ar' ? 'تأكيد تعديل بيانات الطالب' : 'Confirm Student Update')
+        : (language === 'ar' ? 'تأكيد تسجيل طالب جديد' : 'Confirm Student Registration'),
+      description: editingStudent
+        ? (language === 'ar' ? `هل تريد حفظ التعديلات على ملف "${payload.nameAr}"؟` : `Save changes to "${payload.nameEn}"?`)
+        : (language === 'ar' ? `سيتم إنشاء ملف الطالب "${payload.nameAr}" في ${payload.gradeLevel}.` : `Create student record "${payload.nameEn}" in ${payload.gradeLevel}?`),
+      confirmLabel: editingStudent ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingStudent) await updateStudent(editingStudent.id, payload);
+        else await addStudent(payload, { autoGenerateInvoices: form.autoGenerateInvoices });
+        setFormOpen(false);
+      },
+    });
   };
 
-  const handleTransfer = async (e: React.FormEvent) => {
+  const handleTransfer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!transferTarget) return;
-    await transferStudent(transferTarget.id, transferForm.branchId, transferForm.section.trim() || transferTarget.section);
-    setTransferTarget(null);
+    const targetBranchName = branchName(transferForm.branchId);
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد نقل الطالب' : 'Confirm Branch Transfer',
+      description: language === 'ar'
+        ? `نقل الطالب "${transferTarget.nameAr}" إلى فرع "${targetBranchName}" (شعبة ${transferForm.section.trim() || transferTarget.section})؟`
+        : `Transfer "${transferTarget.nameEn}" to "${targetBranchName}" (section ${transferForm.section.trim() || transferTarget.section})?`,
+      confirmLabel: language === 'ar' ? 'تأكيد النقل' : 'Confirm Transfer',
+      destructive: false,
+      onConfirm: async () => {
+        await transferStudent(transferTarget.id, transferForm.branchId, transferForm.section.trim() || transferTarget.section);
+        setTransferTarget(null);
+      },
+    });
   };
 
   if (selectedStudent360Id) {

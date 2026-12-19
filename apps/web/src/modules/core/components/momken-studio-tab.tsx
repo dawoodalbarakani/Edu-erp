@@ -9,23 +9,23 @@ import {
   Eye,
   FileCode2,
   GitCommit,
+  History,
   Layers,
+  PackageCheck,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sparkles,
   CheckCircle2,
   AlertCircle,
-  PackageCheck,
-  History,
 } from 'lucide-react';
 import {
   evaluateSafeExpression,
   evaluateDomainInMemory,
   compileDomainToPrismaWhere,
   type DomainNode,
-  type DomainLeaf,
   type IrModelDef,
   type IrFieldDef,
 } from '@momken/metadata';
@@ -34,6 +34,7 @@ import {
   type UiDocumentSchema,
   UiDocumentRenderer,
 } from '@momken/ui-platform';
+import { erpApi } from '@manara/api-client';
 import {
   Button,
   Card,
@@ -45,6 +46,7 @@ import {
   Input,
   Label,
   NativeSelect,
+  StatusText,
   Tabs,
   TabsContent,
   TabsList,
@@ -52,272 +54,61 @@ import {
   Textarea,
 } from '@/components/ui/primitives';
 import { useErp } from '@/components/erp/store';
+import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
+import {
+  INITIAL_DEMO_ITEMS,
+  INITIAL_REGISTERED_MODELS,
+  SEED_INVENTORY_UI_DOC,
+  SEED_STUDENT_360_UI_DOC,
+  normalizeInventoryRecord,
+  type StudioInventoryItem,
+} from '../lib/momken-studio-data';
 
-// Demo Inventory Items for Multi-Industry Vertical Testing
-interface DemoInventoryItem {
-  id: string;
-  sku: string;
-  name: string;
-  category: string;
-  warehouse: string;
-  quantityOnHand: number;
-  unitCost: number;
-  totalValue: number;
-  reorderLevel: number;
-  status: 'in_stock' | 'low_stock' | 'out_of_stock';
-}
-
-const INITIAL_DEMO_ITEMS: DemoInventoryItem[] = [
-  {
-    id: 'item-1',
-    sku: 'SKU-LAB-001',
-    name: 'Compound Optical Microscope 1000x',
-    category: 'Laboratory',
-    warehouse: 'Main Campus Central Store',
-    quantityOnHand: 24,
-    unitCost: 1450,
-    totalValue: 34800,
-    reorderLevel: 5,
-    status: 'in_stock',
-  },
-  {
-    id: 'item-2',
-    sku: 'SKU-TAB-104',
-    name: 'Interactive Student Slate 11-inch',
-    category: 'Electronics',
-    warehouse: 'North Campus Warehouse',
-    quantityOnHand: 4,
-    unitCost: 850,
-    totalValue: 3400,
-    reorderLevel: 10,
-    status: 'low_stock',
-  },
-  {
-    id: 'item-3',
-    sku: 'SKU-ROB-302',
-    name: 'Robotics Autonomous Controller Kit',
-    category: 'STEM Equipment',
-    warehouse: 'Main Campus Central Store',
-    quantityOnHand: 18,
-    unitCost: 1200,
-    totalValue: 21600,
-    reorderLevel: 6,
-    status: 'in_stock',
-  },
-  {
-    id: 'item-4',
-    sku: 'SKU-LIB-550',
-    name: 'RFID Handheld Catalog Scanner',
-    category: 'IT Hardware',
-    warehouse: 'Library Archives Hub',
-    quantityOnHand: 2,
-    unitCost: 3100,
-    totalValue: 6200,
-    reorderLevel: 3,
-    status: 'low_stock',
-  },
-];
-
-// Seeded UI Document for Inventory Workspace
-const SEED_INVENTORY_UI_DOC: UiDocumentSchema = {
-  id: 'doc-inv-workspace',
-  code: 'inventory.items.workspace',
-  tenantId: 'MANARA-TENANT',
-  moduleCode: 'inventory',
-  modelCode: 'inventory.item',
-  viewType: 'list',
-  version: 1,
-  status: 'published',
-  titleEn: 'Inventory Items Modern Workspace',
-  titleAr: 'سجل أصناف ومواد المستودعات',
-  layout: {
-    frame: 'fluid',
-  },
-  dataSource: {
-    endpoint: '/api/v1/core/records/inventory.item',
-  },
-  actions: [
-    {
-      code: 'export_csv',
-      labelEn: 'Export CSV',
-      labelAr: 'تصدير CSV',
-      kind: 'export',
-    },
-  ],
-  nodes: [
-    {
-      id: 'inv-metrics',
-      type: 'metric_strip',
-      metrics: [
-        { labelEn: 'Catalog SKUs', labelAr: 'أصناف الكتالوج', valueExpr: 'recordsCount', tone: 'primary' },
-        { labelEn: 'Active Facilities', labelAr: 'المستودعات الفعالة', valueExpr: '3', tone: 'success' },
-      ],
-    },
-    {
-      id: 'inv-table',
-      type: 'data_table',
-      columns: [
-        { field: 'sku', labelEn: 'SKU Code', labelAr: 'رمز الصنف', sortable: true },
-        { field: 'name', labelEn: 'Item Name', labelAr: 'اسم الصنف', sortable: true },
-        { field: 'category', labelEn: 'Category', labelAr: 'التصنيف' },
-        { field: 'warehouse', labelEn: 'Storage Facility', labelAr: 'المستودع' },
-        { field: 'quantityOnHand', labelEn: 'On Hand', labelAr: 'الكمية' },
-        { field: 'unitCost', labelEn: 'Unit Cost', labelAr: 'التكلفة' },
-        { field: 'totalValue', labelEn: 'Total Value', labelAr: 'القيمة الإجمالية' },
-      ],
-      pageSize: 10,
-      enableExport: true,
-    },
-  ],
-  updatedAt: '2026-12-19T08:00:00Z',
-};
-
-const SEED_STUDENT_360_UI_DOC: UiDocumentSchema = {
-  id: 'doc-school-student-360',
-  code: 'school.student.360.workspace',
-  tenantId: 'MANARA-TENANT',
-  moduleCode: 'school',
-  modelCode: 'school.student',
-  viewType: 'detail360',
-  version: 1,
-  status: 'published',
-  titleEn: 'Student 360 Dynamic Dossier',
-  titleAr: 'الملف الشامل للطالب 360',
-  layout: {
-    frame: 'fluid',
-  },
-  dataSource: {
-    endpoint: '/api/v1/core/records/school.student',
-  },
-  actions: [],
-  nodes: [
-    {
-      id: 'student-metrics',
-      type: 'metric_strip',
-      metrics: [
-        { labelEn: 'Enrolled Records', labelAr: 'الطلاب المقيدين', valueExpr: 'recordsCount', tone: 'primary' },
-      ],
-    },
-    {
-      id: 'student-form',
-      type: 'form_section',
-      titleEn: 'Dynamic Student Profile & Custom Metadata',
-      titleAr: 'الملف التعريفي والبيانات الوصفية المخصصة',
-      columns: 2,
-      fields: [
-        { field: 'studentNo', labelEn: 'Student Number', labelAr: 'رقم الطالب' },
-        { field: 'nameAr', labelEn: 'Full Name (Arabic)', labelAr: 'الاسم بالعربية' },
-        { field: 'nameEn', labelEn: 'Full Name (English)', labelAr: 'الاسم بالإنجليزية' },
-        { field: 'gradeLevel', labelEn: 'Grade Level', labelAr: 'المرحلة الدراسية' },
-        { field: 'gpa', labelEn: 'GPA Standing', labelAr: 'المعدل التراكمي' },
-        { field: 'attendanceRate', labelEn: 'Attendance Rate', labelAr: 'نسبة الحضور' },
-      ],
-    },
-  ],
-  updatedAt: '2026-12-19T08:00:00Z',
-};
-
-// Seed Models for Metadata Designer
-const REGISTERED_MODELS: Record<string, IrModelDef> = {
-  'inventory.item': {
-    code: 'inventory.item',
-    moduleCode: 'inventory',
-    labelEn: 'Inventory Item & SKU',
-    labelAr: 'أصناف ومواد المستودع',
-    tableName: 'inventory_items',
-    isDynamicOnly: false,
-    supportsAudit: true,
-    supportsAttachments: true,
-    supportsWorkflow: true,
-    supportsCustomFields: true,
-    searchFields: ['sku', 'name', 'category'],
-    fields: [
-      { name: 'sku', labelEn: 'SKU Code', labelAr: 'رمز الصنف', fieldType: 'string', required: true },
-      { name: 'name', labelEn: 'Item Description', labelAr: 'وصف الصنف', fieldType: 'string', required: true },
-      { name: 'category', labelEn: 'Category', labelAr: 'التصنيف', fieldType: 'string', required: true },
-      { name: 'warehouse', labelEn: 'Warehouse Location', labelAr: 'المستودع', fieldType: 'string', required: true },
-      { name: 'quantityOnHand', labelEn: 'Quantity on Hand', labelAr: 'الكمية المتوفرة', fieldType: 'integer', required: true },
-      { name: 'unitCost', labelEn: 'Unit Cost', labelAr: 'تكلفة الوحدة', fieldType: 'decimal', required: true },
-      {
-        name: 'totalValue',
-        labelEn: 'Total Inventory Valuation',
-        labelAr: 'القيمة الإجمالية للمخزون',
-        fieldType: 'decimal',
-        computedExpr: 'quantityOnHand * unitCost',
-      },
-      { name: 'reorderLevel', labelEn: 'Minimum Reorder Threshold', labelAr: 'حد إعادة الطلب', fieldType: 'integer' },
-      { name: 'status', labelEn: 'Stock Status', labelAr: 'حالة الصنف', fieldType: 'selection' },
-    ],
-  },
-  'school.student': {
-    code: 'school.student',
-    moduleCode: 'school',
-    labelEn: 'Student Profile Record',
-    labelAr: 'سجل ملف الطالب',
-    tableName: 'school_students',
-    isDynamicOnly: false,
-    supportsAudit: true,
-    supportsAttachments: true,
-    supportsWorkflow: true,
-    supportsCustomFields: true,
-    searchFields: ['studentNo', 'nameAr', 'nameEn'],
-    fields: [
-      { name: 'studentNo', labelEn: 'Student Identification Number', labelAr: 'الرقم الأكاديمي', fieldType: 'string', required: true },
-      { name: 'nameAr', labelEn: 'Arabic Name', labelAr: 'الاسم بالعربية', fieldType: 'string', required: true },
-      { name: 'nameEn', labelEn: 'English Name', labelAr: 'الاسم بالإنجليزية', fieldType: 'string', required: true },
-      { name: 'gradeLevel', labelEn: 'Academic Grade Level', labelAr: 'الصف الدراسي', fieldType: 'string', required: true },
-      { name: 'gpa', labelEn: 'Grade Point Average', labelAr: 'المعدل التراكمي', fieldType: 'decimal' },
-      { name: 'attendanceRate', labelEn: 'Attendance Rate (%)', labelAr: 'نسبة الحضور', fieldType: 'decimal' },
-      { name: 'status', labelEn: 'Enrollment Status', labelAr: 'حالة القيد', fieldType: 'selection' },
-    ],
-  },
-  'party.contact': {
-    code: 'party.contact',
-    moduleCode: 'party',
-    labelEn: 'Party / Contact Master',
-    labelAr: 'سجل جهات الاتصال والأطراف',
-    tableName: 'party_contacts',
-    isDynamicOnly: false,
-    supportsAudit: true,
-    supportsAttachments: true,
-    supportsWorkflow: false,
-    supportsCustomFields: true,
-    searchFields: ['code', 'name', 'email'],
-    fields: [
-      { name: 'code', labelEn: 'Contact Reference ID', labelAr: 'الرمز المرجعي', fieldType: 'string', required: true },
-      { name: 'name', labelEn: 'Full Name', labelAr: 'الاسم الكامل', fieldType: 'string', required: true },
-      { name: 'email', labelEn: 'Email Address', labelAr: 'البريد الإلكتروني', fieldType: 'string' },
-      { name: 'phone', labelEn: 'Phone Number', labelAr: 'رقم الهاتف', fieldType: 'string' },
-      { name: 'partyType', labelEn: 'Party Type', labelAr: 'نوع الطرف', fieldType: 'selection', required: true },
-    ],
-  },
-};
+type ApiSyncMode = 'loading' | 'live' | 'fallback';
 
 export function MomkenStudioTab() {
-  const { language } = useErp();
+  const { language, selectedBranchId } = useErp();
+  const { confirmOperation } = useOperationConfirm();
+  const isAr = language === 'ar';
 
-  // Active Multi-Industry Context
+  const [apiMode, setApiMode] = React.useState<ApiSyncMode>('loading');
+  const [apiError, setApiError] = React.useState<string | null>(null);
   const [activeVertical, setActiveVertical] = React.useState<'school' | 'inventory'>('inventory');
 
-  // Inventory demo items state
-  const [inventoryItems, setInventoryItems] = React.useState<DemoInventoryItem[]>(INITIAL_DEMO_ITEMS);
+  // Registered IR models in React state (synced from NestJS /core/metadata/models)
+  const [modelsMap, setModelsMap] = React.useState<Record<string, IrModelDef>>(() => ({ ...INITIAL_REGISTERED_MODELS }));
+  const [selectedModelCode, setSelectedModelCode] = React.useState('inventory.item');
+
+  // Dynamic inventory & student records (synced from NestJS /core/records/:modelCode)
+  const [inventoryItems, setInventoryItems] = React.useState<StudioInventoryItem[]>(INITIAL_DEMO_ITEMS);
+  const [studentRecords, setStudentRecords] = React.useState<Array<Record<string, unknown>>>([
+    {
+      studentNo: 'MNR-26-1001',
+      nameAr: 'طارق زياد القحطاني',
+      nameEn: 'Tariq Ziyad Al-Qahtani',
+      gradeLevel: 'Grade 10',
+      gpa: 3.92,
+      attendanceRate: 98.5,
+    },
+  ]);
+
+  // New SKU modal
   const [newItemModalOpen, setNewItemModalOpen] = React.useState(false);
   const [newItemSku, setNewItemSku] = React.useState('SKU-GEN-990');
-  const [newItemName, setNewItemName] = React.useState('Smart Lab Calibration Sensor');
-  const [newItemCategory, setNewItemCategory] = React.useState('Laboratory');
+  const [newItemName, setNewItemName] = React.useState(isAr ? 'مستشعر معايرة ذكي للمختبر' : 'Smart Lab Calibration Sensor');
+  const [newItemCategory, setNewItemCategory] = React.useState(isAr ? 'مختبر' : 'Laboratory');
   const [newItemWarehouse, setNewItemWarehouse] = React.useState('Main Campus Central Store');
   const [newItemQty, setNewItemQty] = React.useState(15);
   const [newItemCost, setNewItemCost] = React.useState(450);
 
-  // Metadata Designer state
-  const [selectedModelCode, setSelectedModelCode] = React.useState('inventory.item');
+  // Add custom field modal
   const [customFieldName, setCustomFieldName] = React.useState('shelf_location');
-  const [customFieldLabel, setCustomFieldLabel] = React.useState('Shelf Aisle & Bin');
+  const [customFieldLabelAr, setCustomFieldLabelAr] = React.useState('موقع الرف والممر');
+  const [customFieldLabelEn, setCustomFieldLabelEn] = React.useState('Shelf Aisle & Bin');
   const [customFieldType, setCustomFieldType] = React.useState<IrFieldDef['fieldType']>('string');
-  const [customFieldExpr, setCustomFieldExpr] = React.useState('');
   const [customFieldModalOpen, setCustomFieldModalOpen] = React.useState(false);
 
-  // Safe Expression Playground state
+  // Safe Expression Playground
   const [playgroundExpr, setPlaygroundExpr] = React.useState('quantityOnHand * unitCost');
   const [playgroundContextJson, setPlaygroundContextJson] = React.useState(
     JSON.stringify({ quantityOnHand: 24, unitCost: 1450, itemName: 'Microscope' }, null, 2)
@@ -325,7 +116,7 @@ export function MomkenStudioTab() {
   const [playgroundResult, setPlaygroundResult] = React.useState<unknown>(null);
   const [playgroundError, setPlaygroundError] = React.useState<string | null>(null);
 
-  // Record Rules Tester state
+  // Record Rules Tester
   const [ruleDomainText, setRuleDomainText] = React.useState('["status", "=", "in_stock"]');
   const [ruleTestRecord, setRuleTestRecord] = React.useState(
     JSON.stringify({ status: 'in_stock', quantityOnHand: 24, unitCost: 1450 }, null, 2)
@@ -333,25 +124,109 @@ export function MomkenStudioTab() {
   const [ruleEvaluationResult, setRuleEvaluationResult] = React.useState<boolean | null>(null);
   const [compiledPrismaWhere, setCompiledPrismaWhere] = React.useState<string>('');
 
-  // UI Document Registry & Builder state
+  // UI Document Registry & Builder
   const [activeDocCode, setActiveDocCode] = React.useState('inventory.items.workspace');
-  const [currentDocJson, setCurrentDocJson] = React.useState(
-    JSON.stringify(SEED_INVENTORY_UI_DOC, null, 2)
-  );
+  const [currentDocJson, setCurrentDocJson] = React.useState(JSON.stringify(SEED_INVENTORY_UI_DOC, null, 2));
   const [docValidationStatus, setDocValidationStatus] = React.useState<'valid' | 'invalid' | 'draft'>('valid');
-  const [docValidationMsg, setDocValidationMsg] = React.useState<string>('Schema valid: matches UiDocumentSchema specification');
+  const [docValidationMsg, setDocValidationMsg] = React.useState<string>(
+    isAr
+      ? 'المخطط صالح ومطابق لمواصفة UiDocumentSchema'
+      : 'Schema valid: matches UiDocumentSchema specification'
+  );
   const [publishedVersion, setPublishedVersion] = React.useState<number>(1);
   const [versionHistory, setVersionHistory] = React.useState<Array<{ version: number; timestamp: string; snapshot: UiDocumentSchema }>>([
-    {
-      version: 1,
-      timestamp: '2026-12-19 08:00',
-      snapshot: SEED_INVENTORY_UI_DOC,
-    },
+    { version: 1, timestamp: '2026-12-19 08:00', snapshot: SEED_INVENTORY_UI_DOC },
   ]);
   const [activeUiDoc, setActiveUiDoc] = React.useState<UiDocumentSchema>(SEED_INVENTORY_UI_DOC);
   const [specModalOpen, setSpecModalOpen] = React.useState(false);
 
-  // Evaluate playground expression
+  const loadFromBackend = React.useCallback(async () => {
+    setApiMode('loading');
+    setApiError(null);
+    try {
+      const [modelsRes, invRes, stuRes, docsRes] = await Promise.all([
+        erpApi.corePlatform.listModels(),
+        erpApi.corePlatform.listRecords('inventory.item'),
+        erpApi.corePlatform.listRecords('school.student'),
+        erpApi.corePlatform.listUiDocuments(),
+      ]);
+
+      if (Array.isArray(modelsRes.data) && modelsRes.data.length > 0) {
+        setModelsMap((prev) => {
+          const next = { ...prev };
+          for (const raw of modelsRes.data) {
+            const candidate = raw as unknown as IrModelDef;
+            if (candidate?.code && Array.isArray(candidate.fields)) {
+              next[candidate.code] = candidate;
+            }
+          }
+          return next;
+        });
+      }
+
+      if (Array.isArray(invRes.data) && invRes.data.length > 0) {
+        setInventoryItems(invRes.data.map((row) => normalizeInventoryRecord(row.id, row.data || {})));
+      }
+
+      if (Array.isArray(stuRes.data) && stuRes.data.length > 0) {
+        setStudentRecords(stuRes.data.map((row) => ({ id: row.id, ...row.data })));
+      }
+
+      if (Array.isArray(docsRes.data) && docsRes.data.length > 0) {
+        const matched = docsRes.data.find((d) => d.code === activeDocCode) ?? docsRes.data[0];
+        if (matched?.active) {
+          const parsed = uiDocumentSchema.safeParse(matched.active);
+          if (parsed.success) {
+            setActiveUiDoc(parsed.data);
+            setPublishedVersion(parsed.data.version);
+            setCurrentDocJson(JSON.stringify(parsed.data, null, 2));
+          }
+        }
+        if (Array.isArray(matched?.versions) && matched.versions.length > 0) {
+          const nextHistory: Array<{ version: number; timestamp: string; snapshot: UiDocumentSchema }> = [];
+          for (const v of matched.versions) {
+            const parsedV = uiDocumentSchema.safeParse(v);
+            if (parsedV.success) {
+              nextHistory.push({
+                version: parsedV.data.version,
+                timestamp: parsedV.data.updatedAt.slice(0, 16).replace('T', ' '),
+                snapshot: parsedV.data,
+              });
+            }
+          }
+          if (nextHistory.length > 0) {
+            nextHistory.sort((a, b) => b.version - a.version);
+            setVersionHistory(nextHistory);
+          }
+        }
+      }
+
+      setApiMode('live');
+    } catch (err) {
+      setApiMode('fallback');
+      setApiError(
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? 'تعذّر الاتصال بخادم NestJS/Prisma'
+            : 'Unable to reach NestJS/Prisma API'
+      );
+    }
+  }, [activeDocCode, isAr]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (!cancelled) {
+        void loadFromBackend();
+      }
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [loadFromBackend]);
+
   const handleRunPlayground = React.useCallback(() => {
     try {
       setPlaygroundError(null);
@@ -364,7 +239,6 @@ export function MomkenStudioTab() {
     }
   }, [playgroundContextJson, playgroundExpr]);
 
-  // Evaluate Record Rules
   const handleEvaluateRule = React.useCallback(() => {
     try {
       const parsedNode = JSON.parse(ruleDomainText) as DomainNode;
@@ -372,74 +246,147 @@ export function MomkenStudioTab() {
       const allowed = new Set(['status', 'quantityOnHand', 'unitCost', 'sku', 'name', 'category', 'warehouse']);
       const passes = evaluateDomainInMemory(parsedNode, record, {}, allowed);
       setRuleEvaluationResult(passes);
-
       const whereClause = compileDomainToPrismaWhere(parsedNode, allowed);
       setCompiledPrismaWhere(JSON.stringify(whereClause, null, 2));
     } catch (err) {
       setRuleEvaluationResult(false);
-      setCompiledPrismaWhere(`Error: ${err instanceof Error ? err.message : String(err)}`);
+      setCompiledPrismaWhere(
+        `${isAr ? 'خطأ' : 'Error'}: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
-  }, [ruleDomainText, ruleTestRecord]);
+  }, [isAr, ruleDomainText, ruleTestRecord]);
 
-  // Validate and parse UI Document
   const handleValidateDocSchema = React.useCallback(() => {
     try {
       const parsed = JSON.parse(currentDocJson) as unknown;
       const validated = uiDocumentSchema.parse(parsed);
       setActiveUiDoc(validated);
       setDocValidationStatus('valid');
-      setDocValidationMsg('Schema strictly matches uiDocumentSchema (Zod validated)');
+      setDocValidationMsg(
+        isAr
+          ? 'تم التحقق من صحة المخطط بنجاح وفق مواصفة uiDocumentSchema.'
+          : 'Schema strictly matches uiDocumentSchema (Zod validated).'
+      );
     } catch (err) {
       setDocValidationStatus('invalid');
-      setDocValidationMsg(err instanceof Error ? err.message : 'Invalid document format');
+      setDocValidationMsg(
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? 'تنسيق الوثيقة غير صالح'
+            : 'Invalid document format'
+      );
     }
-  }, [currentDocJson]);
+  }, [currentDocJson, isAr]);
 
-  // Publish new version
   const handlePublishVersion = React.useCallback(() => {
+    let validated: UiDocumentSchema;
     try {
       const parsed = JSON.parse(currentDocJson) as unknown;
-      const validated = uiDocumentSchema.parse(parsed);
-      const nextVer = publishedVersion + 1;
-      const stamped: UiDocumentSchema = { ...validated, version: nextVer };
-      setActiveUiDoc(stamped);
-      setPublishedVersion(nextVer);
-      setCurrentDocJson(JSON.stringify(stamped, null, 2));
-      setVersionHistory((prev) => [
-        {
-          version: nextVer,
-          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-          snapshot: stamped,
-        },
-        ...prev,
-      ]);
-      setDocValidationStatus('valid');
-      setDocValidationMsg(`Published immutable version v${nextVer}.0.0 successfully.`);
+      validated = uiDocumentSchema.parse(parsed);
     } catch (err) {
       setDocValidationStatus('invalid');
-      setDocValidationMsg(err instanceof Error ? err.message : 'Validation failed prior to publishing');
+      setDocValidationMsg(
+        err instanceof Error
+          ? err.message
+          : isAr
+            ? 'فشل التحقق قبل النشر'
+            : 'Validation failed prior to publishing'
+      );
+      return;
     }
-  }, [currentDocJson, publishedVersion]);
 
-  // Rollback to prior version
-  const handleRollbackVersion = React.useCallback((targetVer: number) => {
-    const entry = versionHistory.find((v) => v.version === targetVer);
-    if (!entry) return;
-    setActiveUiDoc(entry.snapshot);
-    setPublishedVersion(entry.version);
-    setCurrentDocJson(JSON.stringify(entry.snapshot, null, 2));
-    setDocValidationStatus('valid');
-    setDocValidationMsg(`Rolled back to immutable release v${entry.version}.0.0`);
-  }, [versionHistory]);
+    const nextVer = publishedVersion + 1;
+    confirmOperation({
+      title: isAr ? 'تأكيد نشر إصدار واجهة جديد' : 'Confirm UI Document Publish',
+      description: isAr
+        ? `هل تريد نشر الإصدار غير القابل للتعديل v${nextVer}.0.0 للوثيقة ${activeDocCode}؟`
+        : `Publish immutable release v${nextVer}.0.0 for document ${activeDocCode}?`,
+      confirmLabel: isAr ? 'نشر الإصدار' : 'Publish Version',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+      destructive: false,
+      onConfirm: async () => {
+        let stamped: UiDocumentSchema = {
+          ...validated,
+          version: nextVer,
+          status: 'published',
+          updatedAt: new Date().toISOString(),
+        };
+        if (apiMode === 'live') {
+          try {
+            await erpApi.corePlatform.saveUiDocumentDraft(activeDocCode, stamped as unknown as Record<string, unknown>);
+            const pubRes = await erpApi.corePlatform.publishUiDocument(activeDocCode, undefined, `Studio publish v${nextVer}`);
+            const parsedPub = uiDocumentSchema.safeParse(pubRes.data);
+            if (parsedPub.success) stamped = parsedPub.data;
+          } catch {
+            // Retain local state when API rejects or drops
+          }
+        }
+        setActiveUiDoc(stamped);
+        setPublishedVersion(stamped.version);
+        setCurrentDocJson(JSON.stringify(stamped, null, 2));
+        setVersionHistory((prev) => [
+          {
+            version: stamped.version,
+            timestamp: stamped.updatedAt.slice(0, 16).replace('T', ' '),
+            snapshot: stamped,
+          },
+          ...prev.filter((v) => v.version !== stamped.version),
+        ]);
+        setDocValidationStatus('valid');
+        setDocValidationMsg(
+          isAr
+            ? `تم نشر الإصدار v${stamped.version}.0.0 بنجاح.`
+            : `Published immutable version v${stamped.version}.0.0 successfully.`
+        );
+      },
+    });
+  }, [activeDocCode, apiMode, confirmOperation, currentDocJson, isAr, publishedVersion]);
 
-  // Handle adding new demo inventory item
+  const handleRollbackVersion = React.useCallback(
+    (targetVer: number) => {
+      const entry = versionHistory.find((v) => v.version === targetVer);
+      if (!entry) return;
+      confirmOperation({
+        title: isAr ? 'تأكيد استعادة إصدار سابق' : 'Confirm Version Rollback',
+        description: isAr
+          ? `هل أنت متأكد من استعادة الإصدار v${entry.version}.0.0 وتفعيله فوراً للوثيقة ${activeDocCode}؟`
+          : `Rollback ${activeDocCode} to immutable release v${entry.version}.0.0?`,
+        confirmLabel: isAr ? 'استعادة الإصدار' : 'Rollback Version',
+        cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+        destructive: true,
+        onConfirm: async () => {
+          let restored = entry.snapshot;
+          if (apiMode === 'live') {
+            try {
+              const rbRes = await erpApi.corePlatform.rollbackUiDocument(activeDocCode, targetVer);
+              const parsedRb = uiDocumentSchema.safeParse(rbRes.data);
+              if (parsedRb.success) restored = parsedRb.data;
+            } catch {
+              // fallback to local snapshot
+            }
+          }
+          setActiveUiDoc(restored);
+          setPublishedVersion(restored.version);
+          setCurrentDocJson(JSON.stringify(restored, null, 2));
+          setDocValidationStatus('valid');
+          setDocValidationMsg(
+            isAr
+              ? `تمت استعادة الإصدار v${restored.version}.0.0.`
+              : `Rolled back to immutable release v${restored.version}.0.0`
+          );
+        },
+      });
+    },
+    [activeDocCode, apiMode, confirmOperation, isAr, versionHistory]
+  );
+
   const handleCreateInventoryItem = (e: React.FormEvent) => {
     e.preventDefault();
     const total = newItemQty * newItemCost;
-    const status: DemoInventoryItem['status'] =
+    const status: StudioInventoryItem['status'] =
       newItemQty === 0 ? 'out_of_stock' : newItemQty < 5 ? 'low_stock' : 'in_stock';
-    const newItem: DemoInventoryItem = {
-      id: `item-${Date.now()}`,
+    const payload = {
       sku: newItemSku,
       name: newItemName,
       category: newItemCategory,
@@ -450,42 +397,129 @@ export function MomkenStudioTab() {
       reorderLevel: 5,
       status,
     };
-    setInventoryItems((prev) => [newItem, ...prev]);
-    setNewItemModalOpen(false);
+
+    confirmOperation({
+      title: isAr ? 'تأكيد إضافة صنف مستودع جديد' : 'Confirm New Inventory SKU',
+      description: isAr
+        ? `هل ترغب في تسجيل الصنف "${newItemName}" (${newItemSku}) بقيمة إجمالية ${total.toLocaleString()} ر.س؟`
+        : `Register SKU "${newItemName}" (${newItemSku}) valued at ${total.toLocaleString()} SAR?`,
+      confirmLabel: isAr ? 'إنشاء الصنف' : 'Create SKU',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+      destructive: false,
+      onConfirm: async () => {
+        let createdId = `item-${Date.now()}`;
+        if (apiMode === 'live') {
+          try {
+            const res = await erpApi.corePlatform.createRecord(
+              'inventory.item',
+              payload,
+              selectedBranchId !== 'all' ? selectedBranchId : undefined
+            );
+            if (res.data?.id) createdId = res.data.id;
+          } catch {
+            // keep local item when API denies or drops
+          }
+        }
+        setInventoryItems((prev) => [{ id: createdId, ...payload }, ...prev]);
+        setNewItemModalOpen(false);
+      },
+    });
   };
 
-  const selectedModel = REGISTERED_MODELS[selectedModelCode] || REGISTERED_MODELS['inventory.item'];
+  const handleRegisterCustomField = () => {
+    const cleanName = customFieldName.trim();
+    if (!cleanName) return;
+    confirmOperation({
+      title: isAr ? 'تأكيد إضافة حقل مخصص للنموذج' : 'Confirm Custom IR Field',
+      description: isAr
+        ? `إضافة الحقل المخصص "${cleanName}" من النوع (${customFieldType}) إلى النموذج ${selectedModelCode}؟`
+        : `Register custom field "${cleanName}" (${customFieldType}) on IR model ${selectedModelCode}?`,
+      confirmLabel: isAr ? 'إضافة الحقل' : 'Register Field',
+      cancelLabel: isAr ? 'إلغاء' : 'Cancel',
+      destructive: false,
+      onConfirm: async () => {
+        const nextField: IrFieldDef = {
+          name: cleanName,
+          labelEn: customFieldLabelEn.trim() || cleanName,
+          labelAr: customFieldLabelAr.trim() || cleanName,
+          fieldType: customFieldType,
+          isCustom: true,
+        };
+        if (apiMode === 'live') {
+          try {
+            await erpApi.corePlatform.addCustomField(selectedModelCode, nextField as unknown as Record<string, unknown>);
+          } catch {
+            // keep local metadata update
+          }
+        }
+        setModelsMap((prev) => {
+          const target = prev[selectedModelCode];
+          if (!target) return prev;
+          if (target.fields.some((f) => f.name === nextField.name)) return prev;
+          return {
+            ...prev,
+            [selectedModelCode]: {
+              ...target,
+              fields: [...target.fields, nextField],
+            },
+          };
+        });
+        setCustomFieldModalOpen(false);
+      },
+    });
+  };
 
-  // Records mapped for dynamic UiDocumentRenderer
-  const inventoryRecords = React.useMemo(
-    () => inventoryItems.map((i) => ({ ...i })),
-    [inventoryItems]
-  );
+  const selectedModel = modelsMap[selectedModelCode] || modelsMap['inventory.item'];
+  const inventoryRecords = React.useMemo(() => inventoryItems.map((i) => ({ ...i })), [inventoryItems]);
+
+  const statusToneForSync = apiMode === 'live' ? 'success' : apiMode === 'loading' ? 'primary' : 'warning';
+  const statusLabelForSync =
+    apiMode === 'live'
+      ? isAr ? 'متصل بواجهة NestJS / Prisma' : 'Connected to NestJS / Prisma'
+      : apiMode === 'loading'
+        ? isAr ? 'جارٍ الاتصال بالخادم...' : 'Syncing with API...'
+        : isAr ? 'وضع المعاينة المحلية (الخادم غير متصل)' : 'Local Preview Mode (API offline)';
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Multi-Industry ERP Architecture Showcase */}
-      <Card className="border-primary/30 bg-primary/5">
-        <CardContent className="p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      {/* Top Banner: Multi-Industry ERP Architecture */}
+      <Card className="border-border bg-card">
+        <CardContent className="p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary shrink-0" />
                 <h3 className="text-base font-semibold text-foreground">
-                  {language === 'ar'
-                    ? 'منصة ممكن: إطار تخطيط الموارد المؤسسي القابل لإعادة الاستخدام'
+                  {isAr
+                    ? 'منصة ممكن: إطار تخطيط الموارد المؤسسي متعدد القطاعات'
                     : 'Momken ERP: Multi-Industry Enterprise Core Framework'}
                 </h3>
               </div>
               <p className="text-xs text-muted-foreground leading-relaxed max-w-2xl">
-                {language === 'ar'
-                  ? 'بنية معمارية نقية تفصل النواة الأساسية تماماً عن منطق التطبيقات. يمكن تشغيل نظام المدارس ونظام المستودعات ونظام المستشفيات على نفس المحرك بدون أي اقتران مسبق.'
-                  : 'Zero Core coupling: generic enterprise kernel with metadata-driven models, recursive AST expressions, multi-tenant record rules, and declarative UI documents hosting multiple independent industry verticals.'}
+                {isAr
+                  ? 'نواة معمارية منفصلة بالكامل عن منطق التطبيقات: نماذج بيانات وصفية، محرك تعبيرات آمن، قواعد سجلات متعددة المستأجرين، وواجهات ديناميكية قابلة للإصدار.'
+                  : 'Zero Core coupling: generic enterprise kernel with metadata-driven models, recursive AST expressions, multi-tenant record rules, and declarative UI documents.'}
               </p>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <StatusText tone={statusToneForSync} label={statusLabelForSync} />
+                {apiError ? (
+                  <span className="text-[11px] text-muted-foreground">
+                    · {isAr ? 'تُستخدم البيانات المرجعية مؤقتاً' : 'Serving seeded reference data'}
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => void loadFromBackend()}
+                  className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline cursor-pointer"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  <span>{isAr ? 'تحديث الاتصال' : 'Retry Sync'}</span>
+                </button>
+              </div>
             </div>
 
-            {/* Live Multi-Industry Vertical Switcher */}
-            <div className="flex items-center gap-2 shrink-0 bg-background border border-border rounded-lg p-1">
+            {/* Vertical Switcher */}
+            <div className="flex items-center gap-1 shrink-0 bg-muted/60 border border-border rounded-lg p-1 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => {
@@ -495,14 +529,14 @@ export function MomkenStudioTab() {
                   setActiveUiDoc(SEED_STUDENT_360_UI_DOC);
                   setCurrentDocJson(JSON.stringify(SEED_STUDENT_360_UI_DOC, null, 2));
                 }}
-                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeVertical === 'school'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    ? 'bg-card text-foreground shadow-xs border border-border'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" />
-                <span>{language === 'ar' ? 'نظام المدارس (School ERP)' : 'School ERP (Ref 1)'}</span>
+                <span>{isAr ? 'نظام المدارس' : 'School ERP'}</span>
               </button>
 
               <button
@@ -514,160 +548,168 @@ export function MomkenStudioTab() {
                   setActiveUiDoc(SEED_INVENTORY_UI_DOC);
                   setCurrentDocJson(JSON.stringify(SEED_INVENTORY_UI_DOC, null, 2));
                 }}
-                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   activeVertical === 'inventory'
-                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    ? 'bg-card text-foreground shadow-xs border border-border'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 <Boxes className="h-3.5 w-3.5" />
-                <span>{language === 'ar' ? 'نظام المستودعات (Inventory ERP)' : 'Inventory ERP (Ref 2)'}</span>
+                <span>{isAr ? 'نظام المستودعات' : 'Inventory ERP'}</span>
               </button>
             </div>
           </div>
         </CardContent>
       </Card>
 
-      {/* Primary Sub-Tabs for Enterprise Platform Tools */}
+      {/* Primary Sub-Tabs (single-line scrollable on mobile) */}
       <Tabs defaultValue="workspace">
-        <TabsList className="grid grid-cols-2 md:grid-cols-4 w-full">
+        <TabsList>
           <TabsTrigger value="workspace" className="flex items-center gap-2">
-            <PackageCheck className="h-3.5 w-3.5" />
-            <span>{language === 'ar' ? 'بيئة التطبيق المباشرة' : 'Live Vertical Workspace'}</span>
+            <PackageCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>{isAr ? 'بيئة التطبيق المباشرة' : 'Live Vertical Workspace'}</span>
           </TabsTrigger>
           <TabsTrigger value="metadata" className="flex items-center gap-2">
-            <Database className="h-3.5 w-3.5" />
-            <span>{language === 'ar' ? 'مصمم النماذج والتعبيرات' : 'IR Models & Expressions'}</span>
+            <Database className="h-3.5 w-3.5 shrink-0" />
+            <span>{isAr ? 'مصمم النماذج والتعبيرات' : 'IR Models & Expressions'}</span>
           </TabsTrigger>
           <TabsTrigger value="rules" className="flex items-center gap-2">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>{language === 'ar' ? 'قواعد السجلات والصلاحيات' : 'Record Rules & ACLs'}</span>
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>{isAr ? 'قواعد السجلات والصلاحيات' : 'Record Rules & ACLs'}</span>
           </TabsTrigger>
           <TabsTrigger value="uibuilder" className="flex items-center gap-2">
-            <FileCode2 className="h-3.5 w-3.5" />
-            <span>{language === 'ar' ? 'منشئ واجهات UI Document' : 'UI Document Builder'}</span>
+            <FileCode2 className="h-3.5 w-3.5 shrink-0" />
+            <span>{isAr ? 'منشئ واجهات UI Document' : 'UI Document Builder'}</span>
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 1: Live Vertical Workspace (School ERP or Inventory ERP) */}
+        {/* Tab 1: Live Vertical Workspace */}
         <TabsContent value="workspace" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-0.5">
               <h4 className="text-sm font-semibold text-foreground">
                 {activeVertical === 'inventory'
-                  ? language === 'ar'
-                    ? 'نظام إدارة المستودعات والمنتجات (تطبيق المرجع الثاني)'
-                    : 'Inventory Management ERP (Reference Application 2)'
-                  : language === 'ar'
-                    ? 'نظام معلومات الطلاب المتقدم (تطبيق المرجع الأول)'
-                    : 'Student Information System (Reference Application 1)'}
+                  ? isAr
+                    ? 'نظام إدارة المستودعات والأصناف'
+                    : 'Inventory Management ERP'
+                  : isAr
+                    ? 'نظام معلومات الطلاب'
+                    : 'Student Information System'}
               </h4>
               <p className="text-xs text-muted-foreground">
                 {activeVertical === 'inventory'
-                  ? 'Rendered dynamically from IR Model `inventory.item` and UI Document `inventory.items.workspace`.'
-                  : 'Rendered dynamically from IR Model `school.student` and UI Document `school.student.360.workspace`.'}
+                  ? isAr
+                    ? 'مبني ديناميكياً من نموذج inventory.item ووثيقة الواجهة inventory.items.workspace.'
+                    : 'Rendered dynamically from IR Model inventory.item and UI Document inventory.items.workspace.'
+                  : isAr
+                    ? 'مبني ديناميكياً من نموذج school.student ووثيقة الواجهة school.student.360.workspace.'
+                    : 'Rendered dynamically from IR Model school.student and UI Document school.student.360.workspace.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setSpecModalOpen(true)}>
                 <Code2 className="h-3.5 w-3.5" />
-                <span>{language === 'ar' ? 'مواصفة UI Document' : 'Inspect UI Document'}</span>
+                <span>{isAr ? 'مواصفة الواجهة' : 'Inspect UI Document'}</span>
               </Button>
               {activeVertical === 'inventory' ? (
                 <Button size="sm" onClick={() => setNewItemModalOpen(true)}>
                   <Plus className="h-3.5 w-3.5" />
-                  <span>{language === 'ar' ? 'إضافة منتج مستودع' : 'Add Inventory SKU'}</span>
+                  <span>{isAr ? 'إضافة صنف مستودع' : 'Add Inventory SKU'}</span>
                 </Button>
               ) : null}
             </div>
           </div>
 
-          {/* Dynamic Rendering of the Active Vertical */}
           {activeVertical === 'inventory' ? (
             <div className="space-y-4">
-              {/* Metric Strip */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Card>
                   <CardContent className="p-4 space-y-1">
-                    <span className="text-xs text-muted-foreground">Total Catalog SKUs</span>
+                    <span className="text-xs text-muted-foreground">{isAr ? 'إجمالي الأصناف' : 'Total Catalog SKUs'}</span>
                     <div className="text-xl font-bold font-mono tabular-nums text-foreground">{inventoryItems.length}</div>
-                    <span className="text-[11px] text-primary">All registered products</span>
+                    <span className="text-[11px] text-primary">{isAr ? 'الأصناف المسجلة' : 'Registered products'}</span>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="p-4 space-y-1">
-                    <span className="text-xs text-muted-foreground">Total Inventory Valuation</span>
+                    <span className="text-xs text-muted-foreground">{isAr ? 'قيمة المخزون الإجمالية' : 'Total Valuation'}</span>
                     <div className="text-xl font-bold font-mono tabular-nums text-foreground">
-                      {inventoryItems.reduce((acc, i) => acc + i.totalValue, 0).toLocaleString()} SAR
+                      {inventoryItems.reduce((acc, i) => acc + i.totalValue, 0).toLocaleString()} {isAr ? 'ر.س' : 'SAR'}
                     </div>
-                    <span className="text-[11px] text-muted-foreground">Computed by Safe AST engine</span>
+                    <span className="text-[11px] text-muted-foreground">{isAr ? 'محسوبة بمحرك التعبيرات الآمن' : 'Computed by AST engine'}</span>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="p-4 space-y-1">
-                    <span className="text-xs text-muted-foreground">Low Stock Reorders</span>
+                    <span className="text-xs text-muted-foreground">{isAr ? 'أصناف منخفضة الرصيد' : 'Low Stock Reorders'}</span>
                     <div className="text-xl font-bold font-mono tabular-nums text-destructive">
-                      {inventoryItems.filter((i) => i.status === 'low_stock').length}
+                      {inventoryItems.filter((i) => i.status === 'low_stock' || i.status === 'out_of_stock').length}
                     </div>
-                    <span className="text-[11px] text-muted-foreground">Below reorder threshold</span>
+                    <span className="text-[11px] text-muted-foreground">{isAr ? 'تحت حد إعادة الطلب' : 'Below reorder level'}</span>
                   </CardContent>
                 </Card>
                 <Card>
                   <CardContent className="p-4 space-y-1">
-                    <span className="text-xs text-muted-foreground">Active Facilities</span>
-                    <div className="text-xl font-bold font-mono tabular-nums text-foreground">3 Hubs</div>
-                    <span className="text-[11px] text-muted-foreground">Multi-tenant isolated</span>
+                    <span className="text-xs text-muted-foreground">{isAr ? 'المستودعات النشطة' : 'Active Facilities'}</span>
+                    <div className="text-xl font-bold font-mono tabular-nums text-foreground">
+                      {isAr ? '3 مراكز' : '3 Hubs'}
+                    </div>
+                    <span className="text-[11px] text-muted-foreground">{isAr ? 'عزل متعدد المستأجرين' : 'Multi-tenant isolated'}</span>
                   </CardContent>
                 </Card>
               </div>
 
-              {/* Data Table */}
               <Card>
                 <CardHeader className="py-3 px-4 border-b border-border">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <CardTitle className="text-sm font-semibold flex items-center gap-2">
                       <Boxes className="h-4 w-4 text-primary" />
-                      <span>Live Stock Movement & Product Ledger</span>
+                      <span>{isAr ? 'سجل الأصناف وحركة المخزون' : 'Stock Movement & Product Ledger'}</span>
                     </CardTitle>
-                    <span className="text-xs text-muted-foreground font-mono">Model: inventory.item</span>
+                    <span dir="ltr" className="text-xs text-muted-foreground font-mono">inventory.item</span>
                   </div>
                 </CardHeader>
                 <CardContent className="p-0 overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="w-full text-xs min-w-[760px]">
                     <thead className="bg-muted/40 text-muted-foreground border-b border-border">
                       <tr>
-                        <th className="px-4 py-2.5 text-start font-medium">SKU Code</th>
-                        <th className="px-4 py-2.5 text-start font-medium">Item Name</th>
-                        <th className="px-4 py-2.5 text-start font-medium">Category</th>
-                        <th className="px-4 py-2.5 text-start font-medium">Warehouse Hub</th>
-                        <th className="px-4 py-2.5 text-end font-medium">Quantity</th>
-                        <th className="px-4 py-2.5 text-end font-medium">Unit Cost</th>
-                        <th className="px-4 py-2.5 text-end font-medium">Total Value</th>
-                        <th className="px-4 py-2.5 text-center font-medium">Status</th>
+                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'رمز الصنف' : 'SKU Code'}</th>
+                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'اسم الصنف' : 'Item Name'}</th>
+                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'التصنيف' : 'Category'}</th>
+                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'المستودع' : 'Warehouse'}</th>
+                        <th className="px-4 py-2.5 text-end font-medium">{isAr ? 'الكمية' : 'Quantity'}</th>
+                        <th className="px-4 py-2.5 text-end font-medium">{isAr ? 'تكلفة الوحدة' : 'Unit Cost'}</th>
+                        <th className="px-4 py-2.5 text-end font-medium">{isAr ? 'القيمة الإجمالية' : 'Total Value'}</th>
+                        <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                       {inventoryItems.map((item) => (
                         <tr key={item.id} className="hover:bg-muted/20 transition-colors">
-                          <td className="px-4 py-3 font-mono font-medium text-foreground">{item.sku}</td>
+                          <td className="px-4 py-3 font-mono font-medium text-foreground">
+                            <span dir="ltr">{item.sku}</span>
+                          </td>
                           <td className="px-4 py-3 font-semibold text-foreground">{item.name}</td>
                           <td className="px-4 py-3 text-muted-foreground">{item.category}</td>
                           <td className="px-4 py-3 text-muted-foreground">{item.warehouse}</td>
                           <td className="px-4 py-3 text-end font-mono tabular-nums font-semibold">{item.quantityOnHand}</td>
-                          <td className="px-4 py-3 text-end font-mono tabular-nums">{item.unitCost} SAR</td>
-                          <td className="px-4 py-3 text-end font-mono tabular-nums font-semibold text-foreground">
-                            {item.totalValue.toLocaleString()} SAR
+                          <td className="px-4 py-3 text-end font-mono tabular-nums">
+                            {item.unitCost.toLocaleString()} {isAr ? 'ر.س' : 'SAR'}
                           </td>
-                          <td className="px-4 py-3 text-center">
-                            <span
-                              className={`inline-flex px-2 py-0.5 rounded text-[11px] font-medium ${
+                          <td className="px-4 py-3 text-end font-mono tabular-nums font-semibold text-foreground">
+                            {item.totalValue.toLocaleString()} {isAr ? 'ر.س' : 'SAR'}
+                          </td>
+                          <td className="px-4 py-3">
+                            <StatusText
+                              tone={item.status === 'in_stock' ? 'success' : item.status === 'low_stock' ? 'warning' : 'danger'}
+                              label={
                                 item.status === 'in_stock'
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                              }`}
-                            >
-                              {item.status === 'in_stock' ? 'In Stock' : 'Low Stock'}
-                            </span>
+                                  ? isAr ? 'متوفر' : 'In Stock'
+                                  : item.status === 'low_stock'
+                                    ? isAr ? 'منخفض' : 'Low Stock'
+                                    : isAr ? 'نفذ الرصيد' : 'Out of Stock'
+                              }
+                            />
                           </td>
                         </tr>
                       ))}
@@ -677,54 +719,42 @@ export function MomkenStudioTab() {
               </Card>
             </div>
           ) : (
-            <div className="space-y-4">
-              <UiDocumentRenderer
-                document={SEED_STUDENT_360_UI_DOC}
-                model={REGISTERED_MODELS['school.student']}
-                records={[
-                  {
-                    studentNo: 'MNR-26-1001',
-                    nameAr: 'طارق زياد القحطاني',
-                    nameEn: 'Tariq Ziyad Al-Qahtani',
-                    gradeLevel: 'Grade 10',
-                    gpa: 3.92,
-                    attendanceRate: 98.5,
-                  },
-                ]}
-                language={language}
-              />
-            </div>
+            <UiDocumentRenderer
+              document={SEED_STUDENT_360_UI_DOC}
+              model={modelsMap['school.student'] || INITIAL_REGISTERED_MODELS['school.student']}
+              records={studentRecords}
+              language={language}
+            />
           )}
         </TabsContent>
 
         {/* Tab 2: IR Model Designer & Safe Expression Playground */}
         <TabsContent value="metadata" className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left: IR Model Inspector */}
             <Card className="lg:col-span-6">
               <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-sm font-semibold flex items-center gap-2">
                     <Database className="h-4 w-4 text-primary" />
-                    <span>IR Model & Fields Registry</span>
+                    <span>{isAr ? 'سجل النماذج والحقول (IR Models)' : 'IR Model & Fields Registry'}</span>
                   </CardTitle>
                   <Button size="sm" variant="outline" onClick={() => setCustomFieldModalOpen(true)}>
                     <Plus className="h-3.5 w-3.5" />
-                    <span>Add Custom Field</span>
+                    <span>{isAr ? 'إضافة حقل مخصص' : 'Add Custom Field'}</span>
                   </Button>
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
-                  <Label className="text-xs">Select Registered IR Model</Label>
+                  <Label className="text-xs">{isAr ? 'اختر النموذج المسجل' : 'Select Registered IR Model'}</Label>
                   <NativeSelect
                     value={selectedModelCode}
                     onChange={(e) => setSelectedModelCode(e.target.value)}
                     className="h-8 text-xs"
                   >
-                    {Object.keys(REGISTERED_MODELS).map((code) => (
+                    {Object.keys(modelsMap).map((code) => (
                       <option key={code} value={code}>
-                        {code} ({REGISTERED_MODELS[code].labelEn})
+                        {code} ({isAr ? modelsMap[code].labelAr : modelsMap[code].labelEn})
                       </option>
                     ))}
                   </NativeSelect>
@@ -732,38 +762,54 @@ export function MomkenStudioTab() {
 
                 <div className="rounded border border-border bg-muted/20 p-3 space-y-1 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Model Code:</span>
-                    <span className="font-mono font-semibold">{selectedModel.code}</span>
+                    <span className="text-muted-foreground">{isAr ? 'رمز النموذج:' : 'Model Code:'}</span>
+                    <span dir="ltr" className="font-mono font-semibold">{selectedModel.code}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Database Table:</span>
-                    <span className="font-mono">{selectedModel.tableName}</span>
+                    <span className="text-muted-foreground">{isAr ? 'جدول قاعدة البيانات:' : 'Database Table:'}</span>
+                    <span dir="ltr" className="font-mono">{selectedModel.tableName}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Source Module:</span>
-                    <span className="font-mono">{selectedModel.moduleCode}</span>
+                    <span className="text-muted-foreground">{isAr ? 'الوحدة المصدرية:' : 'Source Module:'}</span>
+                    <span dir="ltr" className="font-mono">{selectedModel.moduleCode}</span>
                   </div>
                 </div>
 
                 <div className="space-y-2">
-                  <Label className="text-xs font-semibold">Registered Model Fields ({selectedModel.fields.length})</Label>
+                  <Label className="text-xs font-semibold">
+                    {isAr
+                      ? `الحقول المسجلة (${selectedModel.fields.length})`
+                      : `Registered Model Fields (${selectedModel.fields.length})`}
+                  </Label>
                   <div className="divide-y divide-border rounded border border-border bg-card max-h-64 overflow-y-auto">
                     {selectedModel.fields.map((field: IrFieldDef) => (
-                      <div key={field.name} className="px-3 py-2 flex items-center justify-between text-xs">
-                        <div>
-                          <div className="font-mono font-medium text-foreground">{field.name}</div>
-                          <div className="text-muted-foreground text-[11px]">{field.labelEn}</div>
+                      <div key={field.name} className="px-3 py-2 flex items-center justify-between text-xs gap-2">
+                        <div className="min-w-0">
+                          <div dir="ltr" className="font-mono font-medium text-foreground text-start truncate">{field.name}</div>
+                          <div className="text-muted-foreground text-[11px] truncate">{isAr ? field.labelAr : field.labelEn}</div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                            {field.fieldType}
-                          </span>
+                        <div className="flex items-center gap-1.5 shrink-0 text-[11px] text-muted-foreground">
+                          <span dir="ltr" className="font-mono">{field.fieldType}</span>
                           {field.computedExpr ? (
-                            <span className="text-[10px] text-primary font-mono" title={field.computedExpr}>
-                              [computed]
-                            </span>
+                            <>
+                              <span>·</span>
+                              <span className="text-primary font-medium" title={field.computedExpr}>
+                                {isAr ? 'محسوب' : 'computed'}
+                              </span>
+                            </>
                           ) : null}
-                          {field.required ? <span className="text-[10px] text-destructive">*req</span> : null}
+                          {field.required ? (
+                            <>
+                              <span>·</span>
+                              <span className="text-destructive font-medium">{isAr ? 'إلزامي' : 'required'}</span>
+                            </>
+                          ) : null}
+                          {field.isCustom ? (
+                            <>
+                              <span>·</span>
+                              <span className="text-primary font-medium">{isAr ? 'مخصص' : 'custom'}</span>
+                            </>
+                          ) : null}
                         </div>
                       </div>
                     ))}
@@ -772,33 +818,33 @@ export function MomkenStudioTab() {
               </CardContent>
             </Card>
 
-            {/* Right: Safe Expression Playground */}
             <Card className="lg:col-span-6">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <Cpu className="h-4 w-4 text-primary" />
-                  <span>Safe Expression Evaluator Playground</span>
+                  <span>{isAr ? 'مختبر محرك التعبيرات الآمن' : 'Safe Expression Evaluator Playground'}</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3.5">
                 <p className="text-xs text-muted-foreground">
-                  Test recursive-descent AST expressions with sandboxed evaluation. Prototype pollution, `eval()`,
-                  `Function`, and `process` are strictly blocked.
+                  {isAr
+                    ? 'اختبر تعبيرات شجرة البنية (AST) المعزولة بأمان. يتم حظر eval() وFunction والوصول إلى الكائنات الحساسة تلقائياً.'
+                    : 'Test recursive-descent AST expressions with sandboxed evaluation. Prototype pollution, eval(), Function, and process are strictly blocked.'}
                 </p>
 
                 <div>
-                  <Label className="text-xs">Expression Formula</Label>
+                  <Label className="text-xs">{isAr ? 'معادلة التعبير' : 'Expression Formula'}</Label>
                   <Input
                     dir="ltr"
                     value={playgroundExpr}
                     onChange={(e) => setPlaygroundExpr(e.target.value)}
                     className="font-mono text-xs"
-                    placeholder="e.g. quantityOnHand * unitCost"
+                    placeholder="quantityOnHand * unitCost"
                   />
                 </div>
 
                 <div>
-                  <Label className="text-xs">Context Variables (JSON)</Label>
+                  <Label className="text-xs">{isAr ? 'متغيرات السياق (JSON)' : 'Context Variables (JSON)'}</Label>
                   <Textarea
                     dir="ltr"
                     value={playgroundContextJson}
@@ -807,33 +853,36 @@ export function MomkenStudioTab() {
                   />
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>AST Sandboxed & Injection Guarded</span>
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <StatusText
+                    tone="success"
+                    label={isAr ? 'معزول ومؤمّن ضد الحقن' : 'AST Sandboxed & Injection Guarded'}
+                  />
                   <Button size="sm" onClick={handleRunPlayground}>
                     <Play className="h-3.5 w-3.5" />
-                    <span>Evaluate Expression</span>
+                    <span>{isAr ? 'تنفيذ التعبير' : 'Evaluate Expression'}</span>
                   </Button>
                 </div>
 
-                {/* Evaluation Output */}
                 <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-1">
-                  <span className="text-xs font-semibold text-muted-foreground">Execution Output:</span>
+                  <span className="text-xs font-semibold text-muted-foreground">
+                    {isAr ? 'نتيجة التنفيذ:' : 'Execution Output:'}
+                  </span>
                   {playgroundError ? (
                     <div className="text-xs text-destructive font-mono flex items-center gap-1.5">
                       <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                       <span>{playgroundError}</span>
                     </div>
                   ) : playgroundResult !== null ? (
-                    <div className="text-sm font-mono font-semibold text-primary">
+                    <div dir="ltr" className="text-sm font-mono font-semibold text-primary text-start">
                       {typeof playgroundResult === 'object'
                         ? JSON.stringify(playgroundResult)
                         : String(playgroundResult)}
                     </div>
                   ) : (
-                    <div className="text-xs text-muted-foreground italic">Click Evaluate to compute</div>
+                    <div className="text-xs text-muted-foreground">
+                      {isAr ? 'اضغط على تنفيذ التعبير لحساب النتيجة' : 'Click Evaluate to compute'}
+                    </div>
                   )}
                 </div>
               </CardContent>
@@ -844,21 +893,29 @@ export function MomkenStudioTab() {
         {/* Tab 3: Record Rules & Field-Level ACL Tester */}
         <TabsContent value="rules" className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left: In-Memory AST Rule Tester */}
             <Card className="lg:col-span-6">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary" />
-                  <span>Record Rule Domain Evaluator</span>
+                  <span>{isAr ? 'مُقيّم قواعد السجلات (Domain Engine)' : 'Record Rule Domain Evaluator'}</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3.5">
                 <p className="text-xs text-muted-foreground">
-                  Tryton-inspired domain tuples <code>[&quot;field&quot;, &quot;op&quot;, &quot;value&quot;]</code> evaluated safely against in-memory records.
+                  {isAr ? (
+                    <>
+                      قواعد نطاق بأسلوب Tryton بصيغة{' '}
+                      <code dir="ltr">[&quot;field&quot;, &quot;op&quot;, &quot;value&quot;]</code> تُفحص بأمان على السجلات.
+                    </>
+                  ) : (
+                    <>
+                      Domain tuples <code>[&quot;field&quot;, &quot;op&quot;, &quot;value&quot;]</code> evaluated safely against in-memory records.
+                    </>
+                  )}
                 </p>
 
                 <div>
-                  <Label className="text-xs">Domain Leaf Specification (JSON tuple)</Label>
+                  <Label className="text-xs">{isAr ? 'قاعدة النطاق (JSON tuple)' : 'Domain Leaf Specification (JSON tuple)'}</Label>
                   <Input
                     dir="ltr"
                     value={ruleDomainText}
@@ -869,7 +926,7 @@ export function MomkenStudioTab() {
                 </div>
 
                 <div>
-                  <Label className="text-xs">Sample Record State (JSON)</Label>
+                  <Label className="text-xs">{isAr ? 'بيانات سجل الاختبار (JSON)' : 'Sample Record State (JSON)'}</Label>
                   <Textarea
                     dir="ltr"
                     value={ruleTestRecord}
@@ -881,79 +938,82 @@ export function MomkenStudioTab() {
                 <div className="flex justify-end">
                   <Button size="sm" onClick={handleEvaluateRule}>
                     <Play className="h-3.5 w-3.5" />
-                    <span>Test Domain Rule</span>
+                    <span>{isAr ? 'اختبار قاعدة النطاق' : 'Test Domain Rule'}</span>
                   </Button>
                 </div>
 
                 {ruleEvaluationResult !== null ? (
                   <div className="rounded-lg border border-border bg-muted/20 p-3 flex items-center justify-between text-xs">
-                    <span>Evaluation Decision:</span>
-                    {ruleEvaluationResult ? (
-                      <span className="flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>PERMIT (Allowed by Rule)</span>
-                      </span>
-                    ) : (
-                      <span className="flex items-center gap-1 font-semibold text-destructive">
-                        <AlertCircle className="h-4 w-4" />
-                        <span>DENY (Blocked by Rule)</span>
-                      </span>
-                    )}
+                    <span>{isAr ? 'قرار الصلاحية:' : 'Evaluation Decision:'}</span>
+                    <StatusText
+                      tone={ruleEvaluationResult ? 'success' : 'danger'}
+                      label={
+                        ruleEvaluationResult
+                          ? isAr ? 'مسموح (PERMIT)' : 'PERMIT (Allowed by Rule)'
+                          : isAr ? 'مرفوض (DENY)' : 'DENY (Blocked by Rule)'
+                      }
+                    />
                   </div>
                 ) : null}
               </CardContent>
             </Card>
 
-            {/* Right: Compiled Parameterized Prisma Where Preview */}
             <Card className="lg:col-span-6">
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm font-semibold flex items-center gap-2">
                   <Database className="h-4 w-4 text-primary" />
-                  <span>Compiled Prisma `where` SQL Clause</span>
+                  <span>{isAr ? 'شرط Prisma where المترجم' : 'Compiled Prisma where Clause'}</span>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  The Metadata Domain Engine automatically compiles safe AST domain rules into parameterized Prisma ORM clauses, preventing SQL injection.
+                  {isAr
+                    ? 'يترجم محرك النطاق قواعد AST تلقائياً إلى شروط Prisma ORM ممررة كمعاملات لمنع حقن SQL.'
+                    : 'The Metadata Domain Engine compiles AST domain rules into parameterized Prisma ORM clauses, preventing SQL injection.'}
                 </p>
 
-                <div className="rounded border border-border bg-slate-950 text-slate-100 p-3.5 min-h-[190px] font-mono text-xs overflow-x-auto">
-                  <pre>{compiledPrismaWhere || '// Click "Test Domain Rule" to compile Prisma where clause'}</pre>
+                <div dir="ltr" className="rounded border border-border bg-slate-950 text-slate-100 p-3.5 min-h-[190px] font-mono text-xs overflow-x-auto text-start">
+                  <pre>
+                    {compiledPrismaWhere ||
+                      (isAr
+                        ? '// اضغط على "اختبار قاعدة النطاق" لترجمة شرط Prisma'
+                        : '// Click "Test Domain Rule" to compile Prisma where clause')}
+                  </pre>
                 </div>
               </CardContent>
             </Card>
           </div>
         </TabsContent>
 
-        {/* Tab 4: Declarative UI Document Builder & Versioning Studio */}
+        {/* Tab 4: UI Document Builder */}
         <TabsContent value="uibuilder" className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left: UI Document Schema Editor & Controls */}
             <Card className="lg:col-span-6">
               <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle className="text-sm font-semibold flex items-center gap-2">
                     <FileCode2 className="h-4 w-4 text-primary" />
-                    <span>UiDocument Schema Editor</span>
+                    <span>{isAr ? 'محرر مخطط UI Document' : 'UiDocument Schema Editor'}</span>
                   </CardTitle>
                   <div className="flex items-center gap-1.5">
                     <Button size="sm" variant="outline" onClick={handleValidateDocSchema}>
                       <CheckCircle2 className="h-3.5 w-3.5" />
-                      <span>Validate</span>
+                      <span>{isAr ? 'تحقق' : 'Validate'}</span>
                     </Button>
                     <Button size="sm" onClick={handlePublishVersion}>
                       <GitCommit className="h-3.5 w-3.5" />
-                      <span>Publish (v{publishedVersion + 1})</span>
+                      <span>{isAr ? `نشر (v${publishedVersion + 1})` : `Publish (v${publishedVersion + 1})`}</span>
                     </Button>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
-                <div className="flex items-center justify-between text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">
-                    Document Code: <span className="font-mono font-medium text-foreground">{activeDocCode}</span>
+                    {isAr ? 'رمز الوثيقة:' : 'Document Code:'}{' '}
+                    <span dir="ltr" className="font-mono font-medium text-foreground">{activeDocCode}</span>
                   </span>
-                  <span className="font-mono text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+                  <span dir="ltr" className="font-mono text-xs text-primary font-semibold tabular-nums">
                     v{publishedVersion}.0.0
                   </span>
                 </div>
@@ -965,27 +1025,17 @@ export function MomkenStudioTab() {
                   className="font-mono text-xs min-h-[300px]"
                 />
 
-                {/* Validation Status Banner */}
-                <div
-                  className={`rounded-md p-3 text-xs border flex items-center gap-2 ${
-                    docValidationStatus === 'valid'
-                      ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-600 dark:text-emerald-400'
-                      : 'border-destructive/20 bg-destructive/5 text-destructive'
-                  }`}
-                >
-                  {docValidationStatus === 'valid' ? (
-                    <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span className="truncate">{docValidationMsg}</span>
+                <div className="rounded-md p-3 text-xs border border-border bg-muted/20">
+                  <StatusText
+                    tone={docValidationStatus === 'valid' ? 'success' : 'danger'}
+                    label={docValidationMsg}
+                  />
                 </div>
 
-                {/* Version History & Rollback */}
                 <div className="space-y-2 pt-2 border-t border-border">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                     <History className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span>Immutable Release Versions</span>
+                    <span>{isAr ? 'سجل الإصدارات غير القابلة للتعديل' : 'Immutable Release Versions'}</span>
                   </div>
                   <div className="space-y-1">
                     {versionHistory.map((ver) => (
@@ -993,9 +1043,13 @@ export function MomkenStudioTab() {
                         key={ver.version}
                         className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded border border-border bg-card"
                       >
-                        <span className="font-mono font-medium">v{ver.version}.0.0 · {ver.timestamp}</span>
+                        <span dir="ltr" className="font-mono font-medium tabular-nums">
+                          v{ver.version}.0.0 · {ver.timestamp}
+                        </span>
                         {ver.version === publishedVersion ? (
-                          <span className="text-[10px] text-primary font-semibold">Current Active</span>
+                          <span className="text-[11px] text-primary font-semibold">
+                            {isAr ? 'الإصدار النشط' : 'Active'}
+                          </span>
                         ) : (
                           <button
                             type="button"
@@ -1003,7 +1057,7 @@ export function MomkenStudioTab() {
                             className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
                           >
                             <RotateCcw className="h-3 w-3" />
-                            <span>Rollback</span>
+                            <span>{isAr ? 'استعادة' : 'Rollback'}</span>
                           </button>
                         )}
                       </div>
@@ -1013,22 +1067,21 @@ export function MomkenStudioTab() {
               </CardContent>
             </Card>
 
-            {/* Right: Live UiDocumentRenderer Preview */}
             <Card className="lg:col-span-6">
               <CardHeader className="pb-3 border-b border-border">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-sm font-semibold flex items-center gap-2">
                     <Eye className="h-4 w-4 text-primary" />
-                    <span>Live Whitelist Component Renderer</span>
+                    <span>{isAr ? 'المعاينة الحية لمحرّك الواجهة' : 'Live Whitelist Component Renderer'}</span>
                   </CardTitle>
-                  <span className="text-[11px] text-muted-foreground font-mono">UiDocumentRenderer</span>
+                  <span dir="ltr" className="text-[11px] text-muted-foreground font-mono">UiDocumentRenderer</span>
                 </div>
               </CardHeader>
               <CardContent className="p-4 space-y-4 max-h-[580px] overflow-y-auto">
                 <UiDocumentRenderer
                   document={activeUiDoc}
-                  model={REGISTERED_MODELS[activeUiDoc.modelCode] || REGISTERED_MODELS['inventory.item']}
-                  records={activeUiDoc.modelCode === 'inventory.item' ? inventoryRecords : []}
+                  model={modelsMap[activeUiDoc.modelCode] || modelsMap['inventory.item']}
+                  records={activeUiDoc.modelCode === 'inventory.item' ? inventoryRecords : studentRecords}
                   language={language}
                 />
               </CardContent>
@@ -1040,63 +1093,66 @@ export function MomkenStudioTab() {
       {/* Add Custom Field Dialog */}
       <Dialog open={customFieldModalOpen} onOpenChange={setCustomFieldModalOpen}>
         <DialogContent
-          title="Add Dynamic Custom Field (IR Field)"
-          description={`Extending model ${selectedModelCode} dynamically without schema migrations`}
+          title={isAr ? 'إضافة حقل مخصص (IR Field)' : 'Add Dynamic Custom Field (IR Field)'}
+          description={
+            isAr
+              ? `توسيع النموذج ${selectedModelCode} ديناميكياً دون تعديل مخطط قاعدة البيانات`
+              : `Extending model ${selectedModelCode} dynamically without schema migrations`
+          }
         >
           <div className="space-y-4 text-xs">
             <div>
-              <Label>Field Code Identifier</Label>
+              <Label>{isAr ? 'معرّف الحقل البرمجي' : 'Field Code Identifier'}</Label>
               <Input
                 dir="ltr"
                 value={customFieldName}
                 onChange={(e) => setCustomFieldName(e.target.value)}
-                placeholder="e.g. shelf_location"
+                placeholder="shelf_location"
                 className="font-mono text-xs"
               />
             </div>
 
-            <div>
-              <Label>Display Label</Label>
-              <Input
-                value={customFieldLabel}
-                onChange={(e) => setCustomFieldLabel(e.target.value)}
-                placeholder="e.g. Storage Shelf & Bin"
-                className="text-xs"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <Label>{isAr ? 'التسمية بالعربية' : 'Display Label (Arabic)'}</Label>
+                <Input
+                  value={customFieldLabelAr}
+                  onChange={(e) => setCustomFieldLabelAr(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
+              <div>
+                <Label>{isAr ? 'التسمية بالإنجليزية' : 'Display Label (English)'}</Label>
+                <Input
+                  dir="ltr"
+                  value={customFieldLabelEn}
+                  onChange={(e) => setCustomFieldLabelEn(e.target.value)}
+                  className="text-xs"
+                />
+              </div>
             </div>
 
             <div>
-              <Label>Field Data Type</Label>
+              <Label>{isAr ? 'نوع البيانات' : 'Field Data Type'}</Label>
               <NativeSelect
                 value={customFieldType}
                 onChange={(e) => setCustomFieldType(e.target.value as IrFieldDef['fieldType'])}
                 className="h-8 text-xs"
               >
-                <option value="string">Char / String</option>
-                <option value="integer">Integer</option>
-                <option value="decimal">Float / Decimal</option>
-                <option value="boolean">Boolean</option>
-                <option value="selection">Selection</option>
+                <option value="string">{isAr ? 'نص (String)' : 'Char / String'}</option>
+                <option value="integer">{isAr ? 'عدد صحيح (Integer)' : 'Integer'}</option>
+                <option value="decimal">{isAr ? 'عدد عشري (Decimal)' : 'Float / Decimal'}</option>
+                <option value="boolean">{isAr ? 'منطقي (Boolean)' : 'Boolean'}</option>
+                <option value="selection">{isAr ? 'اختيار (Selection)' : 'Selection'}</option>
               </NativeSelect>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={() => setCustomFieldModalOpen(false)}>
-                Cancel
+                {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button
-                onClick={() => {
-                  REGISTERED_MODELS[selectedModelCode]?.fields.push({
-                    name: customFieldName,
-                    labelEn: customFieldLabel,
-                    labelAr: customFieldLabel,
-                    fieldType: customFieldType,
-                    isCustom: true,
-                  });
-                  setCustomFieldModalOpen(false);
-                }}
-              >
-                Register Field
+              <Button onClick={handleRegisterCustomField}>
+                {isAr ? 'تسجيل الحقل' : 'Register Field'}
               </Button>
             </div>
           </div>
@@ -1106,16 +1162,16 @@ export function MomkenStudioTab() {
       {/* Inspect UI Document Specification Dialog */}
       <Dialog open={specModalOpen} onOpenChange={setSpecModalOpen}>
         <DialogContent
-          title="Declarative UI Document Specification"
-          description={`Underlying JSON specification powering ${activeUiDoc.titleEn}`}
+          title={isAr ? 'مواصفة وثيقة الواجهة (JSON)' : 'Declarative UI Document Specification'}
+          description={isAr ? activeUiDoc.titleAr : activeUiDoc.titleEn}
         >
           <div className="space-y-3">
-            <div className="rounded border border-border bg-slate-950 text-slate-100 p-3.5 max-h-[380px] font-mono text-xs overflow-auto">
+            <div dir="ltr" className="rounded border border-border bg-slate-950 text-slate-100 p-3.5 max-h-[380px] font-mono text-xs overflow-auto text-start">
               <pre>{JSON.stringify(activeUiDoc, null, 2)}</pre>
             </div>
             <div className="flex justify-end">
               <Button variant="outline" onClick={() => setSpecModalOpen(false)}>
-                Close
+                {isAr ? 'إغلاق' : 'Close'}
               </Button>
             </div>
           </div>
@@ -1125,13 +1181,13 @@ export function MomkenStudioTab() {
       {/* Add New Inventory Item Modal */}
       <Dialog open={newItemModalOpen} onOpenChange={setNewItemModalOpen}>
         <DialogContent
-          title="Add New Inventory Item (Dynamic SKU)"
-          description="Registering an inventory record into IR Model `inventory.item`"
+          title={isAr ? 'إضافة صنف مستودع جديد' : 'Add New Inventory Item (Dynamic SKU)'}
+          description={isAr ? 'تسجيل سجل جديد في نموذج inventory.item' : 'Registering an inventory record into IR Model inventory.item'}
         >
           <form onSubmit={handleCreateInventoryItem} className="space-y-3.5 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>SKU Code</Label>
+                <Label>{isAr ? 'رمز الصنف (SKU)' : 'SKU Code'}</Label>
                 <Input
                   dir="ltr"
                   value={newItemSku}
@@ -1141,7 +1197,7 @@ export function MomkenStudioTab() {
                 />
               </div>
               <div>
-                <Label>Category</Label>
+                <Label>{isAr ? 'التصنيف' : 'Category'}</Label>
                 <Input
                   value={newItemCategory}
                   onChange={(e) => setNewItemCategory(e.target.value)}
@@ -1152,7 +1208,7 @@ export function MomkenStudioTab() {
             </div>
 
             <div>
-              <Label>Item Description</Label>
+              <Label>{isAr ? 'وصف الصنف' : 'Item Description'}</Label>
               <Input
                 value={newItemName}
                 onChange={(e) => setNewItemName(e.target.value)}
@@ -1162,21 +1218,21 @@ export function MomkenStudioTab() {
             </div>
 
             <div>
-              <Label>Warehouse Location</Label>
+              <Label>{isAr ? 'موقع المستودع' : 'Warehouse Location'}</Label>
               <NativeSelect
                 value={newItemWarehouse}
                 onChange={(e) => setNewItemWarehouse(e.target.value)}
                 className="h-8 text-xs"
               >
-                <option value="Main Campus Central Store">Main Campus Central Store</option>
-                <option value="North Campus Warehouse">North Campus Warehouse</option>
-                <option value="Library Archives Hub">Library Archives Hub</option>
+                <option value="Main Campus Central Store">{isAr ? 'المستودع المركزي الرئيسي' : 'Main Campus Central Store'}</option>
+                <option value="North Campus Warehouse">{isAr ? 'مستودع الفرع الشمالي' : 'North Campus Warehouse'}</option>
+                <option value="Library Archives Hub">{isAr ? 'مركز أرشيف المكتبة' : 'Library Archives Hub'}</option>
               </NativeSelect>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Quantity On Hand</Label>
+                <Label>{isAr ? 'الكمية المتوفرة' : 'Quantity On Hand'}</Label>
                 <Input
                   type="number"
                   min="0"
@@ -1187,7 +1243,7 @@ export function MomkenStudioTab() {
                 />
               </div>
               <div>
-                <Label>Unit Cost (SAR)</Label>
+                <Label>{isAr ? 'تكلفة الوحدة (ر.س)' : 'Unit Cost (SAR)'}</Label>
                 <Input
                   type="number"
                   min="0"
@@ -1200,15 +1256,17 @@ export function MomkenStudioTab() {
             </div>
 
             <div className="rounded border border-border bg-muted/20 p-2.5 flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Computed Total Valuation:</span>
-              <span className="font-mono font-semibold text-primary">{(newItemQty * newItemCost).toLocaleString()} SAR</span>
+              <span className="text-muted-foreground">{isAr ? 'إجمالي القيمة المحسوبة:' : 'Computed Total Valuation:'}</span>
+              <span className="font-mono font-semibold text-primary tabular-nums">
+                {(newItemQty * newItemCost).toLocaleString()} {isAr ? 'ر.س' : 'SAR'}
+              </span>
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={() => setNewItemModalOpen(false)}>
-                Cancel
+                {isAr ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button type="submit">Create SKU Record</Button>
+              <Button type="submit">{isAr ? 'إنشاء سجل الصنف' : 'Create SKU Record'}</Button>
             </div>
           </form>
         </DialogContent>
