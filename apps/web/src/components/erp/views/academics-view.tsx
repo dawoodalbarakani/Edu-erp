@@ -6,6 +6,7 @@ import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input,
 import { detectTimetableConflict, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ClassSection, SubjectItem, TimetableSlot } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 const DAYS: Array<'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu'> = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
 const DAY_LABELS_AR: Record<(typeof DAYS)[number], string> = { Sun: 'الأحد', Mon: 'الاثنين', Tue: 'الثلاثاء', Wed: 'الأربعاء', Thu: 'الخميس' };
@@ -19,6 +20,7 @@ export function AcademicsView() {
     addSubject, updateSubject, deleteSubject,
     addTimetableSlot, updateTimetableSlot, deleteTimetableSlot,
   } = useErp();
+  const { confirmOperation } = useOperationConfirm();
 
   const scopedClasses = React.useMemo(() => filterByBranch(classes, selectedBranchId), [classes, selectedBranchId]);
   const scopedTimetable = React.useMemo(() => filterByBranch(timetable, selectedBranchId), [selectedBranchId, timetable]);
@@ -64,12 +66,24 @@ export function AcademicsView() {
     setClassOpen(true);
   };
 
-  const submitClass = async (e: React.FormEvent) => {
+  const submitClass = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = { ...clsForm, capacity: Math.max(1, Number(clsForm.capacity) || 25), enrolled: Math.max(0, Number(clsForm.enrolled) || 0) };
-    if (editingClass) await updateClassSection(editingClass.id, payload);
-    else await addClassSection(payload);
-    setClassOpen(false);
+    confirmOperation({
+      title: editingClass
+        ? (language === 'ar' ? 'تأكيد تعديل الشعبة' : 'Confirm Section Update')
+        : (language === 'ar' ? 'تأكيد إضافة شعبة' : 'Confirm New Section'),
+      description: language === 'ar'
+        ? `${editingClass ? 'حفظ تعديلات' : 'إضافة'} الشعبة ${payload.gradeLevel} · ${payload.section}؟`
+        : `${editingClass ? 'Save changes to' : 'Add'} section ${payload.gradeLevel} · ${payload.section}?`,
+      confirmLabel: editingClass ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingClass) await updateClassSection(editingClass.id, payload);
+        else await addClassSection(payload);
+        setClassOpen(false);
+      },
+    });
   };
 
   const openNewSub = () => {
@@ -84,12 +98,24 @@ export function AcademicsView() {
     setSubOpen(true);
   };
 
-  const submitSub = async (e: React.FormEvent) => {
+  const submitSub = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = { ...subForm, creditHours: Math.max(1, Number(subForm.creditHours) || 3), weeklyPeriods: Math.max(1, Number(subForm.weeklyPeriods) || 4) };
-    if (editingSub) await updateSubject(editingSub.id, payload);
-    else await addSubject(payload);
-    setSubOpen(false);
+    confirmOperation({
+      title: editingSub
+        ? (language === 'ar' ? 'تأكيد تعديل المقرر' : 'Confirm Subject Update')
+        : (language === 'ar' ? 'تأكيد إضافة مقرر' : 'Confirm New Subject'),
+      description: language === 'ar'
+        ? `${editingSub ? 'حفظ تعديلات' : 'إضافة'} المقرر "${payload.nameAr}" (${payload.code})؟`
+        : `${editingSub ? 'Save changes to' : 'Add'} subject "${payload.nameEn}" (${payload.code})?`,
+      confirmLabel: editingSub ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingSub) await updateSubject(editingSub.id, payload);
+        else await addSubject(payload);
+        setSubOpen(false);
+      },
+    });
   };
 
   const openNewSlot = (day: TimetableSlot['day'] = 'Sun', period = 1) => {
@@ -112,10 +138,23 @@ export function AcademicsView() {
     setSlotOpen(true);
   };
 
-  const submitSlot = async (e: React.FormEvent) => {
+  const submitSlot = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = editingSlot ? await updateTimetableSlot(editingSlot.id, slotForm) : await addTimetableSlot(slotForm);
-    if (res.ok) setSlotOpen(false);
+    const payload = { ...slotForm };
+    confirmOperation({
+      title: editingSlot
+        ? (language === 'ar' ? 'تأكيد تعديل الحصة' : 'Confirm Timetable Update')
+        : (language === 'ar' ? 'تأكيد جدولة الحصة' : 'Confirm Timetable Slot'),
+      description: language === 'ar'
+        ? `${editingSlot ? 'تحديث' : 'جدولة'} حصة "${payload.subjectAr}" (${payload.classLabel} · ${DAY_LABELS_AR[payload.day]} #${payload.period})؟`
+        : `${editingSlot ? 'Update' : 'Schedule'} "${payload.subjectEn}" (${payload.classLabel} · ${payload.day} #${payload.period})?`,
+      confirmLabel: editingSlot ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        const res = editingSlot ? await updateTimetableSlot(editingSlot.id, payload) : await addTimetableSlot(payload);
+        if (res.ok) setSlotOpen(false);
+      },
+    });
   };
 
   const conflictLabel = (reason: 'room' | 'teacher' | 'class') => {

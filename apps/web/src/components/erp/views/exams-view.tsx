@@ -6,9 +6,11 @@ import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog
 import { calculateGradeTotal, calculateLetterGrade, calculateWeightedGpa, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ExamScheduleItem } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function ExamsView() {
   const { language, t, organization, branches, students, grades, examSchedule, selectedBranchId, updateGradeScore, addExamSchedule, updateExamSchedule, deleteExamSchedule } = useErp();
+  const { confirmOperation } = useOperationConfirm();
   const scopedStudents = React.useMemo(() => filterByBranch(students, selectedBranchId), [selectedBranchId, students]);
   const [reportStudentId, setReportStudentId] = React.useState(scopedStudents[0]?.id || 'stu-001');
   const activeReportStudent = scopedStudents.find((s) => s.id === reportStudentId) || scopedStudents[0] || students[0];
@@ -41,11 +43,24 @@ export function ExamsView() {
     setExamOpen(true);
   };
 
-  const submitExam = async (e: React.FormEvent) => {
+  const submitExam = (e: React.FormEvent) => {
     e.preventDefault();
-    if (editingExam) await updateExamSchedule(editingExam.id, exForm);
-    else await addExamSchedule(exForm);
-    setExamOpen(false);
+    const payload = { ...exForm };
+    confirmOperation({
+      title: editingExam
+        ? (language === 'ar' ? 'تأكيد تعديل موعد الاختبار' : 'Confirm Exam Update')
+        : (language === 'ar' ? 'تأكيد جدولة اختبار جديد' : 'Confirm New Exam'),
+      description: language === 'ar'
+        ? `${editingExam ? 'حفظ تعديلات' : 'جدولة'} اختبار "${payload.subjectAr}" (${payload.code}) بتاريخ ${payload.date}؟`
+        : `${editingExam ? 'Save updates for' : 'Schedule'} exam "${payload.subjectEn}" (${payload.code}) on ${payload.date}?`,
+      confirmLabel: editingExam ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingExam) await updateExamSchedule(editingExam.id, payload);
+        else await addExamSchedule(payload);
+        setExamOpen(false);
+      },
+    });
   };
 
   return (

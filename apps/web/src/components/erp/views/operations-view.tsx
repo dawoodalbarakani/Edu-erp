@@ -6,6 +6,7 @@ import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelec
 import { filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import type { InventoryItem, LibraryBook, MaintenanceTicket, PurchaseOrder, TransportRoute } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function OperationsView() {
   const {
@@ -16,6 +17,7 @@ export function OperationsView() {
     addPurchaseOrder, approvePurchaseOrder, deletePurchaseOrder,
     addTicket, resolveTicket, deleteTicket,
   } = useErp();
+  const { confirmOperation } = useOperationConfirm();
 
   const scopedLibrary = React.useMemo(() => filterByBranch(library, selectedBranchId), [library, selectedBranchId]);
   const scopedTransport = React.useMemo(() => filterByBranch(transport, selectedBranchId), [selectedBranchId, transport]);
@@ -49,36 +51,80 @@ export function OperationsView() {
   const tkStatusLabel = (s: MaintenanceTicket['status']) => language === 'ar' ? (s === 'resolved' ? 'مغلق' : s === 'in_progress' ? 'قيد المعالجة' : 'مفتوح') : s.replace('_', ' ');
   const routeStatusLabel = (s: TransportRoute['status']) => language === 'ar' ? (s === 'active' ? 'نشط' : 'صيانة') : s;
 
-  const submitBook = async (e: React.FormEvent) => {
+  const submitBook = (e: React.FormEvent) => {
     e.preventDefault();
     const total = Math.max(0, Number(bookForm.copiesTotal) || 0);
-    if (editingBook) await updateLibraryBook(editingBook.id, { ...bookForm, copiesTotal: total, copiesAvailable: Math.min(editingBook.copiesAvailable, total) });
-    else await addLibraryBook({ ...bookForm, copiesTotal: total, copiesAvailable: total });
-    setBookOpen(false);
+    const payload = { ...bookForm };
+    confirmOperation({
+      title: editingBook ? (language === 'ar' ? 'تأكيد تعديل الكتاب' : 'Confirm Book Update') : (language === 'ar' ? 'تأكيد إضافة كتاب' : 'Confirm Add Book'),
+      description: language === 'ar' ? `${editingBook ? 'حفظ تعديلات' : 'إضافة'} الكتاب "${payload.titleAr}"؟` : `${editingBook ? 'Save changes to' : 'Add'} book "${payload.titleEn}"?`,
+      confirmLabel: t.save,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingBook) await updateLibraryBook(editingBook.id, { ...payload, copiesTotal: total, copiesAvailable: Math.min(editingBook.copiesAvailable, total) });
+        else await addLibraryBook({ ...payload, copiesTotal: total, copiesAvailable: total });
+        setBookOpen(false);
+      },
+    });
   };
-  const submitRoute = async (e: React.FormEvent) => {
+  const submitRoute = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = { ...routeForm, capacity: Math.max(1, Number(routeForm.capacity) || 30), assigned: Math.max(0, Number(routeForm.assigned) || 0) };
-    if (editingRoute) await updateTransportRoute(editingRoute.id, payload);
-    else await addTransportRoute(payload);
-    setRouteOpen(false);
+    confirmOperation({
+      title: editingRoute ? (language === 'ar' ? 'تأكيد تعديل مسار النقل' : 'Confirm Route Update') : (language === 'ar' ? 'تأكيد إضافة مسار نقل' : 'Confirm Add Route'),
+      description: language === 'ar' ? `${editingRoute ? 'حفظ تعديلات' : 'إضافة'} المسار "${payload.nameAr}" (${payload.code})؟` : `${editingRoute ? 'Save changes to' : 'Add'} route "${payload.nameEn}" (${payload.code})?`,
+      confirmLabel: t.save,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingRoute) await updateTransportRoute(editingRoute.id, payload);
+        else await addTransportRoute(payload);
+        setRouteOpen(false);
+      },
+    });
   };
-  const submitInv = async (e: React.FormEvent) => {
+  const submitInv = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = { ...invForm, quantity: Math.max(0, Number(invForm.quantity) || 0), reorderLevel: Math.max(0, Number(invForm.reorderLevel) || 0), unitCost: Math.max(0, Number(invForm.unitCost) || 0) };
-    if (editingInv) await updateInventoryItem(editingInv.id, payload);
-    else await addInventoryItem(payload);
-    setInvOpen(false);
+    confirmOperation({
+      title: editingInv ? (language === 'ar' ? 'تأكيد تعديل صنف المخزون' : 'Confirm Inventory Update') : (language === 'ar' ? 'تأكيد إضافة صنف للمخزون' : 'Confirm Add Inventory Item'),
+      description: language === 'ar' ? `${editingInv ? 'حفظ تعديلات' : 'إضافة'} الصنف "${payload.nameAr}" (${payload.sku})؟` : `${editingInv ? 'Save changes to' : 'Add'} item "${payload.nameEn}" (${payload.sku})?`,
+      confirmLabel: t.save,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingInv) await updateInventoryItem(editingInv.id, payload);
+        else await addInventoryItem(payload);
+        setInvOpen(false);
+      },
+    });
   };
-  const submitPo = async (e: React.FormEvent) => {
+  const submitPo = (e: React.FormEvent) => {
     e.preventDefault();
-    await addPurchaseOrder({ ...poForm, amount: Math.max(1, Number(poForm.amount) || 1) });
-    setPoOpen(false);
+    const amount = Math.max(1, Number(poForm.amount) || 1);
+    const payload = { ...poForm, amount };
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد إنشاء أمر شراء' : 'Confirm Purchase Order',
+      description: language === 'ar' ? `إنشاء أمر شراء للمورد "${payload.vendorAr}" بمبلغ ${formatCurrency(amount, organization.currency, language)}؟` : `Create purchase order for "${payload.vendorEn}" totaling ${formatCurrency(amount, organization.currency, language)}?`,
+      confirmLabel: t.create,
+      destructive: false,
+      onConfirm: async () => {
+        await addPurchaseOrder(payload);
+        setPoOpen(false);
+      },
+    });
   };
-  const submitTk = async (e: React.FormEvent) => {
+  const submitTk = (e: React.FormEvent) => {
     e.preventDefault();
-    await addTicket(tkForm);
-    setTkOpen(false);
+    const payload = { ...tkForm };
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد فتح بلاغ صيانة' : 'Confirm Maintenance Ticket',
+      description: language === 'ar' ? `فتح بلاغ صيانة جديد بعنوان "${payload.titleAr}"؟` : `Log maintenance ticket "${payload.titleEn}"?`,
+      confirmLabel: t.create,
+      destructive: false,
+      onConfirm: async () => {
+        await addTicket(payload);
+        setTkOpen(false);
+      },
+    });
   };
 
   return (
@@ -110,12 +156,12 @@ export function OperationsView() {
 
         <TabsContent value="procurement" className="space-y-3">
           <div className="flex justify-end"><Button size="sm" onClick={() => { setPoForm({ vendorAr: '', vendorEn: '', branchId: defaultBranch, category: 'Supplies', amount: '5000', requestedDate: new Date().toISOString().slice(0, 10), status: 'pending' }); setPoOpen(true); }}><Plus className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'أمر شراء جديد' : 'New Purchase Order'}</span></Button></div>
-          <div className="rounded-lg border border-border bg-card overflow-x-auto"><table className="w-full text-sm border-collapse min-w-[700px]"><thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">PO</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المورد' : 'Vendor'}</th><th className="px-4 py-2.5 text-end font-medium">{t.amount}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead><tbody className="divide-y divide-border">{scopedPos.map((po) => (<tr key={po.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{po.poNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? po.vendorAr : po.vendorEn}</td><td className="px-4 py-3 text-end tabular-nums">{formatCurrency(po.amount, organization.currency, language)}</td><td className="px-4 py-3"><StatusText tone={po.status === 'approved' || po.status === 'received' ? 'success' : po.status === 'pending' ? 'warning' : 'neutral'} label={poStatusLabel(po.status)} /></td><td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{po.status === 'pending' || po.status === 'draft' ? <Button variant="outline" size="sm" onClick={() => void approvePurchaseOrder(po.id)}>{t.operations.approvePo}</Button> : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setConfirmDelete({ type: 'po', id: po.id, label: po.poNo })} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td></tr>))}</tbody></table></div>
+          <div className="rounded-lg border border-border bg-card overflow-x-auto"><table className="w-full text-sm border-collapse min-w-[700px]"><thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">PO</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المورد' : 'Vendor'}</th><th className="px-4 py-2.5 text-end font-medium">{t.amount}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead><tbody className="divide-y divide-border">{scopedPos.map((po) => (<tr key={po.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{po.poNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? po.vendorAr : po.vendorEn}</td><td className="px-4 py-3 text-end tabular-nums">{formatCurrency(po.amount, organization.currency, language)}</td><td className="px-4 py-3"><StatusText tone={po.status === 'approved' || po.status === 'received' ? 'success' : po.status === 'pending' ? 'warning' : 'neutral'} label={poStatusLabel(po.status)} /></td><td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{po.status === 'pending' || po.status === 'draft' ? <Button variant="outline" size="sm" onClick={() => confirmOperation({ title: language === 'ar' ? 'تأكيد اعتماد أمر الشراء' : 'Confirm PO Approval', description: language === 'ar' ? `اعتماد أمر الشراء ${po.poNo} بمبلغ ${formatCurrency(po.amount, organization.currency, language)}؟` : `Approve purchase order ${po.poNo} for ${formatCurrency(po.amount, organization.currency, language)}?`, confirmLabel: t.operations.approvePo, destructive: false, onConfirm: async () => { await approvePurchaseOrder(po.id); } })}>{t.operations.approvePo}</Button> : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setConfirmDelete({ type: 'po', id: po.id, label: po.poNo })} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td></tr>))}</tbody></table></div>
         </TabsContent>
 
         <TabsContent value="facilities" className="space-y-3">
           <div className="flex justify-end"><Button size="sm" onClick={() => { setTkForm({ titleAr: '', titleEn: '', location: '', branchId: defaultBranch, priority: 'medium', reportedDate: new Date().toISOString().slice(0, 10), status: 'open' }); setTkOpen(true); }}><Plus className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'فتح بلاغ صيانة' : 'Log Ticket'}</span></Button></div>
-          <div className="rounded-lg border border-border bg-card overflow-x-auto"><table className="w-full text-sm border-collapse min-w-[700px]"><thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">#</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'البلاغ' : 'Ticket'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الموقع' : 'Location'}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead><tbody className="divide-y divide-border">{scopedTickets.map((tk) => (<tr key={tk.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{tk.ticketNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? tk.titleAr : tk.titleEn}</td><td dir="ltr" className="px-4 py-3 text-xs text-muted-foreground text-start">{tk.location}</td><td className="px-4 py-3"><StatusText tone={tk.status === 'resolved' ? 'success' : tk.priority === 'high' ? 'danger' : 'warning'} label={tkStatusLabel(tk.status)} /></td><td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{tk.status !== 'resolved' ? <Button variant="outline" size="sm" onClick={() => void resolveTicket(tk.id)}>{t.operations.resolveTicket}</Button> : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setConfirmDelete({ type: 'tk', id: tk.id, label: tk.ticketNo })} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td></tr>))}</tbody></table></div>
+          <div className="rounded-lg border border-border bg-card overflow-x-auto"><table className="w-full text-sm border-collapse min-w-[700px]"><thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">#</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'البلاغ' : 'Ticket'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الموقع' : 'Location'}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead><tbody className="divide-y divide-border">{scopedTickets.map((tk) => (<tr key={tk.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{tk.ticketNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? tk.titleAr : tk.titleEn}</td><td dir="ltr" className="px-4 py-3 text-xs text-muted-foreground text-start">{tk.location}</td><td className="px-4 py-3"><StatusText tone={tk.status === 'resolved' ? 'success' : tk.priority === 'high' ? 'danger' : 'warning'} label={tkStatusLabel(tk.status)} /></td><td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{tk.status !== 'resolved' ? <Button variant="outline" size="sm" onClick={() => confirmOperation({ title: language === 'ar' ? 'تأكيد إغلاق البلاغ' : 'Confirm Ticket Resolution', description: language === 'ar' ? `إغلاق بلاغ الصيانة ${tk.ticketNo}؟` : `Mark maintenance ticket ${tk.ticketNo} as resolved?`, confirmLabel: t.operations.resolveTicket, destructive: false, onConfirm: async () => { await resolveTicket(tk.id); } })}>{t.operations.resolveTicket}</Button> : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setConfirmDelete({ type: 'tk', id: tk.id, label: tk.ticketNo })} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td></tr>))}</tbody></table></div>
         </TabsContent>
       </Tabs>
 

@@ -61,9 +61,9 @@ export const INITIAL_ORGANIZATION: OrganizationProfile = {
 };
 
 export const INITIAL_BRANCHES: Branch[] = [
-  { id: 'br-riyadh', code: 'RUH-HQ', nameEn: 'Riyadh Main Campus', nameAr: 'مقر الرياض الرئيسي', cityEn: 'Riyadh', cityAr: 'الرياض', principalEn: 'Dr. Tariq Al-Mansoor', principalAr: 'د. طارق المنصور', capacity: 1200, currency: 'SAR', defaultLanguage: 'ar', status: 'active', phone: '+966 11 490 2210', stagesEn: 'KG – Grade 12 (National & IB)', stagesAr: 'رياض الأطفال – الصف ١٢ (وطني ودولي)' },
-  { id: 'br-jeddah', code: 'JED-INT', nameEn: 'Jeddah International Branch', nameAr: 'فرع جدة الدولي', cityEn: 'Jeddah', cityAr: 'جدة', principalEn: 'Nadia Al-Harbi', principalAr: 'أ. نادية الحربي', capacity: 900, currency: 'SAR', defaultLanguage: 'en', status: 'active', phone: '+966 12 618 4400', stagesEn: 'Grade 1 – Grade 12 (American & Arabic)', stagesAr: 'الصف ١ – الصف ١٢ (أمريكي وعربي)' },
-  { id: 'br-dammam', code: 'DMM-STEM', nameEn: 'Dammam STEM Academy', nameAr: 'أكاديمية الدمام للعلوم والتقنية', cityEn: 'Dammam', cityAr: 'الدمام', principalEn: 'Eng. Khalid Al-Zahrani', principalAr: 'م. خالد الزهراني', capacity: 650, currency: 'SAR', defaultLanguage: 'ar', status: 'active', phone: '+966 13 842 1900', stagesEn: 'Grade 6 – Grade 12 (STEM Track)', stagesAr: 'الصف ٦ – الصف ١٢ (مسار العلوم والتقنية)' },
+  { id: 'br-riyadh', code: 'RUH-HQ', nameEn: 'Riyadh Main Campus', nameAr: 'مقر الرياض الرئيسي', cityEn: 'Riyadh', cityAr: 'الرياض', principalEn: 'Dr. Tariq Al-Mansoor', principalAr: 'د. طارق المنصور', capacity: 1200, currency: 'SAR', defaultLanguage: 'ar', status: 'active', phone: '+966 11 490 2210', stagesEn: 'KG – Grade 12 (National & IB)', stagesAr: 'رياض الأطفال – الصف 12 (وطني ودولي)' },
+  { id: 'br-jeddah', code: 'JED-INT', nameEn: 'Jeddah International Branch', nameAr: 'فرع جدة الدولي', cityEn: 'Jeddah', cityAr: 'جدة', principalEn: 'Nadia Al-Harbi', principalAr: 'أ. نادية الحربي', capacity: 900, currency: 'SAR', defaultLanguage: 'en', status: 'active', phone: '+966 12 618 4400', stagesEn: 'Grade 1 – Grade 12 (American & Arabic)', stagesAr: 'الصف 1 – الصف 12 (أمريكي وعربي)' },
+  { id: 'br-dammam', code: 'DMM-STEM', nameEn: 'Dammam STEM Academy', nameAr: 'أكاديمية الدمام للعلوم والتقنية', cityEn: 'Dammam', cityAr: 'الدمام', principalEn: 'Eng. Khalid Al-Zahrani', principalAr: 'م. خالد الزهراني', capacity: 650, currency: 'SAR', defaultLanguage: 'ar', status: 'active', phone: '+966 13 842 1900', stagesEn: 'Grade 6 – Grade 12 (STEM Track)', stagesAr: 'الصف 6 – الصف 12 (مسار العلوم والتقنية)' },
 ];
 
 export const INITIAL_GUARDIANS: Guardian[] = [
@@ -296,7 +296,7 @@ export const INITIAL_FEE_PLANS: FeePlan[] = [
     gradeLevel: 'Grade 10',
     category: 'tuition',
     nameEn: 'Riyadh High School Tuition (Grade 10)',
-    nameAr: 'الرسوم الدراسية للمرحلة الثانوية — الرياض (الصف ١٠)',
+    nameAr: 'الرسوم الدراسية للمرحلة الثانوية — الرياض (الصف 10)',
     annualAmount: 28000,
     installmentsCount: 2,
     term: 'Term 2',
@@ -311,7 +311,7 @@ export const INITIAL_FEE_PLANS: FeePlan[] = [
     gradeLevel: 'Grade 5',
     category: 'tuition',
     nameEn: 'Riyadh Primary Tuition (Grade 5)',
-    nameAr: 'الرسوم الدراسية للمرحلة الابتدائية — الرياض (الصف ٥)',
+    nameAr: 'الرسوم الدراسية للمرحلة الابتدائية — الرياض (الصف 5)',
     annualAmount: 22000,
     installmentsCount: 2,
     term: 'Term 2',
@@ -326,7 +326,7 @@ export const INITIAL_FEE_PLANS: FeePlan[] = [
     gradeLevel: 'Grade 7',
     category: 'tuition',
     nameEn: 'Jeddah International Middle School (Grade 7)',
-    nameAr: 'رسوم المرحلة المتوسطة الدولية — جدة (الصف ٧)',
+    nameAr: 'رسوم المرحلة المتوسطة الدولية — جدة (الصف 7)',
     annualAmount: 31000,
     installmentsCount: 3,
     term: 'Term 2',
@@ -341,7 +341,7 @@ export const INITIAL_FEE_PLANS: FeePlan[] = [
     gradeLevel: 'Grade 9',
     category: 'tuition',
     nameEn: 'Dammam STEM Track Tuition (Grade 9)',
-    nameAr: 'رسوم مسار العلوم والتقنية — الدمام (الصف ٩)',
+    nameAr: 'رسوم مسار العلوم والتقنية — الدمام (الصف 9)',
     annualAmount: 29500,
     installmentsCount: 2,
     term: 'Term 2',
@@ -623,7 +623,7 @@ export const INITIAL_DOCUMENTS: DocumentItem[] = [
 
 export const INITIAL_AUDIT: AuditEntry[] = [
   { id: 'aud-1', timestamp: '2026-12-18 14:22', actorName: 'Dr. Tariq Al-Mansoor', action: 'APPROVE_ADMISSION', module: 'Admissions', entityId: 'ADM-27-041', branchId: 'br-riyadh', summary: 'Approved applicant Rakan Al-Shamrani for Grade 10 placement.', summaryAr: 'اعتماد طلب القبول للطالب راكان الشمراني في الصف العاشر.' },
-  { id: 'aud-2', timestamp: '2026-12-18 12:08', actorName: 'Mohammed Al-Zamil', action: 'POST_PAYMENT', module: 'Finance', entityId: 'INV-2026-886', branchId: 'br-dammam', summary: 'Recorded SAR 18,000 partial payment and posted JE-26-404.', summaryAr: 'تسجيل دفعة جزئية بقيمة ١٨٬٠٠٠ ر.س وترحيل القيد JE-26-404.' },
+  { id: 'aud-2', timestamp: '2026-12-18 12:08', actorName: 'Mohammed Al-Zamil', action: 'POST_PAYMENT', module: 'Finance', entityId: 'INV-2026-886', branchId: 'br-dammam', summary: 'Recorded SAR 18,000 partial payment and posted JE-26-404.', summaryAr: 'تسجيل دفعة جزئية بقيمة 18,000 ر.س وترحيل القيد JE-26-404.' },
   { id: 'aud-3', timestamp: '2026-12-18 09:45', actorName: 'Nadia Al-Harbi', action: 'PUBLISH_NOTICE', module: 'Communication', entityId: 'ANN-01', branchId: 'all', summary: 'Broadcast Term 2 examination schedule across all branches.', summaryAr: 'نشر جدول اختبارات الفصل الثاني عبر جميع الفروع.' },
 ];
 

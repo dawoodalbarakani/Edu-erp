@@ -3,10 +3,29 @@ import path from 'node:path';
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import { getDictionary } from '@manara/domain';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DirectionProvider, StatusText, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
 import { OperationConfirmProvider, useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { ErpProvider, useErp } from '@/components/erp/store';
+import { ErpWorkspace } from '@/components/erp/erp-workspace';
+import { AppShell } from '@/components/erp/app-shell';
+import { DashboardView } from '@/components/erp/views/dashboard-view';
+import { FinanceView } from '@/components/erp/views/finance-view';
+import { AdmissionsView } from '@/components/erp/views/admissions-view';
+import { HrView } from '@/components/erp/views/hr-view';
+import { OrganizationView } from '@/components/erp/views/organization-view';
+import { AttendanceView } from '@/components/erp/views/attendance-view';
+import { OperationsView } from '@/components/erp/views/operations-view';
+import { PortalsView } from '@/components/erp/views/portals-view';
+import { SettingsView } from '@/components/erp/views/settings-view';
+import { CommunicationView } from '@/components/erp/views/communication-view';
+import { AuthProvider } from '@/modules/auth/auth-provider';
+import { BootstrapPage, LoginPage } from '@/modules/auth/auth-pages';
 import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
 import { CoreSubnav } from '@/modules/core/components/core-subnav';
@@ -23,6 +42,26 @@ import { BehaviorPage } from '@/modules/sis/components/behavior-page';
 import { HealthPage } from '@/modules/sis/components/health-page';
 import { DocumentsPage } from '@/modules/sis/components/documents-page';
 import { Student360Page } from '@/modules/sis/components/student-360-page';
+
+if (!i18n.isInitialized) {
+  void i18n.use(initReactI18next).init({
+    resources: {
+      ar: { translation: getDictionary('ar') as unknown as Record<string, unknown> },
+      en: { translation: getDictionary('en') as unknown as Record<string, unknown> },
+    },
+    lng: 'ar',
+    fallbackLng: 'en',
+    interpolation: { escapeValue: false },
+  });
+}
+
+function createTestQueryClient() {
+  return new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, staleTime: 0 },
+    },
+  });
+}
 
 const repoRoot = path.resolve(__dirname, '../../../..');
 
@@ -55,16 +94,23 @@ function renderWithErp(
   { language = 'ar' }: { language?: 'ar' | 'en' } = {}
 ) {
   window.localStorage.setItem('manara_erp_lang', language);
+  const queryClient = createTestQueryClient();
   return render(
-    <ErpProvider>
-      <LanguageBridge initialLanguage={language}>
-        <OperationConfirmProvider>
-          <CoreProvider>
-            <SisProvider>{ui}</SisProvider>
-          </CoreProvider>
-        </OperationConfirmProvider>
-      </LanguageBridge>
-    </ErpProvider>
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <AuthProvider>
+          <ErpProvider>
+            <LanguageBridge initialLanguage={language}>
+              <OperationConfirmProvider>
+                <CoreProvider>
+                  <SisProvider>{ui}</SisProvider>
+                </CoreProvider>
+              </OperationConfirmProvider>
+            </LanguageBridge>
+          </ErpProvider>
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 
@@ -291,3 +337,139 @@ describe('SIS Modules — RTL Layout, Arabic Copy & Confirmation Gates', () => {
     }
   });
 });
+
+describe('Workspace RTL, Dashboard Confirmations, Auth Branding & Notifications Fallback', () => {
+  it('wraps ErpWorkspace with Radix DirectionProvider and sets rtl data-direction', () => {
+    window.localStorage.setItem('manara_erp_lang', 'ar');
+    const queryClient = createTestQueryClient();
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <AuthProvider>
+            <ErpWorkspace />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const directionalRoot = container.querySelector('[data-direction="rtl"]');
+    expect(directionalRoot).not.toBeNull();
+    expect(directionalRoot).toHaveAttribute('dir', 'rtl');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(document.documentElement.lang).toBe('ar');
+  });
+
+  it('prompts Arabic confirmation dialogs on DashboardView pending approvals and cancels without mutating', async () => {
+    const user = userEvent.setup();
+    renderWithErp(<DashboardView />, { language: 'ar' });
+
+    const approveButtons = screen.queryAllByRole('button', { name: 'اعتماد' });
+    const rejectButtons = screen.queryAllByRole('button', { name: 'رفض' });
+    const enrollButtons = screen.queryAllByRole('button', { name: /قيد|تسجيل الطالب/ });
+
+    if (approveButtons.length > 0) {
+      await user.click(approveButtons[0]);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/تأكيد اعتماد/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+      expect(screen.queryAllByRole('button', { name: 'اعتماد' }).length).toBe(approveButtons.length);
+    }
+
+    if (rejectButtons.length > 0) {
+      await user.click(rejectButtons[0]);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/تأكيد رفض طلب الإجازة/)).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    }
+
+    if (enrollButtons.length > 0) {
+      await user.click(enrollButtons[0]);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText('تأكيد قيد الطالب')).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    }
+  });
+
+  it('renders unified branding, AR/EN language toggle, and LTR-isolated auth inputs on LoginPage and BootstrapPage', async () => {
+    const user = userEvent.setup();
+    await i18n.changeLanguage('ar');
+    window.localStorage.setItem('manara_erp_lang', 'ar');
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('نظام منارة المدرسي ERP — مدعوم بمنصة ممكن')).toBeInTheDocument();
+    expect(document.querySelector('[data-direction="rtl"]')).not.toBeNull();
+    expect(screen.getByLabelText('البريد الإلكتروني')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByLabelText('كلمة المرور')).toHaveAttribute('dir', 'ltr');
+
+    await user.click(screen.getByTestId('auth-lang-switch'));
+    await waitFor(() => {
+      expect(screen.getByText('Manara School ERP powered by Momken Platform')).toBeInTheDocument();
+    });
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(document.documentElement.lang).toBe('en');
+    expect(window.localStorage.getItem('manara_erp_lang')).toBe('en');
+    unmount();
+
+    await i18n.changeLanguage('ar');
+    window.localStorage.setItem('manara_erp_lang', 'ar');
+    render(
+      <MemoryRouter>
+        <AuthProvider>
+          <BootstrapPage />
+        </AuthProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('نظام منارة المدرسي ERP — مدعوم بمنصة ممكن')).toBeInTheDocument();
+    expect(screen.getByLabelText('البريد الإلكتروني')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByLabelText(/كلمة مرور قوية/)).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('shows local offline fallback status inside AppShell notifications inbox when unauthenticated', async () => {
+    const user = userEvent.setup();
+    renderWithErp(
+      <AppShell>
+        <div>محتوى تجريبي</div>
+      </AppShell>,
+      { language: 'ar' }
+    );
+
+    await user.click(screen.getByTestId('alerts-trigger'));
+    expect(await screen.findByText('تنبيهات محلية (وضع عدم الاتصال)')).toBeInTheDocument();
+  });
+
+  it('renders remaining ERP views cleanly in RTL Arabic mode with single-line TabsList', async () => {
+    const views: Array<[string, React.ReactElement]> = [
+      ['FinanceView', <FinanceView key="fin" />],
+      ['AdmissionsView', <AdmissionsView key="adm" />],
+      ['HrView', <HrView key="hr" />],
+      ['OrganizationView', <OrganizationView key="org" />],
+      ['AttendanceView', <AttendanceView key="att" />],
+      ['OperationsView', <OperationsView key="ops" />],
+      ['PortalsView', <PortalsView key="por" />],
+      ['SettingsView', <SettingsView key="set" />],
+      ['CommunicationView', <CommunicationView key="com" />],
+    ];
+
+    for (const [name, element] of views) {
+      const { unmount, container } = renderWithErp(element, { language: 'ar' });
+      expect(container.querySelector('[dir="rtl"]'), `${name} should render inside RTL wrapper`).not.toBeNull();
+
+      const tablists = container.querySelectorAll('[role="tablist"]');
+      tablists.forEach((list) => {
+        expect(list.className, `${name} TabsList should not wrap`).not.toContain('flex-wrap');
+        expect(list.className, `${name} TabsList should scroll horizontally`).toContain('overflow-x-auto');
+      });
+
+      unmount();
+    }
+  });
+});
+

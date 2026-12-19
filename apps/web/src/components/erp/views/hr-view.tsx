@@ -6,6 +6,7 @@ import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelec
 import { calculateNetSalary, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import type { LeaveRequest, StaffMember } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function HrView() {
   const {
@@ -13,6 +14,7 @@ export function HrView() {
     addStaffMember, updateStaffMember, deleteStaffMember,
     addLeaveRequest, updateLeaveStatus, deleteLeaveRequest, approvePayrollRun,
   } = useErp();
+  const { confirmOperation } = useOperationConfirm();
 
   const scopedStaff = React.useMemo(() => filterByBranch(staff, selectedBranchId), [selectedBranchId, staff]);
   const scopedLeaves = React.useMemo(() => filterByBranch(leaves, selectedBranchId), [leaves, selectedBranchId]);
@@ -56,7 +58,7 @@ export function HrView() {
     setStaffOpen(true);
   };
 
-  const submitStaff = async (e: React.FormEvent) => {
+  const submitStaff = (e: React.FormEvent) => {
     e.preventDefault();
     const payload = {
       nameAr: stfForm.nameAr.trim(), nameEn: stfForm.nameEn.trim(), branchId: stfForm.branchId,
@@ -67,21 +69,44 @@ export function HrView() {
       deductions: Math.max(0, Number(stfForm.deductions) || 0), absenceDays: Math.max(0, Number(stfForm.absenceDays) || 0),
       status: stfForm.status,
     };
-    if (editingStaff) await updateStaffMember(editingStaff.id, payload);
-    else await addStaffMember(payload);
-    setStaffOpen(false);
+    confirmOperation({
+      title: editingStaff
+        ? (language === 'ar' ? 'تأكيد تعديل بيانات الموظف' : 'Confirm Staff Update')
+        : (language === 'ar' ? 'تأكيد تعيين موظف جديد' : 'Confirm New Staff Onboarding'),
+      description: language === 'ar'
+        ? `${editingStaff ? 'حفظ تعديلات' : 'إضافة'} ملف الموظف "${payload.nameAr}"؟`
+        : `${editingStaff ? 'Save changes for' : 'Onboard'} staff member "${payload.nameEn}"?`,
+      confirmLabel: editingStaff ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingStaff) await updateStaffMember(editingStaff.id, payload);
+        else await addStaffMember(payload);
+        setStaffOpen(false);
+      },
+    });
   };
 
-  const submitLeave = async (e: React.FormEvent) => {
+  const submitLeave = (e: React.FormEvent) => {
     e.preventDefault();
     const member = staff.find((m) => m.id === lvForm.staffId) || staff[0];
     if (!member) return;
-    await addLeaveRequest({
-      staffId: member.id, staffNameEn: member.nameEn, staffNameAr: member.nameAr, branchId: member.branchId,
-      type: lvForm.type, startDate: lvForm.startDate, endDate: lvForm.endDate,
-      days: Math.max(1, Number(lvForm.days) || 1), reason: lvForm.reason.trim() || '-',
+    const days = Math.max(1, Number(lvForm.days) || 1);
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد تقديم طلب الإجازة' : 'Confirm Leave Request',
+      description: language === 'ar'
+        ? `تقديم طلب إجازة للموظف "${member.nameAr}" لمدة ${formatNumber(days, language)} أيام؟`
+        : `Submit a ${days}-day leave request for "${member.nameEn}"?`,
+      confirmLabel: t.create,
+      destructive: false,
+      onConfirm: async () => {
+        await addLeaveRequest({
+          staffId: member.id, staffNameEn: member.nameEn, staffNameAr: member.nameAr, branchId: member.branchId,
+          type: lvForm.type, startDate: lvForm.startDate, endDate: lvForm.endDate,
+          days, reason: lvForm.reason.trim() || '-',
+        });
+        setLeaveOpen(false);
+      },
     });
-    setLeaveOpen(false);
   };
 
   return (
@@ -92,7 +117,24 @@ export function HrView() {
           <>
             <Button variant="outline" onClick={() => setLeaveOpen(true)}><Plus className="h-4 w-4" /><span>{language === 'ar' ? 'طلب إجازة' : 'Request Leave'}</span></Button>
             <Button variant="outline" onClick={openNewStaff}><Plus className="h-4 w-4" /><span>{language === 'ar' ? 'تعيين موظف' : 'Add Staff'}</span></Button>
-            <Button onClick={() => void approvePayrollRun()}><CheckCircle2 className="h-4 w-4" /><span>{t.hr.runPayroll}</span></Button>
+            <Button
+              onClick={() =>
+                confirmOperation({
+                  title: language === 'ar' ? 'تأكيد اعتماد مسير الرواتب' : 'Confirm Payroll Approval',
+                  description: language === 'ar'
+                    ? `اعتماد وصرف مسير الرواتب الشهري بإجمالي ${formatCurrency(totalPayroll, organization.currency, language)}؟`
+                    : `Approve monthly payroll run totaling ${formatCurrency(totalPayroll, organization.currency, language)}?`,
+                  confirmLabel: t.hr.runPayroll,
+                  destructive: false,
+                  onConfirm: async () => {
+                    await approvePayrollRun();
+                  },
+                })
+              }
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{t.hr.runPayroll}</span>
+            </Button>
           </>
         }
       />
@@ -126,7 +168,7 @@ export function HrView() {
                   <td dir="ltr" className="px-4 py-3 text-xs tabular-nums text-start">{lv.startDate} → {lv.endDate}</td>
                   <td className="px-4 py-3 text-end tabular-nums">{formatNumber(lv.days, language)}</td>
                   <td className="px-4 py-3"><StatusText tone={lv.status === 'approved' ? 'success' : lv.status === 'rejected' ? 'danger' : 'warning'} label={leaveStatusLabel(lv.status)} /></td>
-                  <td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{lv.status === 'pending' ? (<><Button variant="outline" size="icon" className="h-7 w-7" onClick={() => void updateLeaveStatus(lv.id, 'approved')} aria-label={t.approve}><Check className="h-3.5 w-3.5 text-[var(--success)]" /></Button><Button variant="outline" size="icon" className="h-7 w-7" onClick={() => void updateLeaveStatus(lv.id, 'rejected')} aria-label={t.reject}><X className="h-3.5 w-3.5 text-[var(--danger)]" /></Button></>) : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeletingLeave(lv)} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td>
+                  <td className="px-4 py-3 text-end"><div className="inline-flex items-center gap-1">{lv.status === 'pending' ? (<><Button variant="outline" size="icon" className="h-7 w-7" onClick={() => confirmOperation({ title: language === 'ar' ? 'تأكيد اعتماد الإجازة' : 'Confirm Leave Approval', description: language === 'ar' ? `اعتماد طلب الإجازة للموظف "${lv.staffNameAr}"؟` : `Approve leave request for "${lv.staffNameEn}"?`, confirmLabel: t.approve, destructive: false, onConfirm: async () => { await updateLeaveStatus(lv.id, 'approved'); } })} aria-label={t.approve}><Check className="h-3.5 w-3.5 text-[var(--success)]" /></Button><Button variant="outline" size="icon" className="h-7 w-7" onClick={() => confirmOperation({ title: language === 'ar' ? 'تأكيد رفض الإجازة' : 'Confirm Leave Rejection', description: language === 'ar' ? `رفض طلب الإجازة للموظف "${lv.staffNameAr}"؟` : `Reject leave request for "${lv.staffNameEn}"?`, confirmLabel: t.reject, destructive: true, onConfirm: async () => { await updateLeaveStatus(lv.id, 'rejected'); } })} aria-label={t.reject}><X className="h-3.5 w-3.5 text-[var(--danger)]" /></Button></>) : null}<Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeletingLeave(lv)} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button></div></td>
                 </tr>
               ))}</tbody>
             </table>

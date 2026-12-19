@@ -28,6 +28,7 @@ import {
 import type { Invoice, PaymentReceipt } from '@/lib/erp/types';
 import { DataTable, type DataColumn } from '../data-table';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 import { FeePlansTab } from './finance/fee-plans-tab';
 import { AccountingReportsTab } from './finance/accounting-reports-tab';
 
@@ -60,6 +61,7 @@ export function FinanceView() {
     addManualJournalEntry,
   } = useErp();
 
+  const { confirmOperation } = useOperationConfirm();
   const isAr = language === 'ar';
   const [newInvOpen, setNewInvOpen] = React.useState(false);
   const [editingInv, setEditingInv] = React.useState<Invoice | null>(null);
@@ -252,45 +254,80 @@ export function FinanceView() {
     },
   ], [isAr, language, openPayDialog, organization.currency, t]);
 
-  const handleSaveInvoice = async (e: React.FormEvent) => {
+  const handleSaveInvoice = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = Number(invForm.amount);
     if (!Number.isFinite(amount) || amount <= 0) return;
     const discount = Math.max(0, Number(invForm.discount) || 0);
     const installmentsCount = Math.max(1, Math.min(12, Number(invForm.installmentsCount) || 1));
-    if (editingInv) {
-      await updateInvoice(editingInv.id, { category: invForm.category, amount, discount, dueDate: invForm.dueDate });
-    } else {
-      await addInvoice({
-        studentId: invForm.studentId,
-        category: invForm.category,
-        amount,
-        discount,
-        dueDate: invForm.dueDate,
-        installmentsCount,
-      });
-    }
-    setNewInvOpen(false);
+    confirmOperation({
+      title: editingInv
+        ? (isAr ? 'تأكيد تعديل الفاتورة' : 'Confirm Invoice Update')
+        : (isAr ? 'تأكيد إصدار فاتورة جديدة' : 'Confirm New Invoice'),
+      description: editingInv
+        ? (isAr ? `حفظ التعديلات على الفاتورة ${editingInv.invoiceNo}؟` : `Save changes to invoice ${editingInv.invoiceNo}?`)
+        : (isAr ? `إصدار فاتورة بمبلغ ${formatCurrency(amount - discount, organization.currency, language)}؟` : `Issue invoice for ${formatCurrency(amount - discount, organization.currency, language)}?`),
+      confirmLabel: editingInv ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingInv) {
+          await updateInvoice(editingInv.id, { category: invForm.category, amount, discount, dueDate: invForm.dueDate });
+        } else {
+          await addInvoice({
+            studentId: invForm.studentId,
+            category: invForm.category,
+            amount,
+            discount,
+            dueDate: invForm.dueDate,
+            installmentsCount,
+          });
+        }
+        setNewInvOpen(false);
+      },
+    });
   };
 
-  const handleRecordPayment = async (e: React.FormEvent) => {
+  const handleRecordPayment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!payInvoice) return;
     const amt = Number(payAmount);
     if (!Number.isFinite(amt) || amt <= 0) return;
-    await recordInvoicePayment(payInvoice.id, amt, { method: payMethod, reference: payRef });
-    setPayInvoice(null);
-    setPayAmount('');
-    setPayRef('');
+    const targetInv = payInvoice;
+    confirmOperation({
+      title: isAr ? 'تأكيد تسجيل دفعة مالية' : 'Confirm Payment Recording',
+      description: isAr
+        ? `تسجيل سداد بقيمة ${formatCurrency(amt, organization.currency, language)} للفاتورة ${targetInv.invoiceNo}؟`
+        : `Record payment of ${formatCurrency(amt, organization.currency, language)} for invoice ${targetInv.invoiceNo}?`,
+      confirmLabel: t.finance.recordPayment,
+      destructive: false,
+      onConfirm: async () => {
+        await recordInvoicePayment(targetInv.id, amt, { method: payMethod, reference: payRef });
+        setPayInvoice(null);
+        setPayAmount('');
+        setPayRef('');
+      },
+    });
   };
 
-  const handlePostJournal = async (e: React.FormEvent) => {
+  const handlePostJournal = (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await addManualJournalEntry({ ...jeForm, amount: Number(jeForm.amount) });
-    if (ok) {
-      setJeForm({ ...jeForm, descriptionAr: '', descriptionEn: '' });
-      setJournalOpen(false);
-    }
+    const amount = Number(jeForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    confirmOperation({
+      title: isAr ? 'تأكيد ترحيل قيد يومية' : 'Confirm Journal Posting',
+      description: isAr
+        ? `ترحيل القيد ${jeForm.reference} بمبلغ ${formatCurrency(amount, organization.currency, language)} إلى دفتر الأستاذ؟`
+        : `Post journal entry ${jeForm.reference} for ${formatCurrency(amount, organization.currency, language)} to the ledger?`,
+      confirmLabel: isAr ? 'ترحيل القيد' : 'Post Entry',
+      destructive: false,
+      onConfirm: async () => {
+        const ok = await addManualJournalEntry({ ...jeForm, amount });
+        if (ok) {
+          setJeForm((prev) => ({ ...prev, descriptionAr: '', descriptionEn: '' }));
+          setJournalOpen(false);
+        }
+      },
+    });
   };
 
   const accountOptions = accounts.map((a) => `${a.code} ${a.nameEn}`);

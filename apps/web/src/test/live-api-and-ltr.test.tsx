@@ -1,0 +1,304 @@
+import React from 'react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatCurrency, formatNumber, getDictionary } from '@manara/domain';
+import { erpApi, type NotificationDto } from '@manara/api-client';
+import { DirectionProvider, StatusText } from '@/components/ui/primitives';
+import { OperationConfirmProvider } from '@/components/erp/operation-confirm-context';
+import { ErpProvider, useErp } from '@/components/erp/store';
+import { AppShell } from '@/components/erp/app-shell';
+import { CoreProvider } from '@/modules/core/hooks/use-core-store';
+import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
+import { CoreSubnav } from '@/modules/core/components/core-subnav';
+import { PlatformRegistryPage } from '@/modules/core/components/platform-registry-page';
+import { IdentityRbacPage } from '@/modules/core/components/identity-rbac-page';
+import { WorkflowsApprovalsPage } from '@/modules/core/components/workflows-approvals-page';
+import { ConfigLocalizationPage } from '@/modules/core/components/config-localization-page';
+import { StudioBatchIoPage } from '@/modules/core/components/studio-batch-io-page';
+import { ObservabilityPage } from '@/modules/core/components/observability-page';
+import { MomkenStudioTab } from '@/modules/core/components/momken-studio-tab';
+import { SisSubnav } from '@/modules/sis/components/sis-subnav';
+import { GuardiansPage } from '@/modules/sis/components/guardians-page';
+import { BehaviorPage } from '@/modules/sis/components/behavior-page';
+import { HealthPage } from '@/modules/sis/components/health-page';
+import { DocumentsPage } from '@/modules/sis/components/documents-page';
+
+const mockAuthState = {
+  required: true,
+  user: null as { id: string; email: string; displayName: string; role: string } | null,
+  isAuthenticated: false,
+  loading: false,
+  needsBootstrap: false,
+  error: null as string | null,
+  login: vi.fn(),
+  bootstrap: vi.fn(),
+  logout: vi.fn(),
+  clearError: vi.fn(),
+};
+
+vi.mock('@/modules/auth/auth-provider', () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useAuth: () => mockAuthState,
+}));
+
+if (!i18n.isInitialized) {
+  void i18n.use(initReactI18next).init({
+    resources: {
+      ar: { translation: getDictionary('ar') as unknown as Record<string, unknown> },
+      en: { translation: getDictionary('en') as unknown as Record<string, unknown> },
+    },
+    lng: 'ar',
+    fallbackLng: 'en',
+    interpolation: { escapeValue: false },
+  });
+}
+
+function LanguageBridge({
+  initialLanguage,
+  children,
+}: {
+  initialLanguage: 'ar' | 'en';
+  children: React.ReactNode;
+}) {
+  const { language, setLanguage } = useErp();
+  React.useEffect(() => {
+    if (language !== initialLanguage) {
+      setLanguage(initialLanguage);
+    }
+  }, [initialLanguage, language, setLanguage]);
+
+  const dir = language === 'ar' ? 'rtl' : 'ltr';
+  return (
+    <DirectionProvider dir={dir}>
+      <div dir={dir} data-direction={dir} data-testid="directional-root">
+        {children}
+      </div>
+    </DirectionProvider>
+  );
+}
+
+function renderWithErp(
+  ui: React.ReactElement,
+  { language = 'ar' }: { language?: 'ar' | 'en' } = {}
+) {
+  window.localStorage.setItem('manara_erp_lang', language);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 0 } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <ErpProvider>
+          <LanguageBridge initialLanguage={language}>
+            <OperationConfirmProvider>
+              <CoreProvider>
+                <SisProvider>{ui}</SisProvider>
+              </CoreProvider>
+            </OperationConfirmProvider>
+          </LanguageBridge>
+        </ErpProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+  mockAuthState.isAuthenticated = false;
+  mockAuthState.user = null;
+});
+
+describe('Western Digits Standardization & StatusText Neutral Icon', () => {
+  it('formats Arabic numbers and currency using Western Latin digits', () => {
+    expect(formatNumber(1234.5, 'ar', 1)).toBe('1,234.5');
+    expect(formatNumber(95.5, 'ar', 1)).toBe('95.5');
+    const currencyText = formatCurrency(93100, 'SAR', 'ar');
+    expect(currencyText).toContain('93,100');
+    expect(currencyText).not.toMatch(/[٠-٩]/);
+  });
+
+  it('renders StatusText neutral tone with Info icon instead of an error cross icon', () => {
+    const { container } = render(<StatusText tone="neutral" label="وضع المعاينة المحلية" />);
+    expect(container.textContent).toContain('وضع المعاينة المحلية');
+    const svg = container.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg?.getAttribute('class')).toContain('lucide-info');
+  });
+});
+
+describe('Mocked Live API Integration — Notifications & Core Studio', () => {
+  it('loads live notifications when authenticated and marks a notification as read', async () => {
+    const user = userEvent.setup();
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = {
+      id: 'user-1',
+      email: 'director@manara.edu.sa',
+      displayName: 'د. طارق المنصور',
+      role: 'super_admin',
+    };
+
+    const sampleNotification: NotificationDto = {
+      id: 'notif-1',
+      tenantId: 'tenant-1',
+      userId: 'user-1',
+      titleEn: 'Board Approval Ready',
+      titleAr: 'اعتماد مجلس الإدارة جاهز',
+      body: 'PO-26-118 awaits final sign-off.',
+      channel: 'in_app',
+      status: 'unread',
+      readAt: null,
+      createdAt: '2026-12-19T10:00:00.000Z',
+    };
+
+    const listSpy = vi.spyOn(erpApi.notifications, 'list').mockResolvedValue({
+      data: [sampleNotification],
+    } as Awaited<ReturnType<typeof erpApi.notifications.list>>);
+    const markReadSpy = vi.spyOn(erpApi.notifications, 'markRead').mockResolvedValue({
+      data: { ...sampleNotification, status: 'read', readAt: '2026-12-19T10:05:00.000Z' },
+    } as Awaited<ReturnType<typeof erpApi.notifications.markRead>>);
+
+    renderWithErp(
+      <AppShell>
+        <div>لوحة تجريبية</div>
+      </AppShell>,
+      { language: 'ar' }
+    );
+
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1));
+
+    await user.click(screen.getByTestId('alerts-trigger'));
+    expect(await screen.findByText('صندوق إشعارات مباشر')).toBeInTheDocument();
+    const itemBtn = await screen.findByRole('button', { name: /اعتماد مجلس الإدارة جاهز/ });
+    await user.click(itemBtn);
+
+    await waitFor(() => expect(markReadSpy).toHaveBeenCalledWith('notif-1'));
+  });
+
+  it('skips Core Studio auto-fetch when unauthenticated and renders clean offline preview state', () => {
+    const listModelsSpy = vi.spyOn(erpApi.corePlatform, 'listModels');
+    const listRecordsSpy = vi.spyOn(erpApi.corePlatform, 'listRecords');
+    const listDocsSpy = vi.spyOn(erpApi.corePlatform, 'listUiDocuments');
+
+    renderWithErp(<MomkenStudioTab />, { language: 'ar' });
+
+    expect(screen.getByText(/وضع المعاينة المحلية/)).toBeInTheDocument();
+    expect(listModelsSpy).not.toHaveBeenCalled();
+    expect(listRecordsSpy).not.toHaveBeenCalled();
+    expect(listDocsSpy).not.toHaveBeenCalled();
+  });
+
+  it('auto-fetches live Core Studio metadata, records, and UI documents when authenticated', async () => {
+    mockAuthState.isAuthenticated = true;
+    mockAuthState.user = {
+      id: 'user-1',
+      email: 'admin@manara.edu.sa',
+      displayName: 'System Admin',
+      role: 'super_admin',
+    };
+
+    const listModelsSpy = vi.spyOn(erpApi.corePlatform, 'listModels').mockResolvedValue({
+      data: [],
+    } as unknown as Awaited<ReturnType<typeof erpApi.corePlatform.listModels>>);
+    const listRecordsSpy = vi.spyOn(erpApi.corePlatform, 'listRecords').mockImplementation(async (modelCode) => {
+      if (modelCode === 'inventory.item') {
+        return {
+          data: [
+            {
+              id: 'rec-live-1',
+              data: {
+                sku: 'SKU-LIVE-900',
+                name: 'Live Synced 3D Lab Printer',
+                category: 'STEM',
+                warehouse: 'Riyadh Central',
+                quantityOnHand: 12,
+                unitCost: 2500,
+                reorderPoint: 3,
+                status: 'in_stock',
+              },
+            },
+          ],
+        } as unknown as Awaited<ReturnType<typeof erpApi.corePlatform.listRecords>>;
+      }
+      return { data: [] } as unknown as Awaited<ReturnType<typeof erpApi.corePlatform.listRecords>>;
+    });
+    const listDocsSpy = vi.spyOn(erpApi.corePlatform, 'listUiDocuments').mockResolvedValue({
+      data: [],
+    } as unknown as Awaited<ReturnType<typeof erpApi.corePlatform.listUiDocuments>>);
+
+    renderWithErp(<MomkenStudioTab />, { language: 'en' });
+
+    await waitFor(() => expect(listModelsSpy).toHaveBeenCalledTimes(1));
+    expect(listRecordsSpy).toHaveBeenCalledWith('inventory.item');
+    expect(listRecordsSpy).toHaveBeenCalledWith('school.student');
+    expect(listDocsSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Connected to NestJS / Prisma')).toBeInTheDocument();
+    expect(await screen.findByText('Live Synced 3D Lab Printer')).toBeInTheDocument();
+  });
+});
+
+describe('Core & SIS Modules — English LTR Parity', () => {
+  it('renders CoreSubnav and SisSubnav in English LTR mode with single-line scrollable nav', () => {
+    const { unmount } = renderWithErp(<CoreSubnav />, { language: 'en' });
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(document.documentElement.lang).toBe('en');
+    const coreNav = screen.getByRole('navigation');
+    expect(coreNav.className).toContain('flex-nowrap');
+    expect(coreNav.className).toContain('overflow-x-auto');
+    expect(within(coreNav).getByText('Identity & RBAC')).toBeInTheDocument();
+    unmount();
+
+    renderWithErp(<SisSubnav />, { language: 'en' });
+    const sisNav = screen.getByRole('navigation');
+    expect(sisNav.className).toContain('flex-nowrap');
+    expect(sisNav.className).toContain('overflow-x-auto');
+    expect(within(sisNav).getByText(/Student Directory & 360/i)).toBeInTheDocument();
+  });
+
+  it('renders all Core module pages cleanly in English LTR mode', async () => {
+    const pages: Array<[string, React.ReactElement]> = [
+      ['PlatformRegistryPage', <PlatformRegistryPage key="p" />],
+      ['IdentityRbacPage', <IdentityRbacPage key="i" />],
+      ['WorkflowsApprovalsPage', <WorkflowsApprovalsPage key="w" />],
+      ['ConfigLocalizationPage', <ConfigLocalizationPage key="c" />],
+      ['StudioBatchIoPage', <StudioBatchIoPage key="s" />],
+      ['ObservabilityPage', <ObservabilityPage key="o" />],
+    ];
+
+    for (const [name, element] of pages) {
+      const { unmount, container } = renderWithErp(element, { language: 'en' });
+      expect(container.querySelector('[data-direction="ltr"]'), `${name} should render in LTR`).not.toBeNull();
+      const tablists = container.querySelectorAll('[role="tablist"]');
+      tablists.forEach((list) => {
+        expect(list.className, `${name} TabsList should stay single-line`).not.toContain('flex-wrap');
+        expect(list.className, `${name} TabsList should scroll horizontally`).toContain('overflow-x-auto');
+      });
+      unmount();
+    }
+  });
+
+  it('renders all SIS module pages cleanly in English LTR mode', () => {
+    const pages: Array<[string, React.ReactElement]> = [
+      ['GuardiansPage', <GuardiansPage key="g" />],
+      ['BehaviorPage', <BehaviorPage key="b" />],
+      ['HealthPage', <HealthPage key="h" />],
+      ['DocumentsPage', <DocumentsPage key="d" />],
+    ];
+
+    for (const [name, element] of pages) {
+      const { unmount, container } = renderWithErp(element, { language: 'en' });
+      expect(container.querySelector('[data-direction="ltr"]'), `${name} should render in LTR`).not.toBeNull();
+      const tablists = container.querySelectorAll('[role="tablist"]');
+      tablists.forEach((list) => {
+        expect(list.className, `${name} TabsList should stay single-line`).not.toContain('flex-wrap');
+        expect(list.className, `${name} TabsList should scroll horizontally`).toContain('overflow-x-auto');
+      });
+      unmount();
+    }
+  });
+});

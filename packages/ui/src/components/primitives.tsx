@@ -7,7 +7,7 @@ import * as SwitchPrimitive from '@radix-ui/react-switch';
 import * as SeparatorPrimitive from '@radix-ui/react-separator';
 import * as DirectionPrimitive from '@radix-ui/react-direction';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { CheckCircle2, AlertCircle, Clock, Info, X, XCircle } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Clock, Info, X } from 'lucide-react';
 import { cn } from '../utils';
 
 export const DirectionProvider = DirectionPrimitive.DirectionProvider;
@@ -120,7 +120,7 @@ export function StatusText({ tone = 'neutral', label, className }: { tone?: Stat
     neutral: 'text-muted-foreground',
   };
   const Icon =
-    tone === 'success' ? CheckCircle2 : tone === 'warning' ? Clock : tone === 'danger' ? AlertCircle : tone === 'primary' ? Info : XCircle;
+    tone === 'success' ? CheckCircle2 : tone === 'warning' ? Clock : tone === 'danger' ? AlertCircle : Info;
   return (
     <span className={cn('inline-flex items-center gap-1.5 text-xs font-medium', toneClass[tone], className)}>
       <Icon className="h-3.5 w-3.5 shrink-0" />

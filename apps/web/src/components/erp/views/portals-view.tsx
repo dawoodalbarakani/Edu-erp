@@ -47,6 +47,7 @@ import {
 } from '@/lib/erp/domain';
 import type { AttendanceStatus, Invoice, LeaveRequest, PaymentReceipt } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function PortalsView() {
   const {
@@ -75,6 +76,7 @@ export function PortalsView() {
     recordInvoicePayment,
   } = useErp();
 
+  const { confirmOperation } = useOperationConfirm();
   const isAr = language === 'ar';
   const defaultTab = activeRole === 'parent' ? 'parent' : activeRole === 'student' ? 'student' : 'teacher';
   const [portalTab, setPortalTab] = React.useState<string>(defaultTab);
@@ -226,32 +228,54 @@ export function PortalsView() {
     return exact.length > 0 ? exact : timetable.filter((slot) => slot.branchId === activeStudent.branchId);
   }, [activeStudent, timetable]);
 
-  const handleLeaveSubmit = async (e: React.FormEvent) => {
+  const handleLeaveSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTeacher || !leaveForm.reason.trim()) return;
-    await addLeaveRequest({
-      staffId: activeTeacher.id,
-      staffNameEn: activeTeacher.nameEn,
-      staffNameAr: activeTeacher.nameAr,
-      branchId: activeTeacher.branchId,
-      type: leaveForm.type,
-      startDate: leaveForm.startDate,
-      endDate: leaveForm.endDate,
-      days: Math.max(1, Number(leaveForm.days) || 1),
-      reason: leaveForm.reason.trim(),
+    const teacher = activeTeacher;
+    const days = Math.max(1, Number(leaveForm.days) || 1);
+    const payload = { ...leaveForm, days, reason: leaveForm.reason.trim() };
+    confirmOperation({
+      title: isAr ? 'تأكيد إرسال طلب الإجازة' : 'Confirm Leave Request',
+      description: isAr ? `إرسال طلب إجازة لمدة ${formatNumber(days, language)} أيام لـ "${teacher.nameAr}"؟` : `Submit a ${days}-day leave request for "${teacher.nameEn}"?`,
+      confirmLabel: isAr ? 'إرسال الطلب' : 'Submit Request',
+      destructive: false,
+      onConfirm: async () => {
+        await addLeaveRequest({
+          staffId: teacher.id,
+          staffNameEn: teacher.nameEn,
+          staffNameAr: teacher.nameAr,
+          branchId: teacher.branchId,
+          type: payload.type,
+          startDate: payload.startDate,
+          endDate: payload.endDate,
+          days: payload.days,
+          reason: payload.reason,
+        });
+        setLeaveForm((prev) => ({ ...prev, reason: '' }));
+        setLeaveOpen(false);
+      },
     });
-    setLeaveForm({ ...leaveForm, reason: '' });
-    setLeaveOpen(false);
   };
 
-  const handleParentPay = async (e: React.FormEvent) => {
+  const handleParentPay = (e: React.FormEvent) => {
     e.preventDefault();
     if (!payInv) return;
     const amt = Number(payAmt);
     if (!Number.isFinite(amt) || amt <= 0) return;
-    await recordInvoicePayment(payInv.id, amt, { method: payMethod, reference: `PORTAL-${Date.now().toString().slice(-4)}` });
-    setPayInv(null);
-    setPayAmt('');
+    const targetInv = payInv;
+    confirmOperation({
+      title: isAr ? 'تأكيد سداد الرسوم' : 'Confirm Tuition Payment',
+      description: isAr
+        ? `تنفيذ سداد بقيمة ${formatCurrency(amt, organization.currency, language)} للفاتورة ${targetInv.invoiceNo}؟`
+        : `Pay ${formatCurrency(amt, organization.currency, language)} towards invoice ${targetInv.invoiceNo}?`,
+      confirmLabel: isAr ? 'تأكيد السداد' : 'Confirm Payment',
+      destructive: false,
+      onConfirm: async () => {
+        await recordInvoicePayment(targetInv.id, amt, { method: payMethod, reference: `PORTAL-${Date.now().toString().slice(-4)}` });
+        setPayInv(null);
+        setPayAmt('');
+      },
+    });
   };
 
   return (
@@ -353,7 +377,22 @@ export function PortalsView() {
                         onChange={(e) => setTeacherAttDate(e.target.value)}
                         className="h-8 w-36 text-xs"
                       />
-                      <Button size="sm" onClick={() => void saveAttendanceDate(activeTeacher.branchId, teacherAttDate)}>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          confirmOperation({
+                            title: isAr ? 'تأكيد حفظ الحضور' : 'Confirm Attendance Save',
+                            description: isAr
+                              ? `حفظ كشف حضور الفصل ليوم ${teacherAttDate}؟`
+                              : `Save class attendance for ${teacherAttDate}?`,
+                            confirmLabel: t.save,
+                            destructive: false,
+                            onConfirm: async () => {
+                              await saveAttendanceDate(activeTeacher.branchId, teacherAttDate);
+                            },
+                          })
+                        }
+                      >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         <span>{t.save}</span>
                       </Button>

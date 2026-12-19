@@ -235,7 +235,7 @@ export function sanitizeCodeId(raw: string): string {
 }
 
 export function formatCurrency(amount: number, currency: string, language: Language): string {
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
+  const locale = language === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US';
   try {
     return new Intl.NumberFormat(locale, {
       style: 'currency',
@@ -243,12 +243,12 @@ export function formatCurrency(amount: number, currency: string, language: Langu
       maximumFractionDigits: 0,
     }).format(amount);
   } catch {
-    return `${Math.round(amount).toLocaleString()} ${currency}`;
+    return `${Math.round(amount).toLocaleString('en-US')} ${currency}`;
   }
 }
 
 export function formatNumber(value: number, language: Language, fractionDigits = 0): string {
-  const locale = language === 'ar' ? 'ar-SA' : 'en-US';
+  const locale = language === 'ar' ? 'ar-SA-u-nu-latn' : 'en-US';
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,

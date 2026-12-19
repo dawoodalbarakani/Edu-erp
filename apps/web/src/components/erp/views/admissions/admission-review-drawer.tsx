@@ -61,6 +61,7 @@ import type {
   GuardianRelationship,
 } from '@/lib/erp/types';
 import { useErp } from '../../store';
+import { useOperationConfirm } from '../../operation-confirm-context';
 import {
   DOC_CATEGORIES,
   DOC_CATEGORY_LABELS,
@@ -112,6 +113,7 @@ function AdmissionReviewDrawerInner({
     convertAdmissionToStudent,
   } = useErp();
 
+  const { confirmOperation } = useOperationConfirm();
   const isAr = language === 'ar';
   const [activeTab, setActiveTab] = React.useState<'overview' | 'documents' | 'guardians' | 'timeline'>(defaultTab);
 
@@ -179,38 +181,68 @@ function AdmissionReviewDrawerInner({
       .filter((s) => (s.linkedGuardians ?? []).some((lg) => lg.guardianId === guardianId))
       .map((s) => (isAr ? s.nameAr : s.nameEn));
 
-  const handleSaveEvaluation = async () => {
+  const handleSaveEvaluation = () => {
     const parsedScore =
       scoreInput.trim() === '' ? null : Math.max(0, Math.min(100, Number(scoreInput)));
-    await updateAdmission(admission.id, {
-      assessmentScore: parsedScore !== null && Number.isFinite(parsedScore) ? parsedScore : null,
-      interviewDate: interviewDate.trim() || undefined,
-      interviewNotes: interviewNotes.trim(),
+    confirmOperation({
+      title: isAr ? 'تأكيد حفظ التقييم' : 'Confirm Evaluation Save',
+      description: isAr
+        ? `حفظ بيانات التقييم والمقابلة للمتقدم "${admission.nameAr}"؟`
+        : `Save assessment and interview evaluation for "${admission.nameEn}"?`,
+      confirmLabel: t.save,
+      destructive: false,
+      onConfirm: async () => {
+        await updateAdmission(admission.id, {
+          assessmentScore: parsedScore !== null && Number.isFinite(parsedScore) ? parsedScore : null,
+          interviewDate: interviewDate.trim() || undefined,
+          interviewNotes: interviewNotes.trim(),
+        });
+      },
     });
   };
 
-  const handleDecisionSubmit = async (e: React.FormEvent) => {
+  const handleDecisionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTransition) return;
     if ((selectedTransition === 'rejected' || selectedTransition === 'inquiry') && !decisionComment.trim()) {
       return;
     }
-    if (selectedTransition === 'enrolled') {
-      const studentId = await convertAdmissionToStudent(admission.id, { section: enrollSection, autoGenerateInvoices });
-      if (studentId && onOpenEnrolledStudent) onOpenEnrolledStudent();
-      return;
-    }
-    const parsedScore =
-      scoreInput.trim() === '' ? null : Math.max(0, Math.min(100, Number(scoreInput)));
-    await reviewAdmissionDecision(admission.id, {
-      nextStage: selectedTransition,
-      comment: decisionComment.trim(),
-      assessmentScore: parsedScore !== null && Number.isFinite(parsedScore) ? parsedScore : admission.assessmentScore,
-      interviewDate: interviewDate.trim() || admission.interviewDate,
-      interviewNotes: interviewNotes.trim(),
-      decisionReason: selectedTransition === 'rejected' ? decisionComment.trim() : undefined,
+    const nextStage = selectedTransition;
+    const isDestructive = nextStage === 'rejected';
+    confirmOperation({
+      title: nextStage === 'enrolled'
+        ? (isAr ? 'تأكيد قيد الطالب رسمياً' : 'Confirm Student Enrollment')
+        : nextStage === 'rejected'
+          ? (isAr ? 'تأكيد رفض طلب القبول' : 'Confirm Application Rejection')
+          : (isAr ? 'تأكيد قرار المراجعة' : 'Confirm Review Decision'),
+      description: isAr
+        ? `تنفيذ الانتقال إلى مرحلة "${t.admissions.stages[nextStage]}" للمتقدم "${admission.nameAr}"؟`
+        : `Move "${admission.nameEn}" to stage "${t.admissions.stages[nextStage]}"?`,
+      confirmLabel: nextStage === 'enrolled'
+        ? (isAr ? 'اعتماد القيد' : 'Enroll Student')
+        : nextStage === 'rejected'
+          ? (isAr ? 'تأكيد الرفض' : 'Confirm Reject')
+          : (isAr ? 'اعتماد القرار' : 'Confirm Decision'),
+      destructive: isDestructive,
+      onConfirm: async () => {
+        if (nextStage === 'enrolled') {
+          const studentId = await convertAdmissionToStudent(admission.id, { section: enrollSection, autoGenerateInvoices });
+          if (studentId && onOpenEnrolledStudent) onOpenEnrolledStudent();
+          return;
+        }
+        const parsedScore =
+          scoreInput.trim() === '' ? null : Math.max(0, Math.min(100, Number(scoreInput)));
+        await reviewAdmissionDecision(admission.id, {
+          nextStage,
+          comment: decisionComment.trim(),
+          assessmentScore: parsedScore !== null && Number.isFinite(parsedScore) ? parsedScore : admission.assessmentScore,
+          interviewDate: interviewDate.trim() || admission.interviewDate,
+          interviewNotes: interviewNotes.trim(),
+          decisionReason: nextStage === 'rejected' ? decisionComment.trim() : undefined,
+        });
+        setDecisionComment('');
+      },
     });
-    setDecisionComment('');
   };
 
   const processSelectedFile = (file: File) => {
@@ -249,44 +281,66 @@ function AdmissionReviewDrawerInner({
     reader.readAsDataURL(file);
   };
 
-  const handleLinkExisting = async (guardianId: string) => {
-    await linkGuardianToAdmission(admission.id, {
-      guardianId,
-      relationship: linkRelationship,
-      isPrimary: linkIsPrimary || linkedGuardians.length === 0,
-      pickupAuthorized: linkPickup,
+  const handleLinkExisting = (guardianId: string) => {
+    const grd = guardians.find((g) => g.id === guardianId);
+    confirmOperation({
+      title: isAr ? 'تأكيد ربط ولي الأمر' : 'Confirm Guardian Link',
+      description: isAr
+        ? `ربط ولي الأمر "${grd?.fullNameAr || guardianId}" بطلب القبول؟`
+        : `Link guardian "${grd?.fullNameEn || guardianId}" to this application?`,
+      confirmLabel: isAr ? 'ربط' : 'Link',
+      destructive: false,
+      onConfirm: async () => {
+        await linkGuardianToAdmission(admission.id, {
+          guardianId,
+          relationship: linkRelationship,
+          isPrimary: linkIsPrimary || linkedGuardians.length === 0,
+          pickupAuthorized: linkPickup,
+        });
+        setGuardianMode('none');
+        setGuardianSearch('');
+      },
     });
-    setGuardianMode('none');
-    setGuardianSearch('');
   };
 
-  const handleCreateAndLinkGuardian = async (e: React.FormEvent) => {
+  const handleCreateAndLinkGuardian = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newGuardian.fullNameAr.trim() || !newGuardian.fullNameEn.trim() || !newGuardian.phone.trim()) return;
-    await linkGuardianToAdmission(admission.id, {
-      newGuardian: {
-        fullNameAr: newGuardian.fullNameAr.trim(),
-        fullNameEn: newGuardian.fullNameEn.trim(),
-        phone: newGuardian.phone.trim(),
-        email: newGuardian.email.trim(),
-        nationalId: newGuardian.nationalId.trim(),
-        occupation: newGuardian.occupation.trim(),
-        emergencyFlag: newGuardian.emergencyFlag,
+    const payload = { ...newGuardian };
+    confirmOperation({
+      title: isAr ? 'تأكيد إنشاء وربط ولي أمر' : 'Confirm Create & Link Guardian',
+      description: isAr
+        ? `إنشاء سجل ولي الأمر "${payload.fullNameAr.trim()}" وربطه بالطلب؟`
+        : `Create guardian "${payload.fullNameEn.trim()}" and link to this application?`,
+      confirmLabel: isAr ? 'إنشاء وربط' : 'Create & Link',
+      destructive: false,
+      onConfirm: async () => {
+        await linkGuardianToAdmission(admission.id, {
+          newGuardian: {
+            fullNameAr: payload.fullNameAr.trim(),
+            fullNameEn: payload.fullNameEn.trim(),
+            phone: payload.phone.trim(),
+            email: payload.email.trim(),
+            nationalId: payload.nationalId.trim(),
+            occupation: payload.occupation.trim(),
+            emergencyFlag: payload.emergencyFlag,
+          },
+          relationship: linkRelationship,
+          isPrimary: linkIsPrimary || linkedGuardians.length === 0,
+          pickupAuthorized: linkPickup,
+        });
+        setNewGuardian({
+          fullNameAr: '',
+          fullNameEn: '',
+          phone: '',
+          email: '',
+          nationalId: '',
+          occupation: '',
+          emergencyFlag: true,
+        });
+        setGuardianMode('none');
       },
-      relationship: linkRelationship,
-      isPrimary: linkIsPrimary || linkedGuardians.length === 0,
-      pickupAuthorized: linkPickup,
     });
-    setNewGuardian({
-      fullNameAr: '',
-      fullNameEn: '',
-      phone: '',
-      email: '',
-      nationalId: '',
-      occupation: '',
-      emergencyFlag: true,
-    });
-    setGuardianMode('none');
   };
 
   const currentPipelineIdx = PIPELINE_STAGES.indexOf(admission.stage);
@@ -804,7 +858,19 @@ function AdmissionReviewDrawerInner({
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => void reviewAdmissionDocument(admission.id, doc.id, 'verified')}
+                              onClick={() =>
+                                confirmOperation({
+                                  title: isAr ? 'تأكيد اعتماد المستند' : 'Confirm Document Verification',
+                                  description: isAr
+                                    ? `اعتماد المستند "${doc.title}" كوثيقة موثقة؟`
+                                    : `Mark document "${doc.title}" as verified?`,
+                                  confirmLabel: isAr ? 'اعتماد' : 'Verify',
+                                  destructive: false,
+                                  onConfirm: async () => {
+                                    await reviewAdmissionDocument(admission.id, doc.id, 'verified');
+                                  },
+                                })
+                              }
                             >
                               <Check className="h-3.5 w-3.5 text-[var(--success)]" />
                               <span>{isAr ? 'اعتماد' : 'Verify'}</span>
@@ -870,11 +936,21 @@ function AdmissionReviewDrawerInner({
                         <Button
                           size="sm"
                           onClick={() =>
-                            void linkGuardianToAdmission(admission.id, {
-                              guardianId: sg.id,
-                              relationship: 'father',
-                              isPrimary: linkedGuardians.length === 0,
-                              pickupAuthorized: true,
+                            confirmOperation({
+                              title: isAr ? 'تأكيد ربط ولي الأمر' : 'Confirm Guardian Link',
+                              description: isAr
+                                ? `ربط ولي الأمر "${sg.fullNameAr}" بهذا الطلب؟`
+                                : `Link guardian "${sg.fullNameEn}" to this application?`,
+                              confirmLabel: isAr ? 'ربط مباشر' : 'Link Guardian',
+                              destructive: false,
+                              onConfirm: async () => {
+                                await linkGuardianToAdmission(admission.id, {
+                                  guardianId: sg.id,
+                                  relationship: 'father',
+                                  isPrimary: linkedGuardians.length === 0,
+                                  pickupAuthorized: true,
+                                });
+                              },
                             })
                           }
                         >
@@ -951,7 +1027,19 @@ function AdmissionReviewDrawerInner({
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => void setPrimaryGuardianForAdmission(admission.id, link.guardianId)}
+                                onClick={() =>
+                                  confirmOperation({
+                                    title: isAr ? 'تأكيد تعيين ولي الأمر الرئيسي' : 'Confirm Primary Guardian',
+                                    description: isAr
+                                      ? `تعيين "${grd.fullNameAr}" كولي أمر رئيسي لهذا الطلب؟`
+                                      : `Set "${grd.fullNameEn}" as the primary guardian for this application?`,
+                                    confirmLabel: isAr ? 'تعيين كرئيسي' : 'Set Primary',
+                                    destructive: false,
+                                    onConfirm: async () => {
+                                      await setPrimaryGuardianForAdmission(admission.id, link.guardianId);
+                                    },
+                                  })
+                                }
                               >
                                 <Star className="h-3.5 w-3.5" />
                                 <span>{isAr ? 'تعيين كرئيسي' : 'Set Primary'}</span>
@@ -961,7 +1049,19 @@ function AdmissionReviewDrawerInner({
                               variant="ghost"
                               size="sm"
                               className="text-destructive"
-                              onClick={() => void unlinkGuardianFromAdmission(admission.id, link.guardianId)}
+                              onClick={() =>
+                                confirmOperation({
+                                  title: isAr ? 'تأكيد إلغاء ربط ولي الأمر' : 'Confirm Unlink Guardian',
+                                  description: isAr
+                                    ? `إلغاء ربط "${grd.fullNameAr}" من طلب القبول؟`
+                                    : `Unlink "${grd.fullNameEn}" from this application?`,
+                                  confirmLabel: isAr ? 'إلغاء الربط' : 'Unlink',
+                                  destructive: true,
+                                  onConfirm: async () => {
+                                    await unlinkGuardianFromAdmission(admission.id, link.guardianId);
+                                  },
+                                })
+                              }
                             >
                               <Unlink className="h-3.5 w-3.5" />
                               <span>{isAr ? 'إلغاء الربط' : 'Unlink'}</span>
@@ -1156,8 +1256,19 @@ function AdmissionReviewDrawerInner({
                   <Button
                     variant="outline"
                     onClick={() => {
-                      void reviewAdmissionDocument(admission.id, previewDoc.id, 'verified');
-                      setPreviewDoc(null);
+                      const targetDoc = previewDoc;
+                      confirmOperation({
+                        title: isAr ? 'تأكيد اعتماد المستند' : 'Confirm Document Verification',
+                        description: isAr
+                          ? `اعتماد المستند "${targetDoc.title}" كوثيقة موثقة؟`
+                          : `Mark document "${targetDoc.title}" as verified?`,
+                        confirmLabel: isAr ? 'اعتماد المستند' : 'Verify Document',
+                        destructive: false,
+                        onConfirm: async () => {
+                          await reviewAdmissionDocument(admission.id, targetDoc.id, 'verified');
+                          setPreviewDoc(null);
+                        },
+                      });
                     }}
                   >
                     <Check className="h-4 w-4 text-[var(--success)]" />
@@ -1182,8 +1293,20 @@ function AdmissionReviewDrawerInner({
             onSubmit={(e) => {
               e.preventDefault();
               if (!rejectingDoc || !docRejectNote.trim()) return;
-              void reviewAdmissionDocument(admission.id, rejectingDoc.id, 'rejected', docRejectNote.trim());
-              setRejectingDoc(null);
+              const targetDoc = rejectingDoc;
+              const note = docRejectNote.trim();
+              confirmOperation({
+                title: isAr ? 'تأكيد رفض المستند' : 'Confirm Document Rejection',
+                description: isAr
+                  ? `رفض المستند "${targetDoc.title}" مع حفظ سبب الرفض في سجل المراجعة؟`
+                  : `Reject document "${targetDoc.title}" and log the rejection reason?`,
+                confirmLabel: isAr ? 'تأكيد الرفض' : 'Confirm Reject',
+                destructive: true,
+                onConfirm: async () => {
+                  await reviewAdmissionDocument(admission.id, targetDoc.id, 'rejected', note);
+                  setRejectingDoc(null);
+                },
+              });
             }}
             className="space-y-4"
           >

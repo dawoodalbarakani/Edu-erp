@@ -18,6 +18,7 @@ import { computeAdmissionChecklist, filterByBranch, formatNumber } from '@/lib/e
 import type { Admission, AdmissionStage, GuardianRelationship } from '@/lib/erp/types';
 import { DataTable, type DataColumn } from '../data-table';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 import { PIPELINE_STAGES, RELATIONSHIP_LABELS } from './admissions/admission-labels';
 import { AdmissionReviewDrawer } from './admissions/admission-review-drawer';
 
@@ -35,6 +36,7 @@ export function AdmissionsView() {
     deleteAdmission,
   } = useErp();
 
+  const { confirmOperation } = useOperationConfirm();
   const isAr = language === 'ar';
   const [stageFilter, setStageFilter] = React.useState<AdmissionStage | 'all'>('all');
   const [open, setOpen] = React.useState(false);
@@ -277,7 +279,7 @@ export function AdmissionsView() {
     }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.nameAr.trim() || !form.nameEn.trim()) return;
     const score =
@@ -301,21 +303,33 @@ export function AdmissionsView() {
       interviewDate: form.interviewDate || undefined,
       notes: form.notes.trim(),
     };
-    if (editing) {
-      await updateAdmission(editing.id, payload);
-    } else {
-      const createdId = await addAdmission(
-        payload,
-        form.existingGuardianId
-          ? { guardianId: form.existingGuardianId, relationship: form.guardianRelationship }
-          : undefined
-      );
-      setOpen(false);
-      setReviewDefaultTab('documents');
-      setReviewingId(createdId);
-      return;
-    }
-    setOpen(false);
+    confirmOperation({
+      title: editing
+        ? (isAr ? 'تأكيد تعديل طلب القبول' : 'Confirm Application Update')
+        : (isAr ? 'تأكيد إنشاء طلب قبول جديد' : 'Confirm New Application'),
+      description: isAr
+        ? `${editing ? 'حفظ تعديلات' : 'إنشاء'} طلب القبول للمتقدم "${payload.nameAr}"؟`
+        : `${editing ? 'Save updates to' : 'Create'} admission application for "${payload.nameEn}"?`,
+      confirmLabel: editing ? t.save : (isAr ? 'إنشاء الطلب' : 'Create Application'),
+      destructive: false,
+      onConfirm: async () => {
+        if (editing) {
+          await updateAdmission(editing.id, payload);
+        } else {
+          const createdId = await addAdmission(
+            payload,
+            form.existingGuardianId
+              ? { guardianId: form.existingGuardianId, relationship: form.guardianRelationship }
+              : undefined
+          );
+          setOpen(false);
+          setReviewDefaultTab('documents');
+          setReviewingId(createdId);
+          return;
+        }
+        setOpen(false);
+      },
+    });
   };
 
   const rejectedCount = branchScoped.filter((a) => a.stage === 'rejected').length;
