@@ -2,7 +2,7 @@ name: Momken ERP CI
 
 on:
   push:
-    branches: [main, feat/erp-core-platform, rebuild/nextjs-react19]
+    branches: [main, feat/erp-core-platform, rebuild/nextjs-react19, feature/dashboard-navigation-accessibility]
   pull_request:
     branches: [main]
 
