@@ -52,13 +52,13 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return [...this.db.guardians];
   }
 
-  async createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian> {
+  async createGuardian(input: Omit<Guardian, 'id'>, _tenantId: string): Promise<Guardian> {
     const created: Guardian = { ...input, id: `grd-${Date.now()}-${Math.floor(Math.random() * 1000)}` };
     this.db.guardians.unshift(created);
     return created;
   }
 
-  async linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student> {
+  async linkStudentGuardian(studentId: string, link: LinkedGuardian, _tenantId: string): Promise<Student> {
     const idx = this.db.students.findIndex((s) => s.id === studentId);
     if (idx === -1) throw new Error('Student not found.');
     const current = this.db.students[idx];
