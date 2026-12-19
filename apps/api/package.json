@@ -5,7 +5,7 @@
   "scripts": {
     "build": "nest build",
     "dev": "nest start --watch",
-    "start": "node dist/apps/api/src/main.js",
+    "start": "node --import tsx dist/apps/api/src/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "test": "jest"
   },
@@ -48,7 +48,8 @@
     "@momken/messaging": "workspace:*",
     "@momken/audit": "workspace:*",
     "@momken/sdk": "workspace:*",
-    "@momken/testing": "workspace:*"
+    "@momken/testing": "workspace:*",
+    "tsx": "^4.20.6"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.5",
