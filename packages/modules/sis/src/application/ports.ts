@@ -12,8 +12,8 @@ import type {
 
 export interface SisRepositoryPort {
   findStudentById(studentId: string): Promise<Student | null>;
-  listStudents(branchId?: string): Promise<Student[]>;
-  listGuardians(tenantId: string, branchIds: string[]): Promise<Guardian[]>;
+  listStudents(branchScope?: string | string[]): Promise<Student[]>;
+  listGuardians(tenantId: string, branchIds?: string[]): Promise<Guardian[]>;
   createGuardian(input: Omit<Guardian, 'id'>, tenantId: string): Promise<Guardian>;
   linkStudentGuardian(studentId: string, link: LinkedGuardian, tenantId: string): Promise<Student>;
   unlinkStudentGuardian(studentId: string, guardianId: string): Promise<Student>;
