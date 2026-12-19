@@ -150,17 +150,22 @@ export class AdmissionsController {
   @RequirePermissions('admissions.read')
   async searchGuardians(@Query('q') q: string | undefined, @Req() req: ScopedRequest) {
     const term = (q || '').trim();
-    const where = term
-      ? {
-          OR: [
-            { fullNameEn: { contains: term, mode: 'insensitive' as const } },
-            { fullNameAr: { contains: term, mode: 'insensitive' as const } },
-            { phone: { contains: term } },
-            { email: { contains: term, mode: 'insensitive' as const } },
-            { nationalId: { contains: term } },
-          ],
-        }
-      : {};
+    const where = {
+      ...(req.user.role === 'super_admin'
+        ? {}
+        : { students: { some: { student: { branchId: { in: req.user.branchIds } } } } }),
+      ...(term
+        ? {
+            OR: [
+              { fullNameEn: { contains: term, mode: 'insensitive' as const } },
+              { fullNameAr: { contains: term, mode: 'insensitive' as const } },
+              { phone: { contains: term } },
+              { email: { contains: term, mode: 'insensitive' as const } },
+              { nationalId: { contains: term } },
+            ],
+          }
+        : {}),
+    };
     const guardians = await this.prisma.guardian.findMany({
       where,
       include: {
