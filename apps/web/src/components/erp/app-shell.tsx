@@ -58,7 +58,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { navigation, isModuleEnabled, getTranslationOverride, approvalRequests } = useCore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const mobileMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const closeButton = document.querySelector<HTMLButtonElement>('[data-mobile-nav-close]');
+    closeButton?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      mobileMenuTriggerRef.current?.focus();
+    };
+  }, [mobileMenuOpen]);
   const unreadAlerts = alerts.filter((a) => !readAlertIds.includes(a.id));
   const pendingApprovals = approvalRequests.filter((r) => r.status === 'pending').length;
   const activeBranch = branches.find((b) => b.id === selectedBranchId);
@@ -128,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
         </button>
-        <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={language === 'ar' ? 'إغلاق القائمة' : 'Close menu'}>
+        <button type="button" data-mobile-nav-close onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={language === 'ar' ? 'إغلاق القائمة' : 'Close menu'}>
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -196,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {mobileMenuOpen ? (
-        <div id="mobile-navigation" aria-hidden={!mobileMenuOpen} className={cn('fixed inset-0 z-50 lg:hidden no-print', mobileMenuOpen ? 'flex' : 'hidden')}>
+        <div id="mobile-navigation" role="dialog" aria-modal="true" aria-label={language === 'ar' ? 'قائمة التنقل' : 'Navigation menu'} aria-hidden={!mobileMenuOpen} className={cn('fixed inset-0 z-50 lg:hidden no-print', mobileMenuOpen ? 'flex' : 'hidden')}>
           <div className="w-72 max-w-[85vw] h-full border-e border-sidebar-border shadow-xl">{renderSidebarNav(false, false)}</div>
           <div className="flex-1 bg-slate-950/45" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
         </div>
@@ -206,7 +224,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm no-print">
           <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'فتح قائمة التنقل' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation">
+              <button ref={mobileMenuTriggerRef} type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'فتح قائمة التنقل' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation">
                 <Menu className="h-4 w-4" />
               </button>
               {shellLayout === 'top-menubar' ? (
