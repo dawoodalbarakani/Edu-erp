@@ -295,13 +295,15 @@ async function main() {
   };
 
   const uiDoc = await prisma.uiDocument.upsert({
-    where: { code: 'inventory.items.workspace' },
+    where: { tenantId_code: { tenantId: tenant.id, code: 'inventory.items.workspace' } },
     update: {},
     create: {
       tenantId: tenant.id,
       code: 'inventory.items.workspace',
+      moduleCode: 'inventory',
       modelCode: 'inventory.item',
       kind: 'workspace',
+      status: 'published',
       titleEn: 'Inventory Stock Ledger',
       titleAr: 'سجل أصناف المخزون',
       activeVersion: 1,
