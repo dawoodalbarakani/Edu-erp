@@ -25,7 +25,7 @@ export class SisUseCases {
     private readonly audit?: SisAuditPort
   ) {}
 
-  async getStudent360(studentId: string, actorRole: SystemRole = 'super_admin'): Promise<Student360Bundle | null> {
+  async getStudent360(studentId: string, actorRole: SystemRole = 'super_admin', tenantId = 'default', branchIds?: string[]): Promise<Student360Bundle | null> {
     const student = await this.repo.findStudentById(studentId);
     if (!student) return null;
 
@@ -44,8 +44,8 @@ export class SisUseCases {
       invoices,
       branch,
     ] = await Promise.all([
-      this.repo.listStudents(),
-      this.repo.listGuardians(),
+      this.repo.listStudents(branchIds),
+      this.repo.listGuardians(tenantId, branchIds),
       this.repo.listBehaviorRecords(studentId),
       this.repo.listCounselorNotes(studentId),
       this.repo.getHealthProfile(studentId),
