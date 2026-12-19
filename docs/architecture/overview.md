@@ -20,11 +20,21 @@ Keep module boundaries explicit. Do not split services into microservices unless
 ## Initial workspace layout
 
 - `apps/api`: NestJS HTTP API.
-- `apps/web`: Next.js application target; the existing root Next.js UI is retained during the migration phase.
+- `apps/web`: Next.js 15/16 + React 19 presentation application (App Router, components, hooks, assets and frontend libraries).
 - `packages/database`: Prisma schema and generated database client.
-- `packages/contracts`: shared API and domain contracts (next phase).
+- `packages/contracts`: shared API request/response contracts and public types (next phase).
 - `packages/config`: shared TypeScript, lint and environment configuration (next phase).
 - `docs`: architecture, decisions and operational guidance.
+
+## Clean Architecture dependency rules
+
+- Presentation: Next.js routes/components and NestJS controllers/DTO mapping; no direct database access.
+- Application: use cases, orchestration, authorization checks and transaction boundaries; depends on domain and declared ports.
+- Domain: entities, value objects, domain policies and pure calculations; no NestJS, Prisma, HTTP or UI dependencies.
+- Infrastructure: Prisma repositories, Redis/BullMQ adapters, external integrations and persistence implementations; implements application ports.
+- Shared contracts contain transport-safe DTO schemas/types only; they must not become a dumping ground for domain logic.
+- Allowed dependency direction: Presentation → Application → Domain. Infrastructure → Application/Domain interfaces. Domain must never import outward layers.
+- Keep the API a modular monolith. Each business module owns its internal layers and exports only an explicit public application API.
 
 ## Business modules
 
