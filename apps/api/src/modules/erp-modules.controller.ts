@@ -343,7 +343,7 @@ export class FinanceController {
     const lineWhere = buildBranchWhere(req);
     const [accounts, entries] = await Promise.all([
       this.prisma.account.findMany({ where: { organization: { tenantId: req.user.tenantId } }, orderBy: { code: 'asc' } }),
-      this.prisma.journalEntry.findMany({ where: { lines: { some: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } } }, include: { lines: { include: { account: true } } }, orderBy: { entryDate: 'desc' }, take: 50 }),
+      this.prisma.journalEntry.findMany({ where: { lines: { some: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } } }, include: { lines: { where: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } }, include: { account: true } } }, orderBy: { entryDate: 'desc' }, take: 50 }),
     ]);
     return { success: true, data: { accounts, entries }, correlationId: req.correlationId };
   }
@@ -353,7 +353,7 @@ export class FinanceController {
   async trialBalance(@Req() req: ScopedRequest) {
     const lineWhere = buildBranchWhere(req);
     const [accounts, lines] = await Promise.all([
-      this.prisma.account.findMany({ orderBy: { code: 'asc' } }),
+      this.prisma.account.findMany({ where: { organization: { tenantId: req.user.tenantId } }, orderBy: { code: 'asc' } }),
       this.prisma.journalLine.findMany({ where: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } }),
     ]);
     const sums = new Map<string, { debit: number; credit: number }>();
@@ -383,7 +383,7 @@ export class FinanceController {
     const lineWhere = buildBranchWhere(req);
     const [accounts, lines] = await Promise.all([
       this.prisma.account.findMany({ where: { organization: { tenantId: req.user.tenantId }, type: { in: ['revenue', 'expense'] } }, orderBy: { code: 'asc' } }),
-      this.prisma.journalLine.findMany({ where: lineWhere }),
+      this.prisma.journalLine.findMany({ where: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } }),
     ]);
     const sums = new Map<string, { debit: number; credit: number }>();
     for (const line of lines) {
