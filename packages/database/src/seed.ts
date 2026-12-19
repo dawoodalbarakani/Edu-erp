@@ -12,7 +12,7 @@ async function main() {
       slug: 'manara-edu',
       nameEn: 'Manara Education Tenant',
       nameAr: 'مستأجر منارة التعليمي',
-      isolationMode: 'shared_row',
+      isolationMode: 'shared_rls',
       status: 'active',
     },
   });
@@ -207,7 +207,7 @@ async function main() {
   }
 
   const invModel = await prisma.irModel.upsert({
-    where: { code: 'inventory.item' },
+    where: { tenantId_code: { tenantId: tenant.id, code: 'inventory.item' } },
     update: {},
     create: {
       tenantId: tenant.id,
