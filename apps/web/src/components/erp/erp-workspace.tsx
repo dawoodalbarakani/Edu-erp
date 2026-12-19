@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Lock } from 'lucide-react';
 import { Button, Card, CardContent } from '@/components/ui/primitives';
-import type { NavSectionId } from '@/lib/erp/types';
+import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { IdentityRbacPage } from '@/modules/core/components/identity-rbac-page';
 import { PlatformRegistryPage } from '@/modules/core/components/platform-registry-page';
@@ -196,9 +196,9 @@ function WorkspaceRouter() {
   );
 }
 
-export function ErpWorkspace() {
+export function ErpWorkspace({ initialRole }: { initialRole?: SystemRole } = {}) {
   return (
-    <ErpProvider>
+    <ErpProvider initialRole={initialRole}>
       <OperationConfirmProvider>
         <CoreProvider>
           <SisProvider>
