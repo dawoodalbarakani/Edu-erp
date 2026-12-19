@@ -1248,9 +1248,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const saveAttendanceDate = React.useCallback(async (branchId: string, dateIso: string) => {
     const scoped = students.filter((s) => s.status === 'active' && (branchId === 'all' || s.branchId === branchId));
     const map = new Map(attendance.filter((r) => r.date === dateIso).map((r) => [r.studentId, r]));
-    await Promise.all(scoped.map((s) => {
-      const rec = map.get(s.id) || { id: `att-${s.id}-${dateIso}`, studentId: s.id, branchId: s.branchId, classLabel: s.section, date: dateIso, status: 'present' as AttendanceStatus };
-      return persistCreate('attendance', rec.id, { ...rec });
+    await Promise.all(scoped.flatMap((s) => {
+      const rec = map.get(s.id);
+      return rec ? [persistCreate('attendance', rec.id, { ...rec })] : [];
     }));
     await appendAudit('SAVE_ATTENDANCE', 'Attendance', dateIso, branchId, `Saved attendance register for ${dateIso}.`, `حفظ كشف الحضور والغياب لتاريخ ${dateIso}.`);
     toast.success(t.attendance.saveSuccess);
