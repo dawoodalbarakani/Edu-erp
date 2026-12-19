@@ -99,6 +99,30 @@ export class MomkenPlatformController {
     }
   }
 
+  private async getTenantModel(tenantId: string, modelCode: string) {
+    const baseModel = this.models.getModel(modelCode);
+    if (!baseModel) return undefined;
+    const persisted = await this.prisma.irModel.findUnique({
+      where: { tenantId_code: { tenantId, code: modelCode } },
+      include: { fields: true },
+    });
+    if (!persisted) return baseModel;
+    const customFields = persisted.fields.filter((field) => field.isCustom).map((field) => ({
+      name: field.name,
+      labelEn: field.labelEn,
+      labelAr: field.labelAr,
+      fieldType: field.fieldType as IrFieldDef['fieldType'],
+      required: field.required,
+      searchable: field.searchable,
+      isCustom: true,
+      computedExpr: field.computedExpr ?? undefined,
+      min: field.min ?? undefined,
+      max: field.max ?? undefined,
+    }));
+    const fields = [...baseModel.fields.filter((field) => !customFields.some((custom) => custom.name === field.name)), ...customFields];
+    return { ...baseModel, fields };
+  }
+
   private async assertModuleInstalled(tenantId: string, modelCode: string): Promise<void> {
     const model = this.models.getModel(modelCode);
     if (!model) throw new NotFoundException('Requested metadata model was not found.');
@@ -180,9 +204,10 @@ export class MomkenPlatformController {
     const tenantId = this.resolveTenantId(req);
     const installed = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId, status: 'installed' }, select: { moduleCode: true } });
     const activeCodes = new Set(installed.map((item) => item.moduleCode));
+    const models = await Promise.all(this.models.listModels().filter((model) => activeCodes.has(model.moduleCode)).map((model) => this.getTenantModel(tenantId, model.code)));
     return {
       success: true,
-      data: this.models.listModels().filter((model) => activeCodes.has(model.moduleCode)),
+      data: models.filter((model): model is NonNullable<typeof model> => Boolean(model)),
       correlationId: req.correlationId,
     };
   }
@@ -194,34 +219,37 @@ export class MomkenPlatformController {
     @Body() field: IrFieldDef,
     @Req() req: ScopedRequest
   ) {
-    const res = this.models.addCustomField(code, { ...field, isCustom: true });
-    if (!res.ok) throw new BadRequestException(res.error);
-
-    const dbModel = await this.prisma.irModel.findUnique({ where: { tenantId_code: { tenantId: this.resolveTenantId(req), code } } }).catch(() => null);
-    if (dbModel) {
-      await this.prisma.irField.upsert({
-        where: { modelId_name: { modelId: dbModel.id, name: field.name } },
-        update: {
-          labelEn: field.labelEn,
-          labelAr: field.labelAr,
-          fieldType: field.fieldType,
-          required: Boolean(field.required),
-          isCustom: true,
-          computedExpr: field.computedExpr ?? null,
-        },
-        create: {
-          modelId: dbModel.id,
-          name: field.name,
-          labelEn: field.labelEn,
-          labelAr: field.labelAr,
-          fieldType: field.fieldType,
-          required: Boolean(field.required),
-          isCustom: true,
-          computedExpr: field.computedExpr ?? null,
-        },
-      });
-    }
-    return { success: true, data: res.value, correlationId: req.correlationId };
+    const tenantId = this.resolveTenantId(req);
+    const model = await this.getTenantModel(tenantId, code);
+    if (!model) throw new NotFoundException('Metadata model not found in the active tenant.');
+    if (!model.supportsCustomFields) throw new BadRequestException('This model does not permit custom fields.');
+    if (!/^[a-z][a-zA-Z0-9_]{1,48}$/.test(field.name)) throw new BadRequestException('Invalid custom field name.');
+    if (model.fields.some((existing) => existing.name === field.name)) throw new BadRequestException('The field already exists.');
+    const dbModel = await this.prisma.irModel.findUnique({
+      where: { tenantId_code: { tenantId, code } },
+      select: { id: true },
+    });
+    if (!dbModel) throw new NotFoundException('The model has not been provisioned for this tenant.');
+    const saved = await this.prisma.irField.create({
+      data: {
+        modelId: dbModel.id,
+        name: field.name,
+        labelEn: field.labelEn,
+        labelAr: field.labelAr,
+        fieldType: field.fieldType,
+        required: Boolean(field.required),
+        searchable: Boolean(field.searchable),
+        isCustom: true,
+        computedExpr: field.computedExpr ?? null,
+        min: field.min ?? null,
+        max: field.max ?? null,
+      },
+    });
+    return {
+      success: true,
+      data: { ...model, fields: [...model.fields, { ...field, isCustom: true }] },
+      correlationId: req.correlationId,
+    };
   }
 
   private async loadRulesForModel(modelCode: string, tenantId: string) {
@@ -255,7 +283,8 @@ export class MomkenPlatformController {
   async listDynamicRecords(@Param('modelCode') modelCode: string, @Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     await this.assertModuleInstalled(tenantId, modelCode);
-    const model = this.models.getModel(modelCode)!;
+    const model = await this.getTenantModel(tenantId, modelCode);
+    if (!model) throw new NotFoundException('Metadata model not found.');
     const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
     const allowedFields = new Set(['tenantId', 'branchId', 'state', ...model.fields.map((f) => f.name)]);
 
@@ -314,7 +343,8 @@ export class MomkenPlatformController {
   ) {
     const tenantId = this.resolveTenantId(req);
     await this.assertModuleInstalled(tenantId, modelCode);
-    const model = this.models.getModel(modelCode)!;
+    const model = await this.getTenantModel(tenantId, modelCode);
+    if (!model) throw new NotFoundException('Metadata model not found.');
     const { fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
 
     const securityContext = {
