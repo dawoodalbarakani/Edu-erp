@@ -14,6 +14,19 @@ enum UserStatus {
   DISABLED
 }
 
+enum StudentStatus {
+  ACTIVE
+  INACTIVE
+  GRADUATED
+  TRANSFERRED
+}
+
+enum StudentGender {
+  MALE
+  FEMALE
+  OTHER
+}
+
 enum AuditAction {
   CREATE
   UPDATE
@@ -35,6 +48,7 @@ model Organization {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   branches    Branch[]
+  students    Student[]
   users       User[]
   roles       Role[]
 }
@@ -50,6 +64,7 @@ model Branch {
   updatedAt      DateTime @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   userAccess     UserBranchAccess[]
+  students       Student[]
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
@@ -164,4 +179,35 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([branchId, createdAt])
   @@index([userId, createdAt])
+}
+
+
+model Student {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @db.Uuid
+  branchId       String        @db.Uuid
+  studentNo      String        @db.VarChar(40)
+  nameEn         String
+  nameAr         String
+  gradeLevel     String        @db.VarChar(40)
+  section        String        @db.VarChar(20)
+  guardianNameEn String?
+  guardianNameAr String?
+  guardianPhone  String?       @db.VarChar(30)
+  guardianEmail  String?       @db.VarChar(180)
+  gender         StudentGender @default(OTHER)
+  dateOfBirth    DateTime?     @db.Date
+  enrolledAt     DateTime      @default(now()) @db.Date
+  status         StudentStatus @default(ACTIVE)
+  gpa            Decimal?      @db.Decimal(5, 2)
+  attendanceRate Decimal?      @db.Decimal(5, 2)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  branch         Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, studentNo])
+  @@index([organizationId, branchId, status])
+  @@index([organizationId, nameEn])
+  @@index([organizationId, nameAr])
 }
