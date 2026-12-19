@@ -59,9 +59,10 @@ export class MetadataModelRegistry {
     modelCode: string,
     input: Record<string, unknown>,
     mode: 'create' | 'update',
-    scope: Record<string, unknown> = {}
+    scope: Record<string, unknown> = {},
+    modelOverride?: IrModelDef
   ): Result<Record<string, unknown>> {
-    const model = this.models.get(modelCode);
+    const model = modelOverride ?? this.models.get(modelCode);
     if (!model) return err(`Unknown model "${modelCode}".`);
 
     const normalized: Record<string, unknown> = {};
@@ -127,9 +128,10 @@ export class MetadataModelRegistry {
     tenantId: string,
     modelCode: string,
     payload: Record<string, unknown>,
-    scope: Record<string, unknown> = {}
+    scope: Record<string, unknown> = {},
+    modelOverride?: IrModelDef
   ): Result<DynamicRecordPayload> {
-    const validated = this.validateAndNormalizeRecord(modelCode, payload, 'create', scope);
+    const validated = this.validateAndNormalizeRecord(modelCode, payload, 'create', scope, modelOverride);
     if (!validated.ok) return validated;
     const now = new Date().toISOString();
     const record: DynamicRecordPayload = {
