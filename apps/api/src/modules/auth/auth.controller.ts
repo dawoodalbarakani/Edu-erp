@@ -12,6 +12,7 @@ import { Public } from '../../common/decorators/public.decorator';
 import type { AccessTokenPayload } from '../../common/guards/access-token.guard';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 type AuthenticatedRequest = Request & {
   cookies?: Record<string, string | undefined>;
@@ -58,6 +59,22 @@ export class AuthController {
     await this.authService.logout(request.cookies?.[REFRESH_COOKIE]);
     this.clearSessionCookies(response);
     return { success: true };
+  }
+
+  @Post('change-password')
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (!request.user?.sub) throw new UnauthorizedException('Authentication required');
+    await this.authService.changePassword(
+      request.user.sub,
+      dto.currentPassword,
+      dto.newPassword,
+    );
+    this.clearSessionCookies(response);
+    return { success: true, message: 'Password changed. Please sign in again.' };
   }
 
   @Get('me')

@@ -12,6 +12,7 @@ type AuthUser = {
   organizationId: string;
   displayName: string;
   status: string;
+  mustChangePassword: boolean;
   passwordHash: string;
   roles: Array<{
     role: {
@@ -31,6 +32,7 @@ export interface AuthSession {
     displayName: string;
     roles: string[];
     branchIds: string[];
+    mustChangePassword: boolean;
   };
 }
 
@@ -166,6 +168,7 @@ export class AuthService {
         role.permissions.map(({ permission }) => permission.code),
       ))],
       branchIds: user.branchAccess.map(({ branchId }) => branchId),
+      mustChangePassword: user.mustChangePassword,
     };
     return this.jwtService.signAsync(payload);
   }
@@ -177,7 +180,36 @@ export class AuthService {
       displayName: user.displayName,
       roles: [...new Set(user.roles.map(({ role }) => role.code))],
       branchIds: user.branchAccess.map(({ branchId }) => branchId),
+      mustChangePassword: user.mustChangePassword,
     };
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, passwordHash: true, status: true },
+    });
+    if (!user || user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('Account is unavailable');
+    }
+
+    const matches = await argon2.verify(user.passwordHash, currentPassword).catch(() => false);
+    if (!matches) throw new UnauthorizedException('Current password is incorrect');
+    if (currentPassword === newPassword) {
+      throw new UnauthorizedException('New password must be different from the current password');
+    }
+
+    const passwordHash = await argon2.hash(newPassword, { type: argon2.argon2id });
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash, mustChangePassword: false },
+      }),
+      this.prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
   }
 
   private hashToken(token: string): string {

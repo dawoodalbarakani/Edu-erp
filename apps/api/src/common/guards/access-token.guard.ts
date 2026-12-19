@@ -11,6 +11,7 @@ export interface AccessTokenPayload {
   roles: string[];
   permissions: string[];
   branchIds: string[];
+  mustChangePassword: boolean;
 }
 
 type AuthenticatedRequest = Request & { user?: AccessTokenPayload };
@@ -36,6 +37,12 @@ export class AccessTokenGuard implements CanActivate {
 
     try {
       request.user = await this.jwtService.verifyAsync<AccessTokenPayload>(token);
+      if (
+        request.user.mustChangePassword &&
+        !request.path.endsWith('/auth/change-password')
+      ) {
+        throw new UnauthorizedException('Password change is required before continuing');
+      }
       return true;
     } catch {
       throw new UnauthorizedException('Session is invalid or expired');
