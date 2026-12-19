@@ -109,9 +109,10 @@ async function bootstrap(): Promise<void> {
         metadata: { organizationCode: organization.code, username },
       },
     });
+    return { organizationId: organization.id, branchId: branch.id };
   });
 
-  process.stdout.write('Initial organization and administrator created successfully. Remove bootstrap credentials from the environment now.\n');
+  process.stdout.write(`Initial organization and administrator created successfully.\nOrganization ID: ${setup.organizationId}\nBranch ID: ${setup.branchId}\nRemove bootstrap credentials from the environment now.\n`);
 }
 
 bootstrap()
