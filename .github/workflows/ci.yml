@@ -50,6 +50,8 @@ jobs:
         run: pnpm --filter @manara/database db:migrate
       - name: Seed PostgreSQL database
         run: pnpm --filter @manara/database db:seed
+      - name: Verify migrated database matches Prisma schema
+        run: pnpm --filter @manara/database exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Typecheck workspace
         run: pnpm run typecheck
       - name: Typecheck backend services
