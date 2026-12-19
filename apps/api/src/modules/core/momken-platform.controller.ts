@@ -171,7 +171,7 @@ export class MomkenPlatformController {
     const res = this.models.addCustomField(code, { ...field, isCustom: true });
     if (!res.ok) throw new BadRequestException(res.error);
 
-    const dbModel = await this.prisma.irModel.findUnique({ where: { code } }).catch(() => null);
+    const dbModel = await this.prisma.irModel.findUnique({ where: { tenantId_code: { tenantId: this.resolveTenantId(req), code } } }).catch(() => null);
     if (dbModel) {
       await this.prisma.irField.upsert({
         where: { modelId_name: { modelId: dbModel.id, name: field.name } },
@@ -198,29 +198,24 @@ export class MomkenPlatformController {
     return { success: true, data: res.value, correlationId: req.correlationId };
   }
 
-  private async loadRulesForModel(modelCode: string) {
+  private async loadRulesForModel(modelCode: string, tenantId: string) {
     const [rawRecordRules, rawFieldRules] = await Promise.all([
-      this.prisma.irRecordRule.findMany({ where: { modelCode, isActive: true } }).catch(() => []),
-      this.prisma.irFieldRule.findMany({ where: { modelCode } }).catch(() => []),
+      this.prisma.irRecordRule.findMany({ where: { tenantId, modelCode, isActive: true } }).catch(() => []),
+      this.prisma.irFieldRule.findMany({ where: { tenantId, modelCode } }).catch(() => []),
     ]);
 
-    const recordRules: IrRecordRule[] = rawRecordRules.map((r) => ({
-      id: r.id,
-      modelCode: r.modelCode,
-      nameEn: r.nameEn,
-      nameAr: r.nameAr,
-      isGlobal: r.isGlobal,
-      roleCodes: r.roleCodes,
-      domain: r.domainJson as DomainNode,
-      permRead: r.permRead,
-      permWrite: r.permWrite,
-      permCreate: r.permCreate,
-      permDelete: r.permDelete,
-    }));
+    const recordRules: IrRecordRule[] = rawRecordRules.flatMap((r) => ([
+      ...(r.permRead ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'read' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+      ...(r.permWrite ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'update' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+      ...(r.permCreate ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'create' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+      ...(r.permDelete ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'delete' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+    ]));
 
     const fieldRules: IrFieldRule[] = rawFieldRules.map((f) => ({
+      id: f.id,
       modelCode: f.modelCode,
       fieldName: f.fieldName,
+      groupCodes: [],
       roleCodes: f.roleCodes,
       canRead: f.canRead,
       canWrite: f.canWrite,
@@ -236,36 +231,53 @@ export class MomkenPlatformController {
     if (!model) throw new NotFoundException(`Model "${modelCode}" not found.`);
 
     const tenantId = this.resolveTenantId(req);
-    const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode);
+    const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
     const allowedFields = new Set(['tenantId', 'branchId', 'state', ...model.fields.map((f) => f.name)]);
 
-    // Build parameterized Prisma where filter from active security record rules
-    buildRecordSecurityPrismaWhere(
-      recordRules,
-      'read',
-      [req.user.role],
+    const securityContext = {
+      userId: req.user.sub,
+      email: req.user.email,
+      tenantId,
+      roleCodes: [req.user.role],
+      groupCodes: [],
+      branchIds: req.user.branchIds,
+      activeBranchId: req.activeBranchId,
+      isSuperAdmin: req.user.role === 'super_admin',
+    };
+    const recordWhere = buildRecordSecurityPrismaWhere({
+      rules: recordRules,
+      modelCode,
+      operation: 'read',
+      ctx: securityContext,
       allowedFields,
-      { tenantId, branchIds: req.user.branchIds }
-    );
-
-    const rows = this.models
-      .queryDynamicRecords(tenantId, modelCode)
-      .filter((rec) =>
-        evaluateRecordAccessInMemory(
-          recordRules,
-          'read',
-          [req.user.role],
-          { tenantId: rec.tenantId, branchId: rec.branchId, state: rec.state, ...rec.data },
-          allowedFields,
-          { tenantId, branchIds: req.user.branchIds }
-        )
-      )
+    });
+    const branchWhere = securityContext.isSuperAdmin
+      ? {}
+      : { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } };
+    const rows = await this.prisma.dynamicRecord.findMany({
+      where: { AND: [recordWhere, branchWhere] } as never,
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const visibleRows = rows
+      .filter((rec) => evaluateRecordAccessInMemory({
+        rules: recordRules,
+        modelCode,
+        operation: 'read',
+        record: { tenantId: rec.tenantId, branchId: rec.branchId, state: rec.state, ...(rec.dataJson as Record<string, unknown>) },
+        allowedFields,
+        ctx: securityContext,
+      }))
       .map((rec) => ({
-        ...rec,
-        data: projectReadableFields(rec.data, fieldRules, [req.user.role]),
+        id: rec.id,
+        tenantId: rec.tenantId,
+        modelCode: rec.modelCode,
+        branchId: rec.branchId,
+        state: rec.state,
+        data: projectReadableFields(rec.dataJson as Record<string, unknown>, modelCode, fieldRules, securityContext),
       }));
 
-    return { success: true, data: rows, correlationId: req.correlationId };
+    return { success: true, data: visibleRows, correlationId: req.correlationId };
   }
 
   @Post('records/:modelCode')
@@ -278,40 +290,46 @@ export class MomkenPlatformController {
     const model = this.models.getModel(modelCode);
     if (!model) throw new NotFoundException(`Model "${modelCode}" not found.`);
     const tenantId = this.resolveTenantId(req);
-    const { fieldRules } = await this.loadRulesForModel(modelCode);
+    const { fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
 
-    const writeCheck = assertWritableFields(
-      Object.keys(body.data || {}),
-      fieldRules,
-      [req.user.role]
-    );
-    if (!writeCheck.ok) {
-      throw new ForbiddenException(`Field write denied: ${writeCheck.deniedFields.join(', ')}`);
-    }
-
-    const inserted = this.models.insertDynamicRecord(
+    const securityContext = {
+      userId: req.user.sub,
+      email: req.user.email,
       tenantId,
-      modelCode,
-      body.data || {},
-      body.branchId || req.activeBranchId
-    );
-    if (!inserted.ok) throw new BadRequestException(inserted.error);
-
-    {
-      await this.prisma.dynamicRecord.create({
-        data: {
-          id: inserted.value.id,
-          tenantId: tenantCode,
-          modelCode,
-          branchId: inserted.value.branchId ?? null,
-          state: inserted.value.state,
-          dataJson: inserted.value.data as never,
-          createdBy: req.user.email,
-        },
-      });
+      roleCodes: [req.user.role],
+      groupCodes: [],
+      branchIds: req.user.branchIds,
+      activeBranchId: req.activeBranchId,
+      isSuperAdmin: req.user.role === 'super_admin',
+    };
+    try {
+      assertWritableFields(body.data || {}, modelCode, fieldRules, securityContext);
+    } catch (error) {
+      if (error instanceof Error) throw new ForbiddenException(error.message);
+      throw error;
     }
-
-    return { success: true, data: inserted.value, correlationId: req.correlationId };
+    const branchId = body.branchId || req.activeBranchId;
+    if (branchId && !securityContext.isSuperAdmin && !req.user.branchIds.includes(branchId)) {
+      throw new ForbiddenException('You cannot create records in an unassigned branch.');
+    }
+    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, branchId);
+    if (!inserted.ok) throw new BadRequestException(inserted.error);
+    const persisted = await this.prisma.dynamicRecord.create({
+      data: {
+        id: inserted.value.id,
+        tenantId,
+        modelCode,
+        branchId: inserted.value.branchId ?? null,
+        state: inserted.value.state,
+        dataJson: inserted.value.data as never,
+        createdBy: req.user.email,
+      },
+    });
+    return {
+      success: true,
+      data: { id: persisted.id, tenantId: persisted.tenantId, modelCode: persisted.modelCode, branchId: persisted.branchId, state: persisted.state, data: persisted.dataJson },
+      correlationId: req.correlationId,
+    };
   }
 
   @Get('ui-documents')
@@ -383,7 +401,7 @@ export class MomkenPlatformController {
     const tenantId = this.resolveTenantId(req);
     const items = await this.prisma.secretRef
       .findMany({
-        where: { tenant: { code: tenantId } },
+        where: { tenantId },
         select: { id: true, scope: true, key: true, maskedPreview: true, keyVersion: true, updatedAt: true },
       })
       .catch(() => []);
@@ -399,10 +417,10 @@ export class MomkenPlatformController {
     if (!body?.key?.trim() || !body?.value) {
       throw new BadRequestException('Secret key and value are required.');
     }
-    const tenantCode = this.resolveTenantId(req);
+    const tenantId = this.resolveTenantId(req);
     const encrypted = this.vault.encryptSecret({
       id: body.key.trim(),
-      tenantId: tenantCode,
+      tenantId,
       key: body.key.trim(),
       provider: body.scope || 'tenant',
       plaintext: body.value,
@@ -411,7 +429,7 @@ export class MomkenPlatformController {
       await this.prisma.secretRef.upsert({
         where: {
           tenantId_scope_key: {
-            tenantId: tenantCode,
+            tenantId,
             scope: body.scope || 'tenant',
             key: body.key.trim(),
           },
@@ -444,10 +462,10 @@ export class MomkenPlatformController {
   @Get('outbox')
   @RequirePermissions('settings.read')
   async listOutbox(@Req() req: ScopedRequest) {
-    const tenantCode = this.resolveTenantId(req);
+    const tenantId = this.resolveTenantId(req);
     const events = await this.prisma.outboxEvent
       .findMany({
-        where: { tenant: { code: tenantCode } },
+        where: { tenantId },
         orderBy: { createdAt: 'desc' },
         take: 50,
       })
@@ -460,7 +478,7 @@ export class MomkenPlatformController {
   async retryOutbox(@Param('id') id: string, @Req() req: ScopedRequest) {
     const updated = await this.prisma.outboxEvent
       .update({
-        where: { id },
+        where: { id, tenantId: this.resolveTenantId(req) },
         data: { status: 'pending', nextRetryAt: new Date(), lastError: null },
       })
       .catch(() => null);
