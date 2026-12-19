@@ -84,6 +84,9 @@
       ],
       "@momken/ui-platform/schema": [
         "../../packages/ui-platform/src/schema/ui-document.ts"
+      ],
+      "@momken/ui-platform/*": [
+        "../../packages/ui-platform/src/*"
       ]
     },
     "rootDir": "./src"
