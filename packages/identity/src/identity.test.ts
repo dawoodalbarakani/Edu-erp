@@ -56,6 +56,7 @@ test('rejects a branch outside the member scope and permits an assigned branch',
   assert.throws(() => resolveBranchScope({ isSuperAdmin: false, branchIds: ['branch-a'] }, 'branch-b'), TenantAccessError);
 });
 
-test('super admins can resolve any branch without a membership branch list', () => {
-  assert.equal(resolveBranchScope({ isSuperAdmin: true, branchIds: [] }, 'branch-any'), 'branch-any');
+test('super admins remain restricted to their tenant branch membership', () => {
+  assert.equal(resolveBranchScope({ isSuperAdmin: true, branchIds: ['branch-a'] }, 'branch-a'), 'branch-a');
+  assert.throws(() => resolveBranchScope({ isSuperAdmin: true, branchIds: ['branch-a'] }, 'branch-b'), TenantAccessError);
 });
