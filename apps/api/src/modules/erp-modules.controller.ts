@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PrismaService } from '../infrastructure/database/prisma.service';
@@ -141,6 +141,10 @@ export class StudentsController {
   @RequirePermissions('students.approve')
   async transferBranch(@Param('id') id: string, @Body() body: { toBranchId: string; reason?: string }, @Req() req: ScopedRequest) {
     const student = await this.prisma.student.findUniqueOrThrow({ where: { id } });
+    if (req.user.role !== 'super_admin' &&
+      (!req.user.branchIds.includes(student.branchId) || !req.user.branchIds.includes(body.toBranchId))) {
+      throw new ForbiddenException('You must have access to both the source and destination branches to transfer a student.');
+    }
     if (student.branchId === body.toBranchId) throw new BadRequestException('Target branch must differ from current branch.');
 
     const updated = await this.prisma.$transaction(async (tx) => {
