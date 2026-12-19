@@ -64,7 +64,7 @@ type ScopedRequest = Request & {
 export class MomkenPlatformController {
   private readonly kernel: ErpKernel;
   private readonly models = new MetadataModelRegistry();
-  private readonly uiDocs = new UiDocumentRegistry();
+  private readonly uiDocsByTenant = new Map<string, UiDocumentRegistry>();
   private readonly vault: SecretsVault;
 
   constructor(private readonly prisma: PrismaService) {
@@ -131,6 +131,15 @@ export class MomkenPlatformController {
       select: { id: true },
     });
     if (!installation) throw new ForbiddenException('The requested module is not installed for this tenant.');
+  }
+
+  private getTenantUiDocs(tenantId: string): UiDocumentRegistry {
+    let registry = this.uiDocsByTenant.get(tenantId);
+    if (!registry) {
+      registry = new UiDocumentRegistry();
+      this.uiDocsByTenant.set(tenantId, registry);
+    }
+    return registry;
   }
 
   private resolveTenantId(req: ScopedRequest): string {
@@ -230,7 +239,8 @@ export class MomkenPlatformController {
       select: { id: true },
     });
     if (!dbModel) throw new NotFoundException('The model has not been provisioned for this tenant.');
-    const saved = await this.prisma.irField.create({
+    await this.assertModuleInstalled(tenantId, code);
+    await this.prisma.irField.create({
       data: {
         modelId: dbModel.id,
         name: field.name,
@@ -392,7 +402,7 @@ export class MomkenPlatformController {
   async listUiDocuments(@Req() req: ScopedRequest) {
     return {
       success: true,
-      data: this.uiDocs.list(),
+      data: this.getTenantUiDocs(this.resolveTenantId(req)).list(),
       correlationId: req.correlationId,
     };
   }
@@ -416,7 +426,7 @@ export class MomkenPlatformController {
     if (!validation.valid) {
       throw new BadRequestException(validation.errors.join('; '));
     }
-    const entry = this.uiDocs.saveDraft({ ...parsed.data, code });
+    const entry = this.getTenantUiDocs(this.resolveTenantId(req)).saveDraft({ ...parsed.data, code });
     return { success: true, data: entry, correlationId: req.correlationId };
   }
 
@@ -428,7 +438,7 @@ export class MomkenPlatformController {
     @Req() req: ScopedRequest
   ) {
     try {
-      const version = this.uiDocs.publish(code, req.user.email, body?.changelog || '');
+      const version = this.getTenantUiDocs(this.resolveTenantId(req)).publish(code, req.user.email, body?.changelog || '');
       return { success: true, data: version, correlationId: req.correlationId };
     } catch (err) {
       throw new BadRequestException(err instanceof Error ? err.message : 'Unable to publish UIDocument.');
@@ -443,7 +453,7 @@ export class MomkenPlatformController {
     @Req() req: ScopedRequest
   ) {
     try {
-      const rolled = this.uiDocs.rollback(code, Number(body.version));
+      const rolled = this.getTenantUiDocs(this.resolveTenantId(req)).rollback(code, Number(body.version));
       return { success: true, data: rolled, correlationId: req.correlationId };
     } catch (err) {
       throw new BadRequestException(err instanceof Error ? err.message : 'Unable to rollback UIDocument.');
