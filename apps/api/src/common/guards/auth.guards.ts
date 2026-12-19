@@ -8,7 +8,10 @@ export const BRANCH_SCOPED_KEY = 'manara_branch_scoped';
 
 export interface VerifiedRequestUser {
   sub: string;
+  tenantId: string;
+  tenantCode: string;
   email: string;
+  displayName: string;
   role: string;
   permissions: string[];
   branchIds: string[];
@@ -27,6 +30,9 @@ export class JwtAuthGuard implements CanActivate {
     const token = header.slice('Bearer '.length).trim();
     try {
       const payload = await this.jwtService.verifyAsync<VerifiedRequestUser>(token);
+      if (!payload.sub || !payload.tenantId || !payload.tenantCode || !Array.isArray(payload.branchIds) || !Array.isArray(payload.permissions)) {
+        throw new UnauthorizedException('Access token is missing required identity or tenant claims.');
+      }
       request.user = payload;
       return true;
     } catch {
