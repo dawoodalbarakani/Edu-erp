@@ -1757,6 +1757,7 @@ model IrField {
   fieldType    String
   required     Boolean  @default(false)
   searchable   Boolean  @default(false)
+  isCustom     Boolean  @default(false)
   min          Float?
   max          Float?
   computedExpr String?
