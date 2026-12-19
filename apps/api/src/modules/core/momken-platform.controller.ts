@@ -77,11 +77,7 @@ export class MomkenPlatformController {
     ];
     for (const m of manifests) {
       this.kernel.registerManifest(m);
-      for (const model of m.models) this.models.registerModel(model);
-      for (const doc of m.uiDocuments) {
-        this.uiDocs.saveDraft(doc);
-        this.uiDocs.publish(doc.code, 'system@momken.erp', 'Initial seed');
-      }
+      for (const model of m.models ?? []) this.models.registerModel(model);
     }
     const configuredMasterKey = process.env.SECRETS_MASTER_KEY;
     if (process.env.NODE_ENV === 'production' && (!configuredMasterKey || configuredMasterKey.length < 32)) {
@@ -314,7 +310,7 @@ export class MomkenPlatformController {
     if (branchId && !securityContext.isSuperAdmin && !req.user.branchIds.includes(branchId)) {
       throw new ForbiddenException('You cannot create records in an unassigned branch.');
     }
-    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, branchId);
+    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, { branchId });
     if (!inserted.ok) throw new BadRequestException(inserted.error);
     const persisted = await this.prisma.dynamicRecord.create({
       data: {
