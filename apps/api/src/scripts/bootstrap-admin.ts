@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import * as argon2 from 'argon2';
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@edu-erp/database';
 
 const required = [
   'DATABASE_URL',
