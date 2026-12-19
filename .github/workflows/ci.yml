@@ -30,6 +30,8 @@ jobs:
         run: pnpm --filter @manara/database exec prisma validate --schema prisma/schema.prisma
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/edu_erp
+      - name: Generate baseline migration SQL (temporary validation)
+        run: pnpm --filter @manara/database exec prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.baseline.prisma --script > /tmp/baseline-migration.sql && cat /tmp/baseline-migration.sql
       - name: Typecheck workspace
         run: pnpm run typecheck
       - name: Typecheck backend services
