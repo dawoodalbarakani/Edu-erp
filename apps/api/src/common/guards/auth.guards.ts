@@ -36,9 +36,9 @@ export class JwtAuthGuard implements CanActivate {
       }
       const membership = await this.prisma.tenantMembership.findUnique({
         where: { tenantId_userId: { tenantId: payload.tenantId, userId: payload.sub } },
-        include: { tenant: { select: { status: true } } },
+        include: { tenant: { select: { status: true } }, user: { select: { isActive: true } } },
       });
-      if (!membership || membership.status !== 'active' || membership.tenant.status !== 'active' || !membership.roleCodes.includes(payload.role)) {
+      if (!membership || membership.status !== 'active' || membership.tenant.status !== 'active' || !membership.user.isActive || !membership.roleCodes.includes(payload.role)) {
         throw new UnauthorizedException('Tenant membership is inactive or unavailable.');
       }
       request.user = { ...payload, branchIds: membership.branchIds };
