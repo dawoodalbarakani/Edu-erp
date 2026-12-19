@@ -117,7 +117,9 @@ export class PrismaSisRepository implements SisRepositoryPort {
     };
   }
 
-  async linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student> {
+  async linkStudentGuardian(studentId: string, link: LinkedGuardian, tenantId: string): Promise<Student> {
+    const guardian = await this.prisma.guardian.findFirst({ where: { id: link.guardianId, tenantId }, select: { id: true } });
+    if (!guardian) throw new Error('Guardian not found in the active tenant.');
     await this.prisma.$transaction(async (tx: PrismaClientLike) => {
       if (link.isPrimary) {
         await tx.studentGuardian.updateMany({ where: { studentId }, data: { isPrimary: false } });
