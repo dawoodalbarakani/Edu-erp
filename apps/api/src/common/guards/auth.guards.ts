@@ -84,7 +84,7 @@ export class BranchScopeGuard implements CanActivate {
     const queryBranch = typeof request.query?.branchId === 'string' ? request.query.branchId : undefined;
     const requestedBranch = (typeof headerBranch === 'string' && headerBranch) || queryBranch;
 
-    if (user.role !== 'super_admin' && user.branchIds.length === 0) {
+    if (user.branchIds.length === 0) {
       throw new ForbiddenException('No branch access is assigned to this account.');
     }
 
@@ -97,7 +97,7 @@ export class BranchScopeGuard implements CanActivate {
       return true;
     }
 
-    if (user.role !== 'super_admin' && !user.branchIds.includes(requestedBranch)) {
+    if (!user.branchIds.includes(requestedBranch)) {
       throw new ForbiddenException('Access denied for the requested branch.');
     }
     request.activeBranchId = requestedBranch;
