@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CoreUseCases, PrismaCoreRepository, type CoreRepository, type PrismaCoreClient } from '@manara/core';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { JwtAuthGuard } from '../../common/guards/auth.guards';
 import { CORE_REPOSITORY, CORE_USE_CASES, CoreController } from './core.controller';
 import { MomkenPlatformController } from './momken-platform.controller';
 
@@ -8,6 +9,7 @@ import { MomkenPlatformController } from './momken-platform.controller';
   controllers: [CoreController, MomkenPlatformController],
   providers: [
     PrismaService,
+    JwtAuthGuard,
     {
       provide: CORE_REPOSITORY,
       useFactory: (prisma: PrismaService): CoreRepository =>

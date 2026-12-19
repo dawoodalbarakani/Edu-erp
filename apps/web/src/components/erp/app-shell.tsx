@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { useCore } from '@/modules/core/hooks/use-core-store';
 import { useErp } from './store';
+import { useAuth } from '@/modules/auth/auth-provider';
 
 type NavGroupKey = 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'core' | 'portals';
 
@@ -56,9 +57,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useErp();
 
   const { navigation, isModuleEnabled, getTranslationOverride, approvalRequests } = useCore();
+  const { user, isAuthenticated, logout } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const mobileMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const closeButton = document.querySelector<HTMLButtonElement>('#mobile-navigation [data-mobile-nav-close]');
+    closeButton?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      mobileMenuTriggerRef.current?.focus();
+    };
+  }, [mobileMenuOpen]);
   const unreadAlerts = alerts.filter((a) => !readAlertIds.includes(a.id));
   const pendingApprovals = approvalRequests.filter((r) => r.status === 'pending').length;
   const activeBranch = branches.find((b) => b.id === selectedBranchId);
@@ -128,11 +148,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
         </button>
-        <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label="Close menu">
+        <button type="button" data-mobile-nav-close onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={language === 'ar' ? 'إغلاق القائمة' : 'Close menu'}>
           <X className="h-4 w-4" />
         </button>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
         {visibleGroups.map((group) => (
           <div key={group.groupKey}>
             {!collapsed ? <div className="px-2.5 pb-1.5 text-[11px] font-medium text-muted-foreground">{t.navGroups[group.groupKey]}</div> : null}
@@ -145,6 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => navigate(id)}
                     title={collapsed ? label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer',
                       collapsed && 'justify-center px-0',
@@ -168,7 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="hidden lg:flex items-center justify-between border-t border-sidebar-border px-3 py-2.5 shrink-0">
         {!collapsed ? <span className="text-[11px] text-muted-foreground truncate">{activeBranch ? (language === 'ar' ? activeBranch.nameAr : activeBranch.nameEn) : t.allBranches}</span> : null}
         {allowCollapseToggle ? (
-          <button type="button" onClick={() => updateTheme({ sidebarCollapsed: !theme.sidebarCollapsed })} className="rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer" aria-label="Toggle sidebar">
+          <button type="button" onClick={() => updateTheme({ sidebarCollapsed: !theme.sidebarCollapsed })} className="rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer" aria-label={language === 'ar' ? 'طي القائمة الجانبية' : 'Toggle sidebar'}>
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
         ) : null}
@@ -195,7 +216,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {mobileMenuOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+        <div id="mobile-navigation" role="dialog" aria-modal="true" aria-label={language === 'ar' ? 'قائمة التنقل' : 'Navigation menu'} aria-hidden={!mobileMenuOpen} className={cn('fixed inset-0 z-50 lg:hidden no-print', mobileMenuOpen ? 'flex' : 'hidden')}>
           <div className="w-72 max-w-[85vw] h-full border-e border-sidebar-border shadow-xl">{renderSidebarNav(false, false)}</div>
           <div className="flex-1 bg-slate-950/45" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
         </div>
@@ -205,7 +226,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm no-print">
           <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label="Open menu">
+              <button ref={mobileMenuTriggerRef} type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'فتح قائمة التنقل' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation">
                 <Menu className="h-4 w-4" />
               </button>
               {shellLayout === 'top-menubar' ? (
@@ -231,7 +252,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t.searchPlaceholder}</span>
               </button>
-              <Button variant="ghost" size="icon" className="xl:hidden h-8 w-8" onClick={() => setCommandOpen(true)} aria-label="Search"><Search className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" className="xl:hidden h-8 w-8" onClick={() => setCommandOpen(true)} aria-label={language === 'ar' ? 'بحث' : 'Search'}><Search className="h-4 w-4" /></Button>
               <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')} data-testid="lang-switch">
                 <Globe className="h-3.5 w-3.5" />
                 <span>{t.languageSwitch}</span>
@@ -298,10 +319,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <PopoverPrimitive.Portal>
                   <PopoverPrimitive.Content align="end" sideOffset={6} className="z-50 w-72 rounded-lg border border-border bg-popover p-3.5 text-popover-foreground shadow-lg space-y-3">
                     <div className="border-b border-border pb-2.5">
-                      <div className="text-sm font-semibold truncate">{language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor'}</div>
+                      <div className="text-sm font-semibold truncate">{user?.displayName ?? (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor')}</div>
                       <div className="text-xs text-muted-foreground truncate">{activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : 'Super Admin'}</div>
                     </div>
-                    <div>
+                    {!isAuthenticated ? (<div>
                       <Label className="text-[11px] text-muted-foreground">{language === 'ar' ? 'الدور الفعّال (تطبيق الصلاحيات)' : 'Active Role (RBAC Enforced)'}</Label>
                       <NativeSelect
                         value={activeRole}
@@ -313,7 +334,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <option key={item.role} value={item.role}>{language === 'ar' ? item.labelAr : item.labelEn}</option>
                         ))}
                       </NativeSelect>
-                    </div>
+                    </div>) : null}
+                    {isAuthenticated ? <Button variant="outline" size="sm" className="w-full" onClick={() => void logout()}>{language === 'ar' ? 'تسجيل الخروج' : 'Sign out'}</Button> : null}
                     <div className="space-y-1.5 pt-1 border-t border-border">
                       <Button variant="outline" size="sm" className="w-full justify-start" onClick={exportDataJson}>
                         <Download className="h-3.5 w-3.5" />
@@ -339,6 +361,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={g.groupKey}
                       type="button"
                       onClick={() => navigate(g.items[0].id)}
+                      aria-pressed={activeGroupKey === g.groupKey}
                       className={cn(
                         'rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors',
                         activeGroupKey === g.groupKey
@@ -356,6 +379,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={id}
                       type="button"
                       onClick={() => navigate(id)}
+                      aria-current={activeSection === id ? 'page' : undefined}
                       className={cn(
                         'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs whitespace-nowrap cursor-pointer transition-colors',
                         activeSection === id
@@ -376,12 +400,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {commandOpen ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 pt-[12vh] px-4 no-print" onClick={() => setCommandOpen(false)}>
-          <div className="w-full max-w-lg rounded-lg border border-border bg-card shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label={t.searchPlaceholder} className="w-full max-w-lg rounded-lg border border-border bg-card shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <Command className="w-full">
               <div className="flex items-center border-b border-border px-3">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
                 <Command.Input autoFocus placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
-                <button type="button" onClick={() => setCommandOpen(false)} className="rounded p-1 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setCommandOpen(false)} aria-label={language === 'ar' ? 'إغلاق البحث' : 'Close search'} className="rounded p-1 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
               <Command.List className="max-h-80 overflow-y-auto p-2">
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">{t.commandEmpty}</Command.Empty>

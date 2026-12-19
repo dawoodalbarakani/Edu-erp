@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PrismaService } from '../infrastructure/database/prisma.service';
@@ -15,10 +15,7 @@ function parsePagination(query: Record<string, unknown>) {
 
 function buildBranchWhere(req: ScopedRequest, branchField = 'branchId') {
   if (req.activeBranchId) return { [branchField]: req.activeBranchId };
-  if (req.user.role !== 'super_admin' && req.user.branchIds.length > 0) {
-    return { [branchField]: { in: req.user.branchIds } };
-  }
-  return {};
+  return { [branchField]: { in: req.user.branchIds } };
 }
 
 @ApiTags('Access Control & Navigation')
@@ -31,7 +28,7 @@ export class AccessControlController {
   @Get('navigation')
   async getNavigation(@Req() req: ScopedRequest) {
     const items = await this.prisma.navigationItem.findMany({
-      where: { isActive: true },
+      where: { isActive: true, organization: { tenantId: req.user.tenantId } },
       orderBy: [{ sortOrder: 'asc' }],
     });
     const visible = items.filter((item) => {
@@ -78,14 +75,16 @@ export class OrganizationController {
 
   @Get()
   async getProfile(@Req() req: ScopedRequest) {
-    const org = await this.prisma.organization.findFirst({ include: { settings: true, branches: true } });
+    const org = await this.prisma.organization.findFirst({ where: { tenantId: req.user.tenantId }, include: { settings: true, branches: { where: { id: { in: req.user.branchIds } } } } });
     return { success: true, data: org, correlationId: req.correlationId };
   }
 
   @Patch(':id')
   @RequirePermissions('organization.write')
   async update(@Param('id') id: string, @Body() body: { nameEn?: string; nameAr?: string; email?: string; phone?: string; defaultCurrency?: string }, @Req() req: ScopedRequest) {
-    const updated = await this.prisma.organization.update({ where: { id }, data: body });
+    const current = await this.prisma.organization.findFirst({ where: { id, tenantId: req.user.tenantId }, select: { id: true } });
+    if (!current) throw new BadRequestException('Organization not found in the active tenant.');
+    const updated = await this.prisma.organization.update({ where: { id: current.id }, data: body });
     await this.prisma.auditLog.create({
       data: { actorUserId: req.user.sub, action: 'UPDATE_ORG', module: 'organization', entityType: 'Organization', entityId: id, correlationId: req.correlationId },
     });
@@ -102,7 +101,7 @@ export class BranchesController {
 
   @Get()
   async list(@Req() req: ScopedRequest) {
-    const where = req.user.role === 'super_admin' ? {} : { id: { in: req.user.branchIds } };
+    const where = { id: { in: req.user.branchIds } };
     const data = await this.prisma.branch.findMany({ where, include: { settings: true }, orderBy: { code: 'asc' } });
     return { success: true, data, correlationId: req.correlationId };
   }
@@ -110,7 +109,32 @@ export class BranchesController {
   @Post()
   @RequirePermissions('branches.write')
   async create(@Body() body: { organizationId: string; code: string; nameEn: string; nameAr: string; cityEn: string; cityAr: string; capacity?: number }, @Req() req: ScopedRequest) {
-    const branch = await this.prisma.branch.create({ data: { ...body, capacity: body.capacity ?? 600 } });
+    const organization = await this.prisma.organization.findFirst({ where: { id: body.organizationId, tenantId: req.user.tenantId }, select: { id: true } });
+    if (!organization) throw new ForbiddenException('Branch organization is outside the active tenant.');
+    const branch = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.branch.create({ data: { ...body, organizationId: organization.id, capacity: body.capacity ?? 600 } });
+      const memberships = await tx.tenantMembership.findMany({
+        where: { tenantId: req.user.tenantId, status: 'active', OR: [{ userId: req.user.sub }, { roleCodes: { has: 'super_admin' } }] },
+        select: { id: true, userId: true, branchIds: true, defaultBranchId: true },
+      });
+      for (const membership of memberships) {
+        if (!membership.branchIds.includes(created.id)) {
+          await tx.tenantMembership.update({
+            where: { id: membership.id },
+            data: {
+              branchIds: { push: created.id },
+              ...(membership.defaultBranchId ? {} : { defaultBranchId: created.id }),
+            },
+          });
+        }
+        await tx.userBranch.upsert({
+          where: { userId_branchId: { userId: membership.userId, branchId: created.id } },
+          update: {},
+          create: { userId: membership.userId, branchId: created.id, isDefault: !membership.defaultBranchId },
+        });
+      }
+      return created;
+    });
     await this.prisma.auditLog.create({
       data: { actorUserId: req.user.sub, branchId: branch.id, action: 'CREATE_BRANCH', module: 'branches', entityType: 'Branch', entityId: branch.id, correlationId: req.correlationId },
     });
@@ -141,6 +165,9 @@ export class StudentsController {
   @RequirePermissions('students.approve')
   async transferBranch(@Param('id') id: string, @Body() body: { toBranchId: string; reason?: string }, @Req() req: ScopedRequest) {
     const student = await this.prisma.student.findUniqueOrThrow({ where: { id } });
+    if (!req.user.branchIds.includes(student.branchId) || !req.user.branchIds.includes(body.toBranchId)) {
+      throw new ForbiddenException('You must have access to both the source and destination branches to transfer a student.');
+    }
     if (student.branchId === body.toBranchId) throw new BadRequestException('Target branch must differ from current branch.');
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -169,8 +196,8 @@ export class AcademicsController {
   async structure(@Req() req: ScopedRequest) {
     const [stages, subjects, years] = await Promise.all([
       this.prisma.educationStage.findMany({ include: { gradeLevels: { orderBy: { sequenceOrder: 'asc' } } }, orderBy: { sortOrder: 'asc' } }),
-      this.prisma.subject.findMany({ orderBy: { code: 'asc' } }),
-      this.prisma.academicYear.findMany({ include: { terms: true }, orderBy: { startDate: 'desc' } }),
+      this.prisma.subject.findMany({ where: { organization: { tenantId: req.user.tenantId } }, orderBy: { code: 'asc' } }),
+      this.prisma.academicYear.findMany({ where: { organization: { tenantId: req.user.tenantId } }, include: { terms: true }, orderBy: { startDate: 'desc' } }),
     ]);
     return { success: true, data: { stages, subjects, years }, correlationId: req.correlationId };
   }
@@ -228,7 +255,7 @@ export class FinanceController {
     if (!body.nameEn?.trim() || !body.nameAr?.trim() || !Number.isFinite(Number(body.amount)) || Number(body.amount) <= 0) {
       throw new BadRequestException('Fee plan name and positive amount are required.');
     }
-    if (req.user.role !== 'super_admin' && !req.user.branchIds.includes(body.branchId)) {
+    if (!req.user.branchIds.includes(body.branchId)) {
       throw new BadRequestException('Branch access denied.');
     }
     const created = await this.prisma.feeStructure.create({
@@ -272,7 +299,7 @@ export class FinanceController {
       throw new BadRequestException('Valid invoiceId and positive payment amount are required.');
     }
     const invoice = await this.prisma.studentInvoice.findUniqueOrThrow({ where: { id: body.invoiceId } });
-    if (req.user.role !== 'super_admin' && !req.user.branchIds.includes(invoice.branchId)) {
+    if (!req.user.branchIds.includes(invoice.branchId)) {
       throw new BadRequestException('Branch access denied.');
     }
     const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
@@ -315,8 +342,8 @@ export class FinanceController {
   async ledger(@Req() req: ScopedRequest) {
     const lineWhere = buildBranchWhere(req);
     const [accounts, entries] = await Promise.all([
-      this.prisma.account.findMany({ orderBy: { code: 'asc' } }),
-      this.prisma.journalEntry.findMany({ where: { lines: { some: lineWhere } }, include: { lines: { include: { account: true } } }, orderBy: { entryDate: 'desc' }, take: 50 }),
+      this.prisma.account.findMany({ where: { organization: { tenantId: req.user.tenantId } }, orderBy: { code: 'asc' } }),
+      this.prisma.journalEntry.findMany({ where: { lines: { some: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } } }, include: { lines: { where: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } }, include: { account: true } } }, orderBy: { entryDate: 'desc' }, take: 50 }),
     ]);
     return { success: true, data: { accounts, entries }, correlationId: req.correlationId };
   }
@@ -326,8 +353,8 @@ export class FinanceController {
   async trialBalance(@Req() req: ScopedRequest) {
     const lineWhere = buildBranchWhere(req);
     const [accounts, lines] = await Promise.all([
-      this.prisma.account.findMany({ orderBy: { code: 'asc' } }),
-      this.prisma.journalLine.findMany({ where: lineWhere }),
+      this.prisma.account.findMany({ where: { organization: { tenantId: req.user.tenantId } }, orderBy: { code: 'asc' } }),
+      this.prisma.journalLine.findMany({ where: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } }),
     ]);
     const sums = new Map<string, { debit: number; credit: number }>();
     for (const line of lines) {
@@ -355,8 +382,8 @@ export class FinanceController {
   async incomeStatement(@Req() req: ScopedRequest) {
     const lineWhere = buildBranchWhere(req);
     const [accounts, lines] = await Promise.all([
-      this.prisma.account.findMany({ where: { type: { in: ['revenue', 'expense'] } }, orderBy: { code: 'asc' } }),
-      this.prisma.journalLine.findMany({ where: lineWhere }),
+      this.prisma.account.findMany({ where: { organization: { tenantId: req.user.tenantId }, type: { in: ['revenue', 'expense'] } }, orderBy: { code: 'asc' } }),
+      this.prisma.journalLine.findMany({ where: { ...lineWhere, account: { organization: { tenantId: req.user.tenantId } } } }),
     ]);
     const sums = new Map<string, { debit: number; credit: number }>();
     for (const line of lines) {
@@ -407,9 +434,23 @@ export class FinanceController {
     @Body() body: { reference: string; descriptionEn: string; descriptionAr: string; entryDate: string; lines: Array<{ accountId: string; branchId: string; debit: number; credit: number; memo?: string }> },
     @Req() req: ScopedRequest
   ) {
+    if (!Array.isArray(body.lines) || body.lines.length < 2) {
+      throw new BadRequestException('Journal entry requires at least two lines.');
+    }
+    if (body.lines.some((line) => !req.user.branchIds.includes(line.branchId))) {
+      throw new ForbiddenException('Journal lines must belong to branches assigned to this tenant membership.');
+    }
+    const accountIds = [...new Set(body.lines.map((line) => line.accountId))];
+    const permittedAccounts = await this.prisma.account.findMany({
+      where: { id: { in: accountIds }, organization: { tenantId: req.user.tenantId } },
+      select: { id: true },
+    });
+    if (permittedAccounts.length !== accountIds.length) {
+      throw new ForbiddenException('One or more journal accounts are outside the active tenant.');
+    }
     const totalDebit = body.lines.reduce((s, l) => s + Number(l.debit || 0), 0);
     const totalCredit = body.lines.reduce((s, l) => s + Number(l.credit || 0), 0);
-    if (body.lines.length < 2 || totalDebit <= 0 || Math.abs(totalDebit - totalCredit) > 0.009) {
+    if (totalDebit <= 0 || Math.abs(totalDebit - totalCredit) > 0.009) {
       throw new BadRequestException('Journal entry must be balanced with at least two lines.');
     }
     const entry = await this.prisma.$transaction(async (tx) => {
@@ -466,7 +507,7 @@ export class OperationsController {
   @Get('library')
   @RequirePermissions('library.read')
   async library(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.libraryBook.findMany({ include: { copies: true } }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.libraryBook.findMany({ where: { copies: { some: { branchId: { in: req.user.branchIds } } } }, include: { copies: { where: { branchId: { in: req.user.branchIds } } } } }), correlationId: req.correlationId };
   }
 
   @Get('transport')
@@ -478,7 +519,7 @@ export class OperationsController {
   @Get('inventory')
   @RequirePermissions('inventory.read')
   async inventory(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.inventoryItem.findMany({ orderBy: { sku: 'asc' } }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.inventoryItem.findMany({ where: { movements: { some: { warehouse: { branchId: { in: req.user.branchIds } } } } }, orderBy: { sku: 'asc' } }), correlationId: req.correlationId };
   }
 
   @Get('procurement')
@@ -503,13 +544,13 @@ export class PlatformController {
 
   @Get('announcements')
   async announcements(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.announcement.findMany({ orderBy: { publishedAt: 'desc' }, take: 50 }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.announcement.findMany({ where: { branchId: { in: req.user.branchIds } }, orderBy: { publishedAt: 'desc' }, take: 50 }), correlationId: req.correlationId };
   }
 
   @Get('documents')
   @RequirePermissions('documents.read')
   async documents(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.document.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.document.findMany({ where: { organization: { tenantId: req.user.tenantId } }, orderBy: { createdAt: 'desc' }, take: 50 }), correlationId: req.correlationId };
   }
 
   @Delete('documents/:id')

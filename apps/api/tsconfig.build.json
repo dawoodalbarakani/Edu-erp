@@ -1,0 +1,102 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "outDir": "./dist",
+    "declaration": false,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "incremental": false,
+    "baseUrl": ".",
+    "paths": {
+      "@manara/contracts": [
+        "../../packages/contracts/src/index.ts"
+      ],
+      "@manara/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@manara/domain": [
+        "../../packages/domain/src/index.ts"
+      ],
+      "@manara/sis": [
+        "../../packages/modules/sis/src/index.ts"
+      ],
+      "@momken/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@momken/metadata": [
+        "../../packages/metadata/src/index.ts"
+      ],
+      "@momken/security": [
+        "../../packages/security/src/index.ts"
+      ],
+      "@momken/identity": [
+        "../../packages/identity/src/index.ts"
+      ],
+      "@momken/kernel": [
+        "../../packages/kernel/src/index.ts"
+      ],
+      "@momken/configuration": [
+        "../../packages/configuration/src/index.ts"
+      ],
+      "@momken/localization": [
+        "../../packages/localization/src/index.ts"
+      ],
+      "@momken/workflows": [
+        "../../packages/workflows/src/index.ts"
+      ],
+      "@momken/documents": [
+        "../../packages/documents/src/index.ts"
+      ],
+      "@momken/reporting": [
+        "../../packages/reporting/src/index.ts"
+      ],
+      "@momken/messaging": [
+        "../../packages/messaging/src/index.ts"
+      ],
+      "@momken/audit": [
+        "../../packages/audit/src/index.ts"
+      ],
+      "@momken/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ],
+      "@momken/testing": [
+        "../../packages/testing/src/index.ts"
+      ],
+      "@manara/sis/prisma": [
+        "../../packages/modules/sis/src/infrastructure/prisma-sis.repository.ts"
+      ],
+      "@momken/ui-platform": [
+        "../../packages/ui-platform/src/index.ts"
+      ],
+      "@momken/module-base": [
+        "../../modules/base/src/index.ts"
+      ],
+      "@momken/module-party": [
+        "../../modules/party/src/index.ts"
+      ],
+      "@momken/module-school": [
+        "../../modules/school/src/index.ts"
+      ],
+      "@momken/module-inventory": [
+        "../../modules/inventory/src/index.ts"
+      ],
+      "@momken/ui-platform/schema": [
+        "../../packages/ui-platform/src/schema/ui-document.ts"
+      ],
+      "@momken/ui-platform/*": [
+        "../../packages/ui-platform/src/*"
+      ]
+    },
+    "rootDir": "../../",
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}

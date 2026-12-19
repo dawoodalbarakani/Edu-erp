@@ -12,13 +12,13 @@ import type {
 
 export interface SisRepositoryPort {
   findStudentById(studentId: string): Promise<Student | null>;
-  listStudents(branchId?: string): Promise<Student[]>;
-  listGuardians(): Promise<Guardian[]>;
-  createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian>;
-  linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student>;
+  listStudents(branchScope?: string | string[]): Promise<Student[]>;
+  listGuardians(tenantId: string, branchIds?: string[]): Promise<Guardian[]>;
+  createGuardian(input: Omit<Guardian, 'id'>, tenantId: string): Promise<Guardian>;
+  linkStudentGuardian(studentId: string, link: LinkedGuardian, tenantId: string): Promise<Student>;
   unlinkStudentGuardian(studentId: string, guardianId: string): Promise<Student>;
 
-  listBehaviorRecords(studentId?: string, branchId?: string): Promise<StudentBehaviorRecord[]>;
+  listBehaviorRecords(studentId?: string, branchScope?: string | string[]): Promise<StudentBehaviorRecord[]>;
   createBehaviorRecord(input: Omit<StudentBehaviorRecord, 'id'>): Promise<StudentBehaviorRecord>;
   updateBehaviorStatus(id: string, status: StudentBehaviorRecord['status'], actionTaken?: string): Promise<StudentBehaviorRecord>;
 
@@ -36,7 +36,7 @@ export interface SisRepositoryPort {
   listClinicVisits(studentId?: string, branchId?: string): Promise<ClinicVisit[]>;
   logClinicVisit(input: Omit<ClinicVisit, 'id'>): Promise<ClinicVisit>;
 
-  listStudentDocuments(studentId?: string, branchId?: string): Promise<StudentDocumentRecord[]>;
+  listStudentDocuments(studentId?: string, branchScope?: string | string[]): Promise<StudentDocumentRecord[]>;
   addStudentDocument(input: Omit<StudentDocumentRecord, 'id'>): Promise<StudentDocumentRecord>;
   verifyStudentDocument(id: string, status: StudentDocumentRecord['status'], verifiedBy: string): Promise<StudentDocumentRecord>;
   deleteStudentDocument(id: string): Promise<void>;

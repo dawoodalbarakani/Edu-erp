@@ -11,5 +11,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/security.test.ts"
+  },
+  "dependencies": {
+    "@momken/identity": "workspace:*",
+    "@momken/metadata": "workspace:*",
+    "@momken/shared": "workspace:*"
   }
 }

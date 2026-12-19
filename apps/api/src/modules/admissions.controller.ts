@@ -71,14 +71,10 @@ function parsePagination(query: Record<string, unknown>) {
 
 function buildBranchWhere(req: ScopedRequest) {
   if (req.activeBranchId) return { branchId: req.activeBranchId };
-  if (req.user.role !== 'super_admin' && req.user.branchIds.length > 0) {
-    return { branchId: { in: req.user.branchIds } };
-  }
-  return {};
+  return { branchId: { in: req.user.branchIds } };
 }
 
 function assertBranchAccess(req: ScopedRequest, branchId: string) {
-  if (req.user.role === 'super_admin') return;
   if (!req.user.branchIds.includes(branchId)) {
     throw new ForbiddenException('Branch access denied for this admission record.');
   }
@@ -150,17 +146,21 @@ export class AdmissionsController {
   @RequirePermissions('admissions.read')
   async searchGuardians(@Query('q') q: string | undefined, @Req() req: ScopedRequest) {
     const term = (q || '').trim();
-    const where = term
-      ? {
-          OR: [
-            { fullNameEn: { contains: term, mode: 'insensitive' as const } },
-            { fullNameAr: { contains: term, mode: 'insensitive' as const } },
-            { phone: { contains: term } },
-            { email: { contains: term, mode: 'insensitive' as const } },
-            { nationalId: { contains: term } },
-          ],
-        }
-      : {};
+    const where = {
+      tenantId: req.user.tenantId,
+      students: { some: { student: { branchId: { in: req.user.branchIds } } } },
+      ...(term
+        ? {
+            OR: [
+              { fullNameEn: { contains: term, mode: 'insensitive' as const } },
+              { fullNameAr: { contains: term, mode: 'insensitive' as const } },
+              { phone: { contains: term } },
+              { email: { contains: term, mode: 'insensitive' as const } },
+              { nationalId: { contains: term } },
+            ],
+          }
+        : {}),
+    };
     const guardians = await this.prisma.guardian.findMany({
       where,
       include: {
@@ -670,6 +670,7 @@ export class AdmissionsController {
         }
         const created = await tx.guardian.create({
           data: {
+            tenantId: req.user.tenantId,
             fullNameEn: body.newGuardian.fullNameEn.trim(),
             fullNameAr: body.newGuardian.fullNameAr.trim(),
             phone: body.newGuardian.phone.trim(),
@@ -682,7 +683,7 @@ export class AdmissionsController {
         targetGuardianId = created.id;
         guardianName = created.fullNameEn;
       } else {
-        const existingGuardian = await tx.guardian.findUnique({ where: { id: targetGuardianId } });
+        const existingGuardian = await tx.guardian.findFirst({ where: { id: targetGuardianId, tenantId: req.user.tenantId } });
         if (!existingGuardian) throw new NotFoundException('Guardian not found.');
         guardianName = existingGuardian.fullNameEn;
       }

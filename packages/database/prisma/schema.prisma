@@ -13,6 +13,8 @@ datasource db {
 
 model Organization {
   id                  String                @id @default(cuid())
+  tenantId            String
+  tenant              Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   code                String                @unique
   nameEn              String
   nameAr              String
@@ -39,6 +41,7 @@ model Organization {
   sequences           Sequence[]
   notificationTpls    NotificationTemplate[]
   documents           Document[]
+  @@index([tenantId])
 }
 
 model OrganizationSettings {
@@ -143,6 +146,7 @@ model User {
   sessions           Session[]
   auditLogs          AuditLog[]
   notifications      Notification[]
+  tenantMemberships  TenantMembership[]
 }
 
 model Role {
@@ -448,6 +452,8 @@ model Student {
 
 model Guardian {
   id            String              @id @default(cuid())
+  tenantId      String
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   fullNameEn    String
   fullNameAr    String
   phone         String
@@ -461,6 +467,7 @@ model Guardian {
 
   @@index([phone])
   @@index([email])
+  @@index([tenantId])
 }
 
 model StudentGuardian {
@@ -1415,6 +1422,8 @@ model NotificationTemplate {
 
 model Notification {
   id        String    @id @default(cuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel   String    @default("in_app")
@@ -1424,6 +1433,7 @@ model Notification {
   status    String    @default("queued")
   readAt    DateTime?
   createdAt DateTime  @default(now())
+  @@index([tenantId, userId, createdAt])
 }
 
 model Document {
@@ -1655,3 +1665,238 @@ model SystemLog {
   @@index([moduleCode, createdAt])
 }
 
+
+
+// ============================================================
+// 10. TENANT IDENTITY, METADATA, DYNAMIC RECORDS & OUTBOX
+// ============================================================
+
+model Tenant {
+  id                  String                    @id @default(cuid())
+  code                String                    @unique
+  slug                String                    @unique
+  nameEn              String
+  nameAr              String
+  isolationMode       String                    @default("shared_rls")
+  plan                String                    @default("starter")
+  status              String                    @default("active")
+  defaultLanguage     String                    @default("ar")
+  defaultCurrency     String                    @default("SAR")
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  organizations       Organization[]
+  guardians           Guardian[]
+  notifications       Notification[]
+  memberships         TenantMembership[]
+  moduleInstallations TenantModuleInstallation[]
+  models              IrModel[]
+  recordRules         IrRecordRule[]
+  fieldRules          IrFieldRule[]
+  dynamicRecords      DynamicRecord[]
+  uiDocuments         UiDocument[]
+  secrets             SecretRef[]
+  outboxEvents        OutboxEvent[]
+
+  @@index([status, isolationMode])
+}
+
+model TenantMembership {
+  id              String   @id @default(cuid())
+  tenantId        String
+  userId          String
+  roleCodes       String[] @default([])
+  groupCodes      String[] @default([])
+  branchIds       String[] @default([])
+  defaultBranchId String?
+  isDefaultTenant Boolean  @default(false)
+  status          String   @default("active")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId, status])
+  @@index([tenantId, status])
+}
+
+model TenantModuleInstallation {
+  id         String   @id @default(cuid())
+  tenantId   String
+  moduleCode String
+  version    String   @default("1.0.0")
+  status     String   @default("installed")
+  configJson Json?
+  installedAt DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, moduleCode])
+  @@index([tenantId, status])
+}
+
+model IrModel {
+  id                    String         @id @default(cuid())
+  tenantId              String
+  code                  String
+  moduleCode            String
+  labelEn               String
+  labelAr               String
+  isDynamicOnly         Boolean        @default(true)
+  supportsAudit         Boolean        @default(true)
+  supportsWorkflow      Boolean        @default(false)
+  supportsCustomFields  Boolean        @default(true)
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  tenant                Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fields                IrField[]
+  recordRules           IrRecordRule[]
+  fieldRules            IrFieldRule[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, moduleCode])
+}
+
+model IrField {
+  id           String   @id @default(cuid())
+  modelId      String
+  name         String
+  labelEn      String
+  labelAr      String
+  fieldType    String
+  required     Boolean  @default(false)
+  searchable   Boolean  @default(false)
+  isCustom     Boolean  @default(false)
+  min          Float?
+  max          Float?
+  computedExpr String?
+  model        IrModel  @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@unique([modelId, name])
+}
+
+model IrRecordRule {
+  id          String   @id @default(cuid())
+  tenantId    String
+  modelCode   String
+  nameEn      String
+  nameAr      String
+  isGlobal    Boolean  @default(false)
+  roleCodes   String[] @default([])
+  domainJson  Json
+  permRead    Boolean  @default(true)
+  permWrite   Boolean  @default(false)
+  permCreate  Boolean  @default(false)
+  permDelete  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  model       IrModel  @relation(fields: [tenantId, modelCode], references: [tenantId, code], onDelete: Cascade)
+
+  @@index([tenantId, modelCode, isActive])
+}
+
+model IrFieldRule {
+  id        String   @id @default(cuid())
+  tenantId  String
+  modelCode String
+  fieldName String
+  roleCodes String[] @default([])
+  canRead   Boolean  @default(true)
+  canWrite  Boolean  @default(false)
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  model     IrModel  @relation(fields: [tenantId, modelCode], references: [tenantId, code], onDelete: Cascade)
+
+  @@unique([tenantId, modelCode, fieldName])
+  @@index([tenantId, modelCode])
+}
+
+model DynamicRecord {
+  id        String   @id @default(cuid())
+  tenantId  String
+  modelCode String
+  branchId  String?
+  state     String   @default("draft")
+  dataJson  Json
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, modelCode, branchId])
+  @@index([tenantId, modelCode, state])
+}
+
+model UiDocument {
+  id                  String              @id @default(cuid())
+  tenantId            String
+  code                String
+  moduleCode          String
+  modelCode           String
+  kind                String
+  titleEn             String
+  titleAr             String
+  status              String              @default("draft")
+  activeVersion       Int                 @default(0)
+  draftSchemaJson     Json?
+  publishedSchemaJson Json?
+  draftUpdatedAt      DateTime?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  tenant              Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  versions            UiDocumentVersion[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, modelCode])
+}
+
+model UiDocumentVersion {
+  id          String     @id @default(cuid())
+  documentId  String
+  version     Int
+  schemaJson  Json
+  publishedBy String
+  changelog   String     @default("")
+  createdAt   DateTime   @default(now())
+  document    UiDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, version])
+}
+
+model SecretRef {
+  id                   String   @id @default(cuid())
+  tenantId             String
+  scope                String   @default("tenant")
+  key                  String
+  encryptedCiphertext  String
+  iv                   String
+  authTag              String
+  maskedPreview        String
+  keyVersion           Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  tenant               Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, scope, key])
+  @@index([tenantId, scope])
+}
+
+model OutboxEvent {
+  id           String   @id @default(cuid())
+  tenantId     String
+  aggregateType String
+  aggregateId  String
+  eventType    String
+  payloadJson  Json
+  status       String   @default("pending")
+  attempts     Int      @default(0)
+  nextRetryAt  DateTime @default(now())
+  lastError    String?
+  createdAt    DateTime @default(now())
+  processedAt  DateTime?
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, nextRetryAt])
+  @@index([aggregateType, aggregateId])
+}

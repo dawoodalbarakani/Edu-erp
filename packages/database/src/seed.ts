@@ -12,7 +12,7 @@ async function main() {
       slug: 'manara-edu',
       nameEn: 'Manara Education Tenant',
       nameAr: 'مستأجر منارة التعليمي',
-      isolationMode: 'shared_row',
+      isolationMode: 'shared_rls',
       status: 'active',
     },
   });
@@ -207,7 +207,7 @@ async function main() {
   }
 
   const invModel = await prisma.irModel.upsert({
-    where: { code: 'inventory.item' },
+    where: { tenantId_code: { tenantId: tenant.id, code: 'inventory.item' } },
     update: {},
     create: {
       tenantId: tenant.id,
@@ -215,7 +215,7 @@ async function main() {
       moduleCode: 'inventory',
       labelEn: 'Inventory Stock Item',
       labelAr: 'صنف مخزني',
-      isDynamicOnly: false,
+      isDynamicOnly: true,
       supportsAudit: true,
       supportsWorkflow: true,
       supportsCustomFields: true,
@@ -295,13 +295,15 @@ async function main() {
   };
 
   const uiDoc = await prisma.uiDocument.upsert({
-    where: { code: 'inventory.items.workspace' },
+    where: { tenantId_code: { tenantId: tenant.id, code: 'inventory.items.workspace' } },
     update: {},
     create: {
       tenantId: tenant.id,
       code: 'inventory.items.workspace',
+      moduleCode: 'inventory',
       modelCode: 'inventory.item',
       kind: 'workspace',
+      status: 'published',
       titleEn: 'Inventory Stock Ledger',
       titleAr: 'سجل أصناف المخزون',
       activeVersion: 1,

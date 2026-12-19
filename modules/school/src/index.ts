@@ -1,6 +1,6 @@
 import { defineErpModule } from '@momken/sdk';
 import type { IrModelDef } from '@momken/metadata';
-import type { UiDocumentSchema } from '@momken/ui-platform';
+import type { UiDocumentSchema } from '@momken/ui-platform/schema';
 
 export const schoolStudentModel: IrModelDef = {
   code: 'school.student',

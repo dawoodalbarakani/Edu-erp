@@ -38,7 +38,6 @@ export const SIS_USE_CASES = Symbol('SIS_USE_CASES');
 export const SIS_REPOSITORY = Symbol('SIS_REPOSITORY');
 
 function assertBranchAccess(req: ScopedRequest, branchId: string) {
-  if (req.user.role === 'super_admin') return;
   if (!req.user.branchIds.includes(branchId)) {
     throw new ForbiddenException('Branch access denied for this student record.');
   }
@@ -57,7 +56,7 @@ export class SisController {
   @Get('students/:id/360')
   @RequirePermissions('students.read')
   async getStudent360(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const bundle = await this.useCases.getStudent360(id, req.user.role as SystemRole);
+    const bundle = await this.useCases.getStudent360(id, req.user.role as SystemRole, req.user.tenantId, req.user.branchIds);
     if (!bundle) throw new NotFoundException('Student not found.');
     assertBranchAccess(req, bundle.student.branchId);
     return { success: true, data: bundle, correlationId: req.correlationId };
@@ -66,7 +65,7 @@ export class SisController {
   @Get('guardians')
   @RequirePermissions('students.read')
   async listGuardians(@Req() req: ScopedRequest) {
-    const data = await this.repo.listGuardians();
+    const data = await this.repo.listGuardians(req.user.tenantId, req.user.branchIds);
     return { success: true, data, correlationId: req.correlationId };
   }
 
@@ -96,7 +95,7 @@ export class SisController {
       nationalId: body.nationalId?.trim() || '',
       occupation: body.occupation?.trim(),
       emergencyFlag: Boolean(body.emergencyFlag),
-    });
+    }, req.user.tenantId);
     return { success: true, data: created, correlationId: req.correlationId };
   }
 
@@ -115,7 +114,7 @@ export class SisController {
       relationship: body.relationship || 'father',
       isPrimary: Boolean(body.isPrimary),
       pickupAuthorized: body.pickupAuthorized !== false,
-    });
+    }, req.user.tenantId);
     return { success: true, data: updated, correlationId: req.correlationId };
   }
 
@@ -132,7 +131,7 @@ export class SisController {
   @Get('behavior')
   @RequirePermissions('students.read')
   async listBehavior(@Query('studentId') studentId: string | undefined, @Req() req: ScopedRequest) {
-    const branchFilter = req.activeBranchId || (req.user.role !== 'super_admin' ? req.user.branchIds[0] : undefined);
+    const branchFilter = req.activeBranchId || req.user.branchIds;
     const data = await this.repo.listBehaviorRecords(studentId, branchFilter);
     return { success: true, data, correlationId: req.correlationId };
   }
@@ -157,8 +156,10 @@ export class SisController {
     @Body() body: { status: StudentBehaviorRecord['status']; actionTaken?: string },
     @Req() req: ScopedRequest
   ) {
+    const existing = await this.repo.listBehaviorRecords(undefined, req.activeBranchId || req.user.branchIds);
+    const accessibleRecord = existing.find((record) => record.id === id);
+    if (!accessibleRecord) throw new NotFoundException('Behavior record not found.');
     const updated = await this.useCases.resolveBehavior(id, body.status, body.actionTaken, req.user.sub);
-    assertBranchAccess(req, updated.branchId);
     return { success: true, data: updated, correlationId: req.correlationId };
   }
 
@@ -254,7 +255,10 @@ export class SisController {
   ) {
     const branchId = body.branchId || req.activeBranchId || req.user.branchIds[0] || 'br-riyadh';
     assertBranchAccess(req, branchId);
-    const updated = await this.useCases.verifyStudentDocument(docId, body.status, req.user.displayName, branchId, req.user.sub);
+    const existing = await this.repo.listStudentDocuments(undefined, req.user.branchIds);
+    const accessibleDocument = existing.find((document) => document.id === docId);
+    if (!accessibleDocument) throw new NotFoundException('Student document not found.');
+    const updated = await this.useCases.verifyStudentDocument(docId, body.status, req.user.displayName, accessibleDocument.branchId, req.user.sub);
     return { success: true, data: updated, correlationId: req.correlationId };
   }
 }

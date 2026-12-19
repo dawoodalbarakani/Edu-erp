@@ -5,8 +5,8 @@
   "scripts": {
     "build": "nest build",
     "dev": "nest start --watch",
-    "start": "node dist/main.js",
-    "typecheck": "tsc --noEmit",
+    "start": "node --import tsx dist/apps/api/src/main.js",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "test": "jest"
   },
   "dependencies": {
@@ -29,7 +29,27 @@
     "helmet": "^8.1.0",
     "ioredis": "^5.6.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "@momken/configuration": "workspace:*",
+    "@momken/kernel": "workspace:*",
+    "@momken/metadata": "workspace:*",
+    "@momken/security": "workspace:*",
+    "@momken/ui-platform": "workspace:*",
+    "@momken/module-base": "workspace:*",
+    "@momken/module-party": "workspace:*",
+    "@momken/module-school": "workspace:*",
+    "@momken/module-inventory": "workspace:*",
+    "@momken/identity": "workspace:*",
+    "@momken/shared": "workspace:*",
+    "@momken/localization": "workspace:*",
+    "@momken/workflows": "workspace:*",
+    "@momken/documents": "workspace:*",
+    "@momken/reporting": "workspace:*",
+    "@momken/messaging": "workspace:*",
+    "@momken/audit": "workspace:*",
+    "@momken/sdk": "workspace:*",
+    "@momken/testing": "workspace:*",
+    "tsx": "^4.20.6"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.5",

@@ -207,13 +207,13 @@ function parseInitialRoute(): { section: NavSectionId; studentId: string | null 
   return known.includes(seg) ? { section: seg, studentId: null } : { section: 'dashboard', studentId: null };
 }
 
-export function ErpProvider({ children }: { children: React.ReactNode }) {
+export function ErpProvider({ children, initialRole }: { children: React.ReactNode; initialRole?: SystemRole }) {
   const [language, setLanguageState] = React.useState<Language>('ar');
   const [theme, setTheme] = React.useState<ThemeSettings>(INITIAL_THEME_SETTINGS);
   const [activeSection, setActiveSection] = React.useState<NavSectionId>(() => parseInitialRoute().section);
   const [selectedStudent360Id, setSelectedStudent360Id] = React.useState<string | null>(() => parseInitialRoute().studentId);
   const [selectedBranchId, setSelectedBranchId] = React.useState<string>('all');
-  const [activeRole, setActiveRoleState] = React.useState<SystemRole>('super_admin');
+  const [activeRole, setActiveRoleState] = React.useState<SystemRole>(initialRole ?? 'super_admin');
   const [readAlertIds, setReadAlertIds] = React.useState<string[]>([]);
   const [commandOpen, setCommandOpen] = React.useState<boolean>(false);
   const [dataHydrated, setDataHydrated] = React.useState<boolean>(false);
@@ -258,13 +258,13 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
         if (parsed.language === 'ar' || parsed.language === 'en') setLanguageState(parsed.language);
         if (parsed.theme) setTheme((prev) => ({ ...prev, ...parsed.theme }));
         if (Array.isArray(parsed.readAlertIds)) setReadAlertIds(parsed.readAlertIds);
-        if (parsed.activeRole) setActiveRoleState(parsed.activeRole);
+        if (!initialRole && parsed.activeRole) setActiveRoleState(parsed.activeRole);
       } catch {
         // ignore invalid stored prefs
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [initialRole]);
 
   React.useEffect(() => {
     const root = document.documentElement;
@@ -1248,9 +1248,9 @@ export function ErpProvider({ children }: { children: React.ReactNode }) {
   const saveAttendanceDate = React.useCallback(async (branchId: string, dateIso: string) => {
     const scoped = students.filter((s) => s.status === 'active' && (branchId === 'all' || s.branchId === branchId));
     const map = new Map(attendance.filter((r) => r.date === dateIso).map((r) => [r.studentId, r]));
-    await Promise.all(scoped.map((s) => {
-      const rec = map.get(s.id) || { id: `att-${s.id}-${dateIso}`, studentId: s.id, branchId: s.branchId, classLabel: s.section, date: dateIso, status: 'present' as AttendanceStatus };
-      return persistCreate('attendance', rec.id, { ...rec });
+    await Promise.all(scoped.flatMap((s) => {
+      const rec = map.get(s.id);
+      return rec ? [persistCreate('attendance', rec.id, { ...rec })] : [];
     }));
     await appendAudit('SAVE_ATTENDANCE', 'Attendance', dateIso, branchId, `Saved attendance register for ${dateIso}.`, `حفظ كشف الحضور والغياب لتاريخ ${dateIso}.`);
     toast.success(t.attendance.saveSuccess);

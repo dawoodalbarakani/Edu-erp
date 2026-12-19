@@ -65,9 +65,10 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return row ? mapPrismaStudent(row) : null;
   }
 
-  async listStudents(branchId?: string): Promise<Student[]> {
+  async listStudents(branchScope?: string | string[]): Promise<Student[]> {
+    const where = Array.isArray(branchScope) ? { branchId: { in: branchScope } } : branchScope && branchScope !== 'all' ? { branchId: branchScope } : {};
     const rows = await this.prisma.student.findMany({
-      where: branchId && branchId !== 'all' ? { branchId } : {},
+      where,
       include: {
         guardians: { include: { guardian: true } },
         enrollments: { include: { section: { include: { gradeLevel: true } } }, take: 1, orderBy: { enrolledAt: 'desc' } },
@@ -77,8 +78,9 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return rows.map((r: Record<string, unknown>) => mapPrismaStudent(r));
   }
 
-  async listGuardians(): Promise<Guardian[]> {
-    const rows = await this.prisma.guardian.findMany({ orderBy: { createdAt: 'desc' } });
+  async listGuardians(tenantId: string, branchIds?: string[]): Promise<Guardian[]> {
+    const where = { tenantId, ...(branchIds ? { students: { some: { student: { branchId: { in: branchIds } } } } } : {}) };
+    const rows = await this.prisma.guardian.findMany({ where, orderBy: { createdAt: 'desc' } });
     return rows.map((g: Record<string, unknown>) => ({
       id: String(g.id),
       fullNameEn: String(g.fullNameEn),
@@ -91,9 +93,10 @@ export class PrismaSisRepository implements SisRepositoryPort {
     }));
   }
 
-  async createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian> {
+  async createGuardian(input: Omit<Guardian, 'id'>, tenantId: string): Promise<Guardian> {
     const created = await this.prisma.guardian.create({
       data: {
+        tenantId,
         fullNameEn: input.fullNameEn.trim(),
         fullNameAr: input.fullNameAr.trim(),
         phone: input.phone.trim(),
@@ -115,7 +118,9 @@ export class PrismaSisRepository implements SisRepositoryPort {
     };
   }
 
-  async linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student> {
+  async linkStudentGuardian(studentId: string, link: LinkedGuardian, tenantId: string): Promise<Student> {
+    const guardian = await this.prisma.guardian.findFirst({ where: { id: link.guardianId, tenantId }, select: { id: true } });
+    if (!guardian) throw new Error('Guardian not found in the active tenant.');
     await this.prisma.$transaction(async (tx: PrismaClientLike) => {
       if (link.isPrimary) {
         await tx.studentGuardian.updateMany({ where: { studentId }, data: { isPrimary: false } });
@@ -148,10 +153,11 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return updated;
   }
 
-  async listBehaviorRecords(studentId?: string, branchId?: string): Promise<StudentBehaviorRecord[]> {
+  async listBehaviorRecords(studentId?: string, branchScope?: string | string[]): Promise<StudentBehaviorRecord[]> {
     const where: Record<string, unknown> = {};
     if (studentId) where.studentId = studentId;
-    if (branchId && branchId !== 'all') where.branchId = branchId;
+    if (Array.isArray(branchScope)) where.branchId = { in: branchScope };
+    else if (branchScope && branchScope !== 'all') where.branchId = branchScope;
     const rows = await this.prisma.studentBehaviorRecord.findMany({ where, orderBy: { createdAt: 'desc' } });
     return rows.map((r: Record<string, unknown>) => ({
       id: String(r.id),
@@ -256,10 +262,11 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return this.prisma.clinicVisit.create({ data: input });
   }
 
-  async listStudentDocuments(studentId?: string, branchId?: string): Promise<StudentDocumentRecord[]> {
+  async listStudentDocuments(studentId?: string, branchScope?: string | string[]): Promise<StudentDocumentRecord[]> {
     const where: Record<string, unknown> = {};
     if (studentId) where.studentId = studentId;
-    if (branchId && branchId !== 'all') where.branchId = branchId;
+    if (Array.isArray(branchScope)) where.branchId = { in: branchScope };
+    else if (branchScope && branchScope !== 'all') where.branchId = branchScope;
     const rows = await this.prisma.studentDocument.findMany({ where, orderBy: { createdAt: 'desc' } });
     return rows.map((d: Record<string, unknown>) => ({
       id: String(d.id),

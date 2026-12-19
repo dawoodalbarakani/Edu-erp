@@ -11,5 +11,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/configuration.test.ts"
+  },
+  "dependencies": {
+    "@momken/shared": "workspace:*"
   }
 }

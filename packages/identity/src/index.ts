@@ -85,13 +85,17 @@ export function resolveBranchScope(
   ctx: Pick<AuthenticatedContext, 'isSuperAdmin' | 'branchIds'>,
   requestedBranchId?: string
 ): string | undefined {
+  if (ctx.branchIds.length === 0) {
+    throw new TenantAccessError('No branch access is assigned to this account.');
+  }
   if (!requestedBranchId || requestedBranchId === 'all') {
     if (!ctx.isSuperAdmin && ctx.branchIds.length === 1) {
       return ctx.branchIds[0];
     }
+    // Multi-branch callers must scope queries to ctx.branchIds when no branch is selected.
     return undefined;
   }
-  if (!ctx.isSuperAdmin && !ctx.branchIds.includes(requestedBranchId)) {
+  if (!ctx.branchIds.includes(requestedBranchId)) {
     throw new TenantAccessError(`Access denied for branch "${requestedBranchId}".`);
   }
   return requestedBranchId;

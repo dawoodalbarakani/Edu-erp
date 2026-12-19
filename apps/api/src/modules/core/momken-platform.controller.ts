@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@manara/database';
 import type { Request } from 'express';
 import { SecretsVault } from '@momken/configuration';
 import {
@@ -33,10 +34,9 @@ import {
   type IrRecordRule,
 } from '@momken/security';
 import {
-  UiDocumentRegistry,
-  UiDocumentSchema,
+  uiDocumentSchema,
   validateUiDocumentAgainstModel,
-} from '@momken/ui-platform';
+} from '@momken/ui-platform/schema';
 import { baseModuleManifest } from '@momken/module-base';
 import { partyModuleManifest } from '@momken/module-party';
 import { schoolModuleManifest } from '@momken/module-school';
@@ -64,12 +64,16 @@ type ScopedRequest = Request & {
 export class MomkenPlatformController {
   private readonly kernel: ErpKernel;
   private readonly models = new MetadataModelRegistry();
-  private readonly uiDocs = new UiDocumentRegistry();
   private readonly vault: SecretsVault;
 
   constructor(private readonly prisma: PrismaService) {
     this.kernel = new ErpKernel();
     const manifests: ErpModuleManifest[] = [
+      {
+        code: 'core.kernel', version: '1.0.0', nameEn: 'ERP Core Kernel', nameAr: 'نواة النظام',
+        descriptionEn: 'Core module lifecycle and metadata runtime.', descriptionAr: 'إدارة دورة حياة الوحدات وبياناتها الوصفية.',
+        category: 'kernel', isCoreLocked: true, dependencies: [], models: [],
+      },
       baseModuleManifest,
       partyModuleManifest,
       schoolModuleManifest,
@@ -77,21 +81,61 @@ export class MomkenPlatformController {
     ];
     for (const m of manifests) {
       this.kernel.registerManifest(m);
-      for (const model of m.models) this.models.registerModel(model);
-      for (const doc of m.uiDocuments) {
-        this.uiDocs.saveDraft(doc);
-        this.uiDocs.publish(doc.code, 'system@momken.erp', 'Initial seed');
-      }
+      for (const model of m.models ?? []) this.models.registerModel(model);
     }
-    const masterKey =
-      process.env.SECRETS_MASTER_KEY || 'momken-dev-master-key-change-in-prod-32';
-    this.vault = new SecretsVault(masterKey);
+    const configuredMasterKey = process.env.SECRETS_MASTER_KEY;
+    if (process.env.NODE_ENV === 'production' && (!configuredMasterKey || configuredMasterKey.length < 32)) {
+      throw new Error('SECRETS_MASTER_KEY must be configured with at least 32 characters in production.');
+    }
+    this.vault = new SecretsVault(configuredMasterKey || 'momken-dev-master-key-change-in-prod-32');
+  }
+
+  private async hydrateTenantModules(tenantId: string): Promise<void> {
+    const installed = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId, status: 'installed' } });
+    const installedCodes = new Set(installed.map((item) => item.moduleCode));
+    for (const manifest of this.kernel.listManifests()) {
+      if (installedCodes.has(manifest.code)) this.kernel.installForTenant(tenantId, manifest.code);
+    }
+  }
+
+  private async getTenantModel(tenantId: string, modelCode: string) {
+    const baseModel = this.models.getModel(modelCode);
+    if (!baseModel) return undefined;
+    const persisted = await this.prisma.irModel.findUnique({
+      where: { tenantId_code: { tenantId, code: modelCode } },
+      include: { fields: true },
+    });
+    if (!persisted) return baseModel;
+    const customFields = persisted.fields.filter((field) => field.isCustom).map((field) => ({
+      name: field.name,
+      labelEn: field.labelEn,
+      labelAr: field.labelAr,
+      fieldType: field.fieldType as IrFieldDef['fieldType'],
+      required: field.required,
+      searchable: field.searchable,
+      isCustom: true,
+      computedExpr: field.computedExpr ?? undefined,
+      min: field.min ?? undefined,
+      max: field.max ?? undefined,
+    }));
+    const fields = [...baseModel.fields.filter((field) => !customFields.some((custom) => custom.name === field.name)), ...customFields];
+    return { ...baseModel, fields };
+  }
+
+  private async assertModuleInstalled(tenantId: string, modelCode: string): Promise<void> {
+    const model = this.models.getModel(modelCode);
+    if (!model) throw new NotFoundException('Requested metadata model was not found.');
+    if (!model.isDynamicOnly) throw new BadRequestException('This model is backed by a relational entity and cannot use dynamic records.');
+    const installation = await this.prisma.tenantModuleInstallation.findFirst({
+      where: { tenantId, moduleCode: model.moduleCode, status: 'installed' },
+      select: { id: true },
+    });
+    if (!installation) throw new ForbiddenException('The requested module is not installed for this tenant.');
   }
 
   private resolveTenantId(req: ScopedRequest): string {
-    const header = req.headers['x-tenant-id'];
-    if (typeof header === 'string' && header.trim()) return header.trim();
-    return 'MANARA-TENANT';
+    if (!req.user.tenantId) throw new ForbiddenException('An authenticated tenant context is required.');
+    return req.user.tenantId;
   }
 
   @Get('kernel/modules')
@@ -99,9 +143,7 @@ export class MomkenPlatformController {
   async listKernelModules(@Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     const manifests = this.kernel.listManifests();
-    const installations = await this.prisma.tenantModuleInstallation
-      .findMany({ where: { tenant: { code: tenantId } } })
-      .catch(() => []);
+    const installations = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId } });
     return {
       success: true,
       data: { manifests, installations },
@@ -114,15 +156,15 @@ export class MomkenPlatformController {
   async installModule(@Param('code') code: string, @Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     try {
+      await this.hydrateTenantModules(tenantId);
       const state = this.kernel.installForTenant(tenantId, code);
       const manifest = this.kernel.getManifest(code);
-      const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantId } });
-      if (tenant && manifest) {
+      if (manifest) {
         await this.prisma.tenantModuleInstallation.upsert({
-          where: { tenantId_moduleCode: { tenantId: tenant.id, moduleCode: code } },
+          where: { tenantId_moduleCode: { tenantId, moduleCode: code } },
           update: { status: 'installed', version: manifest.version },
           create: {
-            tenantId: tenant.id,
+            tenantId,
             moduleCode: code,
             version: manifest.version,
             status: 'installed',
@@ -140,11 +182,11 @@ export class MomkenPlatformController {
   async disableModule(@Param('code') code: string, @Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     try {
+      await this.hydrateTenantModules(tenantId);
       const state = this.kernel.disableForTenant(tenantId, code);
-      const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantId } });
-      if (tenant) {
+      {
         await this.prisma.tenantModuleInstallation.updateMany({
-          where: { tenantId: tenant.id, moduleCode: code },
+          where: { tenantId, moduleCode: code },
           data: { status: 'disabled' },
         });
       }
@@ -157,9 +199,13 @@ export class MomkenPlatformController {
   @Get('metadata/models')
   @RequirePermissions('settings.read')
   async listModels(@Req() req: ScopedRequest) {
+    const tenantId = this.resolveTenantId(req);
+    const installed = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId, status: 'installed' }, select: { moduleCode: true } });
+    const activeCodes = new Set(installed.map((item) => item.moduleCode));
+    const models = await Promise.all(this.models.listModels().filter((model) => activeCodes.has(model.moduleCode)).map((model) => this.getTenantModel(tenantId, model.code)));
     return {
       success: true,
-      data: this.models.listModels(),
+      data: models.filter((model): model is NonNullable<typeof model> => Boolean(model)),
       correlationId: req.correlationId,
     };
   }
@@ -171,59 +217,58 @@ export class MomkenPlatformController {
     @Body() field: IrFieldDef,
     @Req() req: ScopedRequest
   ) {
-    const res = this.models.addCustomField(code, { ...field, isCustom: true });
-    if (!res.ok) throw new BadRequestException(res.error);
-
-    const dbModel = await this.prisma.irModel.findUnique({ where: { code } }).catch(() => null);
-    if (dbModel) {
-      await this.prisma.irField.upsert({
-        where: { modelId_name: { modelId: dbModel.id, name: field.name } },
-        update: {
-          labelEn: field.labelEn,
-          labelAr: field.labelAr,
-          fieldType: field.fieldType,
-          required: Boolean(field.required),
-          isCustom: true,
-          computedExpr: field.computedExpr ?? null,
-        },
-        create: {
-          modelId: dbModel.id,
-          name: field.name,
-          labelEn: field.labelEn,
-          labelAr: field.labelAr,
-          fieldType: field.fieldType,
-          required: Boolean(field.required),
-          isCustom: true,
-          computedExpr: field.computedExpr ?? null,
-        },
-      });
-    }
-    return { success: true, data: res.value, correlationId: req.correlationId };
+    const tenantId = this.resolveTenantId(req);
+    const model = await this.getTenantModel(tenantId, code);
+    if (!model) throw new NotFoundException('Metadata model not found in the active tenant.');
+    if (!model.supportsCustomFields) throw new BadRequestException('This model does not permit custom fields.');
+    if (!/^[a-z][a-zA-Z0-9_]{1,48}$/.test(field.name)) throw new BadRequestException('Invalid custom field name.');
+    if (model.fields.some((existing) => existing.name === field.name)) throw new BadRequestException('The field already exists.');
+    const dbModel = await this.prisma.irModel.findUnique({
+      where: { tenantId_code: { tenantId, code } },
+      select: { id: true },
+    });
+    if (!dbModel) throw new NotFoundException('The model has not been provisioned for this tenant.');
+    await this.assertModuleInstalled(tenantId, code);
+    await this.prisma.irField.create({
+      data: {
+        modelId: dbModel.id,
+        name: field.name,
+        labelEn: field.labelEn,
+        labelAr: field.labelAr,
+        fieldType: field.fieldType,
+        required: Boolean(field.required),
+        searchable: Boolean(field.searchable),
+        isCustom: true,
+        computedExpr: field.computedExpr ?? null,
+        min: field.min ?? null,
+        max: field.max ?? null,
+      },
+    });
+    return {
+      success: true,
+      data: { ...model, fields: [...model.fields, { ...field, isCustom: true }] },
+      correlationId: req.correlationId,
+    };
   }
 
-  private async loadRulesForModel(modelCode: string) {
+  private async loadRulesForModel(modelCode: string, tenantId: string) {
     const [rawRecordRules, rawFieldRules] = await Promise.all([
-      this.prisma.irRecordRule.findMany({ where: { modelCode, isActive: true } }).catch(() => []),
-      this.prisma.irFieldRule.findMany({ where: { modelCode } }).catch(() => []),
+      this.prisma.irRecordRule.findMany({ where: { tenantId, modelCode, isActive: true } }).catch(() => []),
+      this.prisma.irFieldRule.findMany({ where: { tenantId, modelCode } }).catch(() => []),
     ]);
 
-    const recordRules: IrRecordRule[] = rawRecordRules.map((r) => ({
-      id: r.id,
-      modelCode: r.modelCode,
-      nameEn: r.nameEn,
-      nameAr: r.nameAr,
-      isGlobal: r.isGlobal,
-      roleCodes: r.roleCodes,
-      domain: r.domainJson as DomainNode,
-      permRead: r.permRead,
-      permWrite: r.permWrite,
-      permCreate: r.permCreate,
-      permDelete: r.permDelete,
-    }));
+    const recordRules: IrRecordRule[] = rawRecordRules.flatMap((r) => ([
+      ...(r.permRead ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'read' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+      ...(r.permWrite ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'update' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+      ...(r.permCreate ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'create' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+      ...(r.permDelete ? [{ id: r.id, modelCode: r.modelCode, name: r.nameEn, operation: 'delete' as const, isGlobal: r.isGlobal, roleCodes: r.roleCodes, groupCodes: [], domain: r.domainJson as DomainNode, isActive: r.isActive }] : []),
+    ]));
 
     const fieldRules: IrFieldRule[] = rawFieldRules.map((f) => ({
+      id: f.id,
       modelCode: f.modelCode,
       fieldName: f.fieldName,
+      groupCodes: [],
       roleCodes: f.roleCodes,
       canRead: f.canRead,
       canWrite: f.canWrite,
@@ -235,40 +280,55 @@ export class MomkenPlatformController {
   @Get('records/:modelCode')
   @RequirePermissions('settings.read')
   async listDynamicRecords(@Param('modelCode') modelCode: string, @Req() req: ScopedRequest) {
-    const model = this.models.getModel(modelCode);
-    if (!model) throw new NotFoundException(`Model "${modelCode}" not found.`);
-
     const tenantId = this.resolveTenantId(req);
-    const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode);
+    await this.assertModuleInstalled(tenantId, modelCode);
+    const model = await this.getTenantModel(tenantId, modelCode);
+    if (!model) throw new NotFoundException('Metadata model not found.');
+    const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
     const allowedFields = new Set(['tenantId', 'branchId', 'state', ...model.fields.map((f) => f.name)]);
 
-    // Build parameterized Prisma where filter from active security record rules
-    buildRecordSecurityPrismaWhere(
-      recordRules,
-      'read',
-      [req.user.role],
+    const securityContext = {
+      userId: req.user.sub,
+      email: req.user.email,
+      tenantId,
+      roleCodes: [req.user.role],
+      groupCodes: [],
+      branchIds: req.user.branchIds,
+      activeBranchId: req.activeBranchId,
+      isSuperAdmin: req.user.role === 'super_admin',
+    };
+    const recordWhere = buildRecordSecurityPrismaWhere({
+      rules: recordRules,
+      modelCode,
+      operation: 'read',
+      ctx: securityContext,
       allowedFields,
-      { tenantId, branchIds: req.user.branchIds }
-    );
-
-    const rows = this.models
-      .queryDynamicRecords(tenantId, modelCode)
-      .filter((rec) =>
-        evaluateRecordAccessInMemory(
-          recordRules,
-          'read',
-          [req.user.role],
-          { tenantId: rec.tenantId, branchId: rec.branchId, state: rec.state, ...rec.data },
-          allowedFields,
-          { tenantId, branchIds: req.user.branchIds }
-        )
-      )
+    });
+    const branchWhere = { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } };
+    const rows = await this.prisma.dynamicRecord.findMany({
+      where: { AND: [recordWhere, branchWhere] } as never,
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    const visibleRows = rows
+      .filter((rec) => evaluateRecordAccessInMemory({
+        rules: recordRules,
+        modelCode,
+        operation: 'read',
+        record: { tenantId: rec.tenantId, branchId: rec.branchId, state: rec.state, ...(rec.dataJson as Record<string, unknown>) },
+        allowedFields,
+        ctx: securityContext,
+      }))
       .map((rec) => ({
-        ...rec,
-        data: projectReadableFields(rec.data, fieldRules, [req.user.role]),
+        id: rec.id,
+        tenantId: rec.tenantId,
+        modelCode: rec.modelCode,
+        branchId: rec.branchId,
+        state: rec.state,
+        data: projectReadableFields(rec.dataJson as Record<string, unknown>, modelCode, fieldRules, securityContext),
       }));
 
-    return { success: true, data: rows, correlationId: req.correlationId };
+    return { success: true, data: visibleRows, correlationId: req.correlationId };
   }
 
   @Post('records/:modelCode')
@@ -278,54 +338,74 @@ export class MomkenPlatformController {
     @Body() body: { data: Record<string, unknown>; branchId?: string },
     @Req() req: ScopedRequest
   ) {
-    const model = this.models.getModel(modelCode);
-    if (!model) throw new NotFoundException(`Model "${modelCode}" not found.`);
     const tenantId = this.resolveTenantId(req);
-    const { fieldRules } = await this.loadRulesForModel(modelCode);
+    await this.assertModuleInstalled(tenantId, modelCode);
+    const model = await this.getTenantModel(tenantId, modelCode);
+    if (!model) throw new NotFoundException('Metadata model not found.');
+    const { fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
 
-    const writeCheck = assertWritableFields(
-      Object.keys(body.data || {}),
-      fieldRules,
-      [req.user.role]
-    );
-    if (!writeCheck.ok) {
-      throw new ForbiddenException(`Field write denied: ${writeCheck.deniedFields.join(', ')}`);
-    }
-
-    const inserted = this.models.insertDynamicRecord(
+    const securityContext = {
+      userId: req.user.sub,
+      email: req.user.email,
       tenantId,
-      modelCode,
-      body.data || {},
-      body.branchId || req.activeBranchId
-    );
-    if (!inserted.ok) throw new BadRequestException(inserted.error);
-
-    const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantId } }).catch(() => null);
-    if (tenant) {
-      await this.prisma.dynamicRecord.create({
-        data: {
-          id: inserted.value.id,
-          tenantId: tenant.id,
-          modelCode,
-          branchId: inserted.value.branchId ?? null,
-          state: inserted.value.state,
-          dataJson: inserted.value.data as never,
-          createdBy: req.user.email,
-        },
-      });
+      roleCodes: [req.user.role],
+      groupCodes: [],
+      branchIds: req.user.branchIds,
+      activeBranchId: req.activeBranchId,
+      isSuperAdmin: req.user.role === 'super_admin',
+    };
+    try {
+      assertWritableFields(body.data || {}, modelCode, fieldRules, securityContext);
+    } catch (error) {
+      if (error instanceof Error) throw new ForbiddenException(error.message);
+      throw error;
     }
-
-    return { success: true, data: inserted.value, correlationId: req.correlationId };
+    const branchId = body.branchId || req.activeBranchId;
+    if (branchId && !req.user.branchIds.includes(branchId)) {
+      throw new ForbiddenException('You cannot create records in an unassigned branch.');
+    }
+    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, { branchId }, model);
+    if (!inserted.ok) throw new BadRequestException(inserted.error);
+    const persisted = await this.prisma.dynamicRecord.create({
+      data: {
+        id: inserted.value.id,
+        tenantId,
+        modelCode,
+        branchId: inserted.value.branchId ?? null,
+        state: inserted.value.state,
+        dataJson: inserted.value.data as never,
+        createdBy: req.user.email,
+      },
+    });
+    return {
+      success: true,
+      data: { id: persisted.id, tenantId: persisted.tenantId, modelCode: persisted.modelCode, branchId: persisted.branchId, state: persisted.state, data: persisted.dataJson },
+      correlationId: req.correlationId,
+    };
   }
 
   @Get('ui-documents')
   @RequirePermissions('settings.read')
   async listUiDocuments(@Req() req: ScopedRequest) {
-    return {
-      success: true,
-      data: this.uiDocs.list(),
-      correlationId: req.correlationId,
-    };
+    const tenantId = this.resolveTenantId(req);
+    const documents = await this.prisma.uiDocument.findMany({
+      where: { tenantId },
+      include: { versions: { orderBy: { version: 'desc' } } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const data = documents.map((document) => ({
+      ...((document.draftSchemaJson ?? document.publishedSchemaJson ?? {}) as Record<string, unknown>),
+      id: document.id,
+      code: document.code,
+      tenantId: document.tenantId,
+      moduleCode: document.moduleCode,
+      modelCode: document.modelCode,
+      version: (document.draftSchemaJson as { version?: number } | null)?.version ?? document.activeVersion,
+      status: document.status,
+      updatedAt: document.updatedAt.toISOString(),
+      versions: document.versions.map((version) => ({ version: version.version, publishedBy: version.publishedBy, changelog: version.changelog, createdAt: version.createdAt.toISOString() })),
+    }));
+    return { success: true, data, correlationId: req.correlationId };
   }
 
   @Put('ui-documents/:code/draft')
@@ -335,20 +415,48 @@ export class MomkenPlatformController {
     @Body() body: unknown,
     @Req() req: ScopedRequest
   ) {
-    const parsed = UiDocumentSchema.safeParse(body);
+    const parsed = uiDocumentSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues.map((i) => i.message).join('; '));
     }
-    const model = this.models.getModel(parsed.data.modelCode);
-    if (!model) {
-      throw new BadRequestException(`Unknown modelCode "${parsed.data.modelCode}".`);
+    const tenantId = this.resolveTenantId(req);
+    await this.assertModuleInstalled(tenantId, parsed.data.modelCode);
+    const model = await this.getTenantModel(tenantId, parsed.data.modelCode);
+    if (!model) throw new BadRequestException(`Unknown modelCode "${parsed.data.modelCode}".`);
+    if (parsed.data.moduleCode !== model.moduleCode) {
+      throw new ForbiddenException('UI document module must match the installed model module.');
     }
     const validation = validateUiDocumentAgainstModel(parsed.data, model);
     if (!validation.valid) {
       throw new BadRequestException(validation.errors.join('; '));
     }
-    const entry = this.uiDocs.saveDraft({ ...parsed.data, code });
-    return { success: true, data: entry, correlationId: req.correlationId };
+    const draft = { ...parsed.data, tenantId, code, version: 0, status: 'draft' as const };
+    const saved = await this.prisma.uiDocument.upsert({
+      where: { tenantId_code: { tenantId, code } },
+      update: {
+        moduleCode: model.moduleCode,
+        modelCode: model.code,
+        kind: parsed.data.viewType,
+        titleEn: parsed.data.titleEn,
+        titleAr: parsed.data.titleAr,
+        status: 'draft',
+        draftSchemaJson: draft as never,
+        draftUpdatedAt: new Date(),
+      },
+      create: {
+        tenantId,
+        code,
+        moduleCode: model.moduleCode,
+        modelCode: model.code,
+        kind: parsed.data.viewType,
+        titleEn: parsed.data.titleEn,
+        titleAr: parsed.data.titleAr,
+        status: 'draft',
+        activeVersion: 0,
+        draftSchemaJson: draft as never,
+      },
+    });
+    return { success: true, data: { ...draft, id: saved.id, updatedAt: saved.updatedAt.toISOString() }, correlationId: req.correlationId };
   }
 
   @Post('ui-documents/:code/publish')
@@ -358,12 +466,22 @@ export class MomkenPlatformController {
     @Body() body: { changelog?: string },
     @Req() req: ScopedRequest
   ) {
-    try {
-      const version = this.uiDocs.publish(code, req.user.email, body?.changelog || '');
-      return { success: true, data: version, correlationId: req.correlationId };
-    } catch (err) {
-      throw new BadRequestException(err instanceof Error ? err.message : 'Unable to publish UIDocument.');
-    }
+    const tenantId = this.resolveTenantId(req);
+    const document = await this.prisma.uiDocument.findUnique({ where: { tenantId_code: { tenantId, code } } });
+    if (!document || !document.draftSchemaJson) throw new NotFoundException('UI document draft not found.');
+    const versionNumber = document.activeVersion + 1;
+    const publishedSchema = { ...(document.draftSchemaJson as Record<string, unknown>), version: versionNumber, status: 'published' };
+    const result = await this.prisma.$transaction(async (tx) => {
+      const version = await tx.uiDocumentVersion.create({
+        data: { documentId: document.id, version: versionNumber, schemaJson: publishedSchema as Prisma.InputJsonValue, publishedBy: req.user.email, changelog: body?.changelog || '' },
+      });
+      const updated = await tx.uiDocument.update({
+        where: { id: document.id },
+        data: { activeVersion: versionNumber, status: 'published', publishedSchemaJson: publishedSchema as Prisma.InputJsonValue, draftSchemaJson: Prisma.DbNull, draftUpdatedAt: null },
+      });
+      return { document: updated, version };
+    });
+    return { success: true, data: { document: result.document, version: result.version }, correlationId: req.correlationId };
   }
 
   @Post('ui-documents/:code/rollback')
@@ -373,24 +491,28 @@ export class MomkenPlatformController {
     @Body() body: { version: number },
     @Req() req: ScopedRequest
   ) {
-    try {
-      const rolled = this.uiDocs.rollback(code, Number(body.version));
-      return { success: true, data: rolled, correlationId: req.correlationId };
-    } catch (err) {
-      throw new BadRequestException(err instanceof Error ? err.message : 'Unable to rollback UIDocument.');
-    }
+    const tenantId = this.resolveTenantId(req);
+    const document = await this.prisma.uiDocument.findUnique({ where: { tenantId_code: { tenantId, code } } });
+    if (!document) throw new NotFoundException('UI document not found.');
+    const version = await this.prisma.uiDocumentVersion.findUnique({
+      where: { documentId_version: { documentId: document.id, version: Number(body.version) } },
+    });
+    if (!version) throw new NotFoundException('UI document version not found.');
+    const rolled = await this.prisma.uiDocument.update({
+      where: { id: document.id },
+      data: { activeVersion: version.version, status: 'published', publishedSchemaJson: version.schemaJson as Prisma.InputJsonValue, draftSchemaJson: Prisma.DbNull, draftUpdatedAt: null },
+    });
+    return { success: true, data: { document: rolled, version }, correlationId: req.correlationId };
   }
 
   @Get('secrets')
   @RequirePermissions('settings.read')
   async listSecrets(@Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
-    const items = await this.prisma.secretRef
-      .findMany({
-        where: { tenant: { code: tenantId } },
-        select: { id: true, scope: true, key: true, maskedPreview: true, keyVersion: true, updatedAt: true },
-      })
-      .catch(() => []);
+    const items = await this.prisma.secretRef.findMany({
+      where: { tenantId },
+      select: { id: true, scope: true, key: true, maskedPreview: true, keyVersion: true, updatedAt: true },
+    });
     return { success: true, data: items, correlationId: req.correlationId };
   }
 
@@ -403,20 +525,19 @@ export class MomkenPlatformController {
     if (!body?.key?.trim() || !body?.value) {
       throw new BadRequestException('Secret key and value are required.');
     }
-    const tenantCode = this.resolveTenantId(req);
+    const tenantId = this.resolveTenantId(req);
     const encrypted = this.vault.encryptSecret({
       id: body.key.trim(),
-      tenantId: tenantCode,
+      tenantId,
       key: body.key.trim(),
       provider: body.scope || 'tenant',
       plaintext: body.value,
     });
-    const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantCode } }).catch(() => null);
-    if (tenant) {
+    {
       await this.prisma.secretRef.upsert({
         where: {
           tenantId_scope_key: {
-            tenantId: tenant.id,
+            tenantId,
             scope: body.scope || 'tenant',
             key: body.key.trim(),
           },
@@ -429,7 +550,7 @@ export class MomkenPlatformController {
           keyVersion: { increment: 1 },
         },
         create: {
-          tenantId: tenant.id,
+          tenantId,
           scope: body.scope || 'tenant',
           key: body.key.trim(),
           encryptedCiphertext: encrypted.cipherText,
@@ -449,27 +570,25 @@ export class MomkenPlatformController {
   @Get('outbox')
   @RequirePermissions('settings.read')
   async listOutbox(@Req() req: ScopedRequest) {
-    const tenantCode = this.resolveTenantId(req);
-    const events = await this.prisma.outboxEvent
-      .findMany({
-        where: { tenant: { code: tenantCode } },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      })
-      .catch(() => []);
+    const tenantId = this.resolveTenantId(req);
+    const events = await this.prisma.outboxEvent.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
     return { success: true, data: events, correlationId: req.correlationId };
   }
 
   @Patch('outbox/:id/retry')
   @RequirePermissions('settings.write')
   async retryOutbox(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const updated = await this.prisma.outboxEvent
-      .update({
-        where: { id },
-        data: { status: 'pending', nextRetryAt: new Date(), lastError: null },
-      })
-      .catch(() => null);
-    if (!updated) throw new NotFoundException('Outbox event not found.');
+    const tenantId = this.resolveTenantId(req);
+    const existing = await this.prisma.outboxEvent.findFirst({ where: { id, tenantId }, select: { id: true } });
+    if (!existing) throw new NotFoundException('Outbox event not found.');
+    const updated = await this.prisma.outboxEvent.update({
+      where: { id: existing.id },
+      data: { status: 'pending', nextRetryAt: new Date(), lastError: null, processedAt: null },
+    });
     return { success: true, data: updated, correlationId: req.correlationId };
   }
 }

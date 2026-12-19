@@ -43,22 +43,28 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return this.db.students.find((s) => s.id === studentId) ?? null;
   }
 
-  async listStudents(branchId?: string): Promise<Student[]> {
-    if (!branchId || branchId === 'all') return [...this.db.students];
-    return this.db.students.filter((s) => s.branchId === branchId);
+  async listStudents(branchScope?: string | string[]): Promise<Student[]> {
+    if (!branchScope || branchScope === 'all') return [...this.db.students];
+    if (Array.isArray(branchScope)) return this.db.students.filter((student) => branchScope.includes(student.branchId));
+    return this.db.students.filter((student) => student.branchId === branchScope);
   }
 
-  async listGuardians(): Promise<Guardian[]> {
-    return [...this.db.guardians];
+  async listGuardians(_tenantId: string, branchIds?: string[]): Promise<Guardian[]> {
+    if (!branchIds) return [...this.db.guardians];
+    const visibleGuardianIds = new Set(
+      this.db.students.filter((student) => branchIds.includes(student.branchId))
+        .flatMap((student) => student.linkedGuardians ?? []).map((link) => link.guardianId)
+    );
+    return this.db.guardians.filter((guardian) => visibleGuardianIds.has(guardian.id));
   }
 
-  async createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian> {
+  async createGuardian(input: Omit<Guardian, 'id'>, _tenantId: string): Promise<Guardian> {
     const created: Guardian = { ...input, id: `grd-${Date.now()}-${Math.floor(Math.random() * 1000)}` };
     this.db.guardians.unshift(created);
     return created;
   }
 
-  async linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student> {
+  async linkStudentGuardian(studentId: string, link: LinkedGuardian, _tenantId: string): Promise<Student> {
     const idx = this.db.students.findIndex((s) => s.id === studentId);
     if (idx === -1) throw new Error('Student not found.');
     const current = this.db.students[idx];

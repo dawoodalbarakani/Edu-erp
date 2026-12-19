@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Lock } from 'lucide-react';
 import { Button, Card, CardContent } from '@/components/ui/primitives';
-import type { NavSectionId } from '@/lib/erp/types';
+import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { IdentityRbacPage } from '@/modules/core/components/identity-rbac-page';
 import { PlatformRegistryPage } from '@/modules/core/components/platform-registry-page';
@@ -72,8 +72,13 @@ function parseRouteState(pathname: string): { section: NavSectionId; studentId: 
   if (clean === '/') return { section: 'dashboard', studentId: null };
   if (clean === '/sis/students') return { section: 'students', studentId: null };
   if (clean.startsWith('/sis/students/')) {
-    const id = decodeURIComponent(clean.slice('/sis/students/'.length));
-    return { section: 'students', studentId: id || null };
+    try {
+      const id = decodeURIComponent(clean.slice('/sis/students/'.length));
+      return { section: 'students', studentId: id || null };
+    } catch {
+      // Treat malformed URL encoding as an unknown route; the router will return to the dashboard.
+      return null;
+    }
   }
   if (clean === '/sis/guardians') return { section: 'sis_guardians', studentId: null };
   if (clean === '/sis/behavior') return { section: 'sis_behavior', studentId: null };
@@ -191,9 +196,9 @@ function WorkspaceRouter() {
   );
 }
 
-export function ErpWorkspace() {
+export function ErpWorkspace({ initialRole }: { initialRole?: SystemRole } = {}) {
   return (
-    <ErpProvider>
+    <ErpProvider initialRole={initialRole}>
       <OperationConfirmProvider>
         <CoreProvider>
           <SisProvider>

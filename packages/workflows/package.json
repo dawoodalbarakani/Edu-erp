@@ -11,5 +11,10 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/workflows.test.ts"
+  },
+  "dependencies": {
+    "@momken/metadata": "workspace:*",
+    "@momken/security": "workspace:*",
+    "@momken/shared": "workspace:*"
   }
 }

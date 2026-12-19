@@ -4,13 +4,12 @@ import * as React from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowUpRight, CalendarCheck2, Check, GraduationCap, Megaphone, Plus, Receipt, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, KpiTile, StatusText } from '@/components/ui/primitives';
-import { computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
-import { MONTHLY_ANALYTICS } from '@/lib/erp/seed-data';
+import { calculateInvoiceNetAmount, computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { useErp } from '../store';
 
 export function DashboardView() {
   const {
-    language, t, organization, branches, students, admissions, invoices, staff, leaves,
+    language, t, organization, branches, students, admissions, invoices, paymentReceipts, staff, leaves,
     purchaseOrders, auditLogs, selectedBranchId, setActiveSection, convertAdmissionToStudent,
     updateLeaveStatus, approvePurchaseOrder,
   } = useErp();
@@ -21,7 +20,29 @@ export function DashboardView() {
   const pendingAdmissions = React.useMemo(() => filterByBranch(admissions, selectedBranchId).filter((a) => a.stage === 'approved'), [admissions, selectedBranchId]);
   const pendingPos = React.useMemo(() => filterByBranch(purchaseOrders, selectedBranchId).filter((p) => p.status === 'pending'), [purchaseOrders, selectedBranchId]);
 
-  const chartData = React.useMemo(() => MONTHLY_ANALYTICS.map((row) => ({ month: language === 'ar' ? row.monthAr : row.monthEn, collected: Math.round(row.collected / 1000), billed: Math.round(row.billed / 1000) })), [language]);
+  const chartData = React.useMemo(() => {
+    const scopedInvoices = filterByBranch(invoices, selectedBranchId);
+    const scopedReceipts = filterByBranch(paymentReceipts, selectedBranchId);
+    const activityDates = [
+      ...scopedInvoices.map((invoice) => invoice.dueDate),
+      ...scopedReceipts.map((receipt) => receipt.paidAt),
+    ].filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+    const latestDate = activityDates[activityDates.length - 1];
+    const anchor = latestDate ? new Date(`${latestDate.slice(0, 7)}-01T00:00:00Z`) : new Date();
+    const monthKeys = Array.from({ length: 4 }, (_, index) => {
+      const date = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 3 + index, 1));
+      return {
+        key: date.toISOString().slice(0, 7),
+        label: new Intl.DateTimeFormat(language === 'ar' ? 'ar-SA' : 'en-US', { month: 'short', timeZone: 'UTC' }).format(date),
+      };
+    });
+
+    return monthKeys.map(({ key, label }) => ({
+      month: label,
+      billed: Math.round(scopedInvoices.filter((invoice) => invoice.dueDate.startsWith(key)).reduce((total, invoice) => total + calculateInvoiceNetAmount(invoice), 0) / 1000),
+      collected: Math.round(scopedReceipts.filter((receipt) => receipt.paidAt.startsWith(key)).reduce((total, receipt) => total + receipt.amount, 0) / 1000),
+    }));
+  }, [invoices, language, paymentReceipts, selectedBranchId]);
   const branchSummary = React.useMemo(() => scopedBranches.map((branch) => ({ branch, ...computeExecutiveKpis({ students, admissions, invoices, staff, branchId: branch.id }) })), [admissions, invoices, scopedBranches, staff, students]);
 
   return (
@@ -69,7 +90,7 @@ export function DashboardView() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>{t.dashboard.trendTitle}</CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">{t.dashboard.trendSub} ({language === 'ar' ? 'بآلاف الريالات' : 'SAR thousands'})</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{t.dashboard.trendSub} ({language === 'ar' ? `بالآلاف · ${organization.currency}` : `thousands · ${organization.currency}`})</p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setActiveSection('reports')}><span>{t.nav.reports}</span><ArrowUpRight className="h-3.5 w-3.5" /></Button>
           </CardHeader>
@@ -167,7 +188,11 @@ export function DashboardView() {
         <Card className="xl:col-span-5">
           <CardHeader><CardTitle>{t.dashboard.auditTitle}</CardTitle></CardHeader>
           <CardContent className="p-0 divide-y divide-border">
-            {auditLogs.slice(0, 5).map((entry) => (
+            {auditLogs.length === 0 ? (
+              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
+                {language === 'ar' ? 'لا توجد أنشطة مسجلة حتى الآن.' : 'No activity has been recorded yet.'}
+              </div>
+            ) : auditLogs.slice(0, 5).map((entry) => (
               <div key={entry.id} className="px-5 py-3 space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-primary">{entry.module}</span>

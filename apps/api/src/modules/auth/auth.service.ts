@@ -27,18 +27,20 @@ export class AuthService {
   }
 
   async bootstrapAdmin(input: { email: string; displayName: string; password: string }, res: Response, req: Request): Promise<AuthTokenResponse> {
-    const existing = await this.prisma.user.count();
-    if (existing > 0) {
-      throw new ConflictException('Initial administrator has already been configured.');
-    }
     const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
     const superAdminRole = await this.prisma.role.findUnique({ where: { code: 'super_admin' } });
     if (!superAdminRole) {
       throw new ConflictException('System roles are not seeded yet.');
     }
-    const branches = await this.prisma.branch.findMany({ select: { id: true } });
+    const tenant = await this.prisma.tenant.findFirst({ where: { code: 'MANARA-TENANT', status: 'active' } });
+    if (!tenant) throw new ConflictException('The default tenant is not provisioned. Run the database seed first.');
+    const branches = await this.prisma.branch.findMany({ where: { organization: { tenantId: tenant.id } }, select: { id: true } });
+    const branchIds = branches.map((branch) => branch.id);
 
     const user = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(741852963)`;
+      const existing = await tx.user.count();
+      if (existing > 0) throw new ConflictException('Initial administrator has already been configured.');
       const created = await tx.user.create({
         data: {
           email: input.email.trim().toLowerCase(),
@@ -47,6 +49,16 @@ export class AuthService {
           roles: { create: { roleId: superAdminRole.id } },
           branches: {
             create: branches.map((b, idx) => ({ branchId: b.id, isDefault: idx === 0 })),
+          },
+          tenantMemberships: {
+            create: {
+              tenantId: tenant.id,
+              roleCodes: ['super_admin'],
+              branchIds,
+              defaultBranchId: branchIds[0] ?? null,
+              isDefaultTenant: true,
+              status: 'active',
+            },
           },
         },
       });
@@ -114,20 +126,31 @@ export class AuthService {
       include: {
         roles: { include: { role: { include: { permissions: { include: { permission: true } } } } } },
         branches: true,
+        tenantMemberships: { where: { status: 'active' }, include: { tenant: true } },
       },
     });
-    if (!user) throw new UnauthorizedException('Account no longer exists.');
+    if (!user || !user.isActive) throw new UnauthorizedException('Account is unavailable.');
+    const membership = user.tenantMemberships.find((item) => item.isDefaultTenant) ?? user.tenantMemberships[0];
+    if (!membership || membership.tenant.status !== 'active') {
+      throw new UnauthorizedException('No active tenant membership is assigned to this account.');
+    }
+    const tenantRoles = user.roles.filter((userRole) => membership.roleCodes.includes(userRole.role.code));
     const permissions = Array.from(
-      new Set(user.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.code)))
+      new Set(tenantRoles.flatMap((userRole) => userRole.role.permissions.map((rp) => rp.permission.code)))
     );
-    const defaultBranch = user.branches.find((b) => b.isDefault)?.branchId ?? user.branches[0]?.branchId ?? null;
+    const preferredBranch = user.branches.find((b) => b.isDefault)?.branchId ?? user.branches[0]?.branchId ?? null;
+    const defaultBranch = preferredBranch && membership.branchIds.includes(preferredBranch)
+      ? preferredBranch
+      : membership.branchIds[0] ?? null;
     return {
       id: user.id,
+      tenantId: membership.tenantId,
+      tenantCode: membership.tenant.code,
       email: user.email,
       displayName: user.displayName,
-      role: user.roles[0]?.role.code ?? 'parent',
-      branchIds: user.branches.map((b) => b.branchId),
-      defaultBranchId: defaultBranch,
+      role: tenantRoles[0]?.role.code ?? 'parent',
+      branchIds: membership.branchIds,
+      defaultBranchId: membership.defaultBranchId ?? defaultBranch,
       preferredLanguage: user.preferredLanguage === 'en' ? 'en' : 'ar',
       permissions,
     };
@@ -138,6 +161,9 @@ export class AuthService {
     const accessToken = await this.jwtService.signAsync(
       {
         sub: sessionUser.id,
+        tenantId: sessionUser.tenantId,
+        tenantCode: sessionUser.tenantCode,
+        displayName: sessionUser.displayName,
         email: sessionUser.email,
         role: sessionUser.role,
         permissions: sessionUser.permissions,
@@ -147,7 +173,8 @@ export class AuthService {
     );
 
     const rawRefresh = randomBytes(48).toString('base64url');
-    const newSession = await this.prisma.session.create({
+    const newSession = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.session.create({
       data: {
         userId,
         refreshTokenHash: sha256(rawRefresh),
@@ -156,13 +183,15 @@ export class AuthService {
         ipAddress: req.ip,
       },
     });
-
-    if (revokePreviousId) {
-      await this.prisma.session.update({
-        where: { id: revokePreviousId },
-        data: { revokedAt: new Date(), replacedById: newSession.id },
-      });
-    }
+      if (revokePreviousId) {
+        const revoked = await tx.session.updateMany({
+          where: { id: revokePreviousId, revokedAt: null, expiresAt: { gt: new Date() } },
+          data: { revokedAt: new Date(), replacedById: created.id },
+        });
+        if (revoked.count !== 1) throw new UnauthorizedException('Refresh session has already been rotated or revoked.');
+      }
+      return created;
+    });
 
     res.cookie(REFRESH_COOKIE, rawRefresh, { ...this.cookieOptions(), maxAge: REFRESH_TTL_MS });
     return { accessToken, expiresInSeconds: ACCESS_TTL_SECONDS, user: sessionUser };
@@ -183,17 +212,26 @@ export class AuthService {
     const origin = req.headers.origin;
     const host = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
     const hasCustomHeader = Boolean(req.headers['x-requested-with']);
-    if (origin && host) {
+    const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .map((value) => {
+        try { return new URL(value).origin; } catch { return ''; }
+      });
+    if (origin) {
       try {
         const parsed = new URL(origin);
-        if (parsed.host !== host && !hasCustomHeader) {
+        const isSameHost = Boolean(host && parsed.host === host);
+        const isConfiguredOrigin = allowedOrigins.includes(parsed.origin);
+        if (!isSameHost && !isConfiguredOrigin) {
           throw new UnauthorizedException('Invalid request origin.');
         }
       } catch {
         throw new UnauthorizedException('Invalid request origin.');
       }
-    } else if (!hasCustomHeader) {
-      throw new UnauthorizedException('Missing CSRF verification header.');
+    } else if (!hasCustomHeader || req.headers['sec-fetch-site'] === 'cross-site') {
+      throw new UnauthorizedException('Missing or invalid CSRF verification context.');
     }
   }
 }

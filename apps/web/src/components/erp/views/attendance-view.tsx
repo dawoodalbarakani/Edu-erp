@@ -10,14 +10,24 @@ import { useErp } from '../store';
 
 export function AttendanceView() {
   const { language, t, students, attendance, selectedBranchId, updateAttendanceStatus, markAllAttendancePresent, saveAttendanceDate } = useErp();
-  const [selectedDate, setSelectedDate] = React.useState('2026-12-18');
+  const [selectedDate, setSelectedDate] = React.useState(() => {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  });
   const scopedStudents = React.useMemo(() => filterByBranch(students, selectedBranchId).filter((s) => s.status === 'active'), [selectedBranchId, students]);
   const lowAttendanceStudents = React.useMemo(() => scopedStudents.filter((s) => s.attendanceRate < 90), [scopedStudents]);
   const dayRecords = React.useMemo(() => {
     const map = new Map(attendance.filter((r) => r.date === selectedDate).map((r) => [r.studentId, r]));
-    return scopedStudents.map((student) => ({ student, status: (map.get(student.id)?.status || 'present') as AttendanceStatus }));
+    return scopedStudents.map((student) => ({ student, status: map.get(student.id)?.status ?? null }));
   }, [attendance, scopedStudents, selectedDate]);
-  const summary = React.useMemo(() => calculateAttendanceSummary(dayRecords.map((item) => ({ id: item.student.id, studentId: item.student.id, branchId: item.student.branchId, classLabel: item.student.section, date: selectedDate, status: item.status }))), [dayRecords, selectedDate]);
+  const markedRecords = React.useMemo(
+    () => dayRecords.filter((item): item is typeof item & { status: AttendanceStatus } => item.status !== null),
+    [dayRecords]
+  );
+  const summary = React.useMemo(() => calculateAttendanceSummary(markedRecords.map((item) => ({ id: item.student.id, studentId: item.student.id, branchId: item.student.branchId, classLabel: item.student.section, date: selectedDate, status: item.status }))), [markedRecords, selectedDate]);
 
   const statusButtons: Array<{ value: AttendanceStatus; label: string; activeClass: string }> = [
     { value: 'present', label: t.attendance.present, activeClass: 'bg-[var(--success)]/15 text-[var(--success)] border-[var(--success)]/40 font-semibold' },
@@ -34,7 +44,7 @@ export function AttendanceView() {
           <>
             <Input dir="ltr" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="h-9 w-40 text-xs" />
             <Button variant="outline" onClick={() => markAllAttendancePresent(selectedBranchId, selectedDate)}><CheckCheck className="h-4 w-4" /><span>{t.attendance.markAllPresent}</span></Button>
-            <Button onClick={() => void saveAttendanceDate(selectedBranchId, selectedDate)}><Save className="h-4 w-4" /><span>{t.save}</span></Button>
+            <Button disabled={markedRecords.length === 0} onClick={() => void saveAttendanceDate(selectedBranchId, selectedDate)}><Save className="h-4 w-4" /><span>{t.save}</span></Button>
           </>
         }
       />
@@ -63,7 +73,7 @@ export function AttendanceView() {
       <div className="rounded-lg border border-border bg-card overflow-x-auto">
         <table className="w-full text-sm border-collapse min-w-[640px]">
           <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">{t.students.studentNo}</th><th className="px-4 py-2.5 text-start font-medium">{t.students.name}</th><th className="px-4 py-2.5 text-start font-medium">{t.students.grade}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th></tr></thead>
-          <tbody className="divide-y divide-border">{dayRecords.map(({ student, status }) => (<tr key={student.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{student.studentNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? student.nameAr : student.nameEn}</td><td dir="ltr" className="px-4 py-3 text-xs text-muted-foreground text-start">{student.gradeLevel} · {student.section}</td><td className="px-4 py-2.5"><div className="inline-flex flex-wrap items-center gap-1.5">{statusButtons.map((btn) => (<button key={btn.value} type="button" onClick={() => updateAttendanceStatus(student.id, btn.value, selectedDate)} className={cn('rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer', status === btn.value ? btn.activeClass : 'border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted')}>{btn.label}</button>))}</div></td></tr>))}</tbody>
+          <tbody className="divide-y divide-border">{dayRecords.map(({ student, status }) => (<tr key={student.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{student.studentNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? student.nameAr : student.nameEn}</td><td dir="ltr" className="px-4 py-3 text-xs text-muted-foreground text-start">{student.gradeLevel} · {student.section}</td><td className="px-4 py-2.5"><div className="inline-flex flex-wrap items-center gap-1.5">{statusButtons.map((btn) => (<button key={btn.value} type="button" aria-pressed={status === btn.value} onClick={() => updateAttendanceStatus(student.id, btn.value, selectedDate)} className={cn('rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer', status === btn.value ? btn.activeClass : 'border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted')}>{btn.label}</button>))}{status === null ? <span className="text-xs text-muted-foreground">{language === 'ar' ? 'غير محدد' : 'Not marked'}</span> : null}</div></td></tr>))}</tbody>
         </table>
       </div>
     </div>
