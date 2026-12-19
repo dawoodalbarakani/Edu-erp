@@ -67,6 +67,8 @@ export interface DynamicRecordPayload {
   id: string;
   tenantId: string;
   modelCode: string;
+  branchId?: string;
+  state?: string;
   data: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
