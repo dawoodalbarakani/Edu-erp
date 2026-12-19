@@ -81,7 +81,7 @@ export function BootstrapPage() {
         <div className="space-y-1.5"><Label htmlFor="bootstrap-email">{ar ? 'البريد الإلكتروني' : 'Email address'}</Label><Input id="bootstrap-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
         <div className="space-y-1.5"><Label htmlFor="bootstrap-password">{ar ? 'كلمة مرور قوية (12 حرفاً على الأقل)' : 'Strong password (at least 12 characters)'}</Label><Input id="bootstrap-password" type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={12} required /></div>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        <Button type="submit" block disabled={busy}>{busy ? (ar ? 'جارٍ الإعداد…' : 'Setting up…') : (ar ? 'إنشاء المسؤول' : 'Create administrator')}</Button>
+        <Button type="submit" className="w-full" disabled={busy}>{busy ? (ar ? 'جارٍ الإعداد…' : 'Setting up…') : (ar ? 'إنشاء المسؤول' : 'Create administrator')}</Button>
       </form>
     </AuthFrame>
   );
