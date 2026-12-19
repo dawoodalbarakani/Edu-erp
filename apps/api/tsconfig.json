@@ -63,6 +63,9 @@
       ],
       "@momken/testing": [
         "../../packages/testing/src/index.ts"
+      ],
+      "@manara/sis/prisma": [
+        "../../packages/modules/sis/src/infrastructure/prisma-sis.repository.ts"
       ]
     },
     "rootDir": "./src"
