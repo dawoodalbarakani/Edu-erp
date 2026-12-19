@@ -160,6 +160,11 @@ export class ErpKernel {
     return resolveModuleLoadOrder(Array.from(this.manifests.values()));
   }
 
+  getManifest(moduleCode: string): ErpModuleManifest | undefined {
+    const manifest = this.manifests.get(moduleCode);
+    return manifest ? structuredClone(manifest) : undefined;
+  }
+
   getTenantModules(tenantId: string): TenantInstalledModule[] {
     const map = this.tenantModules.get(tenantId);
     return map ? Array.from(map.values()) : [];
