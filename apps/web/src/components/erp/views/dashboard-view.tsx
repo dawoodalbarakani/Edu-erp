@@ -26,8 +26,8 @@ export function DashboardView() {
     const activityDates = [
       ...scopedInvoices.map((invoice) => invoice.dueDate),
       ...scopedReceipts.map((receipt) => receipt.paidAt),
-    ].filter((date) => /^\\d{4}-\\d{2}-\\d{2}$/.test(date)).sort();
-    const latestDate = activityDates.at(-1);
+    ].filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+    const latestDate = activityDates[activityDates.length - 1];
     const anchor = latestDate ? new Date(`${latestDate.slice(0, 7)}-01T00:00:00Z`) : new Date();
     const monthKeys = Array.from({ length: 4 }, (_, index) => {
       const date = new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 3 + index, 1));
