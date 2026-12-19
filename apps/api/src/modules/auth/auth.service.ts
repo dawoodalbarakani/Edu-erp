@@ -135,8 +135,9 @@ export class AuthService {
     if (!membership || membership.tenant.status !== 'active') {
       throw new UnauthorizedException('No active tenant membership is assigned to this account.');
     }
+    const tenantRoles = user.roles.filter((userRole) => membership.roleCodes.includes(userRole.role.code));
     const permissions = Array.from(
-      new Set(user.roles.flatMap((ur) => ur.role.permissions.map((rp) => rp.permission.code)))
+      new Set(tenantRoles.flatMap((userRole) => userRole.role.permissions.map((rp) => rp.permission.code)))
     );
     const defaultBranch = user.branches.find((b) => b.isDefault)?.branchId ?? user.branches[0]?.branchId ?? null;
     return {
@@ -145,7 +146,7 @@ export class AuthService {
       tenantCode: membership.tenant.code,
       email: user.email,
       displayName: user.displayName,
-      role: user.roles[0]?.role.code ?? 'parent',
+      role: tenantRoles[0]?.role.code ?? 'parent',
       branchIds: membership.branchIds,
       defaultBranchId: membership.defaultBranchId ?? defaultBranch,
       preferredLanguage: user.preferredLanguage === 'en' ? 'en' : 'ar',
