@@ -100,6 +100,25 @@ CROSS JOIN LATERAL UNNEST(tm."branchIds") AS branch_id
 WHERE tm."roleCodes" @> ARRAY['super_admin']::TEXT[]
 ON CONFLICT ("userId", "branchId") DO NOTHING;
 
+ALTER TABLE "Notification" ADD COLUMN "tenantId" TEXT;
+UPDATE "Notification" n
+SET "tenantId" = COALESCE(
+  (
+    SELECT tm."tenantId"
+    FROM "TenantMembership" tm
+    WHERE tm."userId" = n."userId" AND tm."isDefaultTenant" = TRUE
+    ORDER BY tm."createdAt"
+    LIMIT 1
+  ),
+  (SELECT t."id" FROM "Tenant" t WHERE t."code" = 'MOMKEN' LIMIT 1)
+);
+ALTER TABLE "Notification" ALTER COLUMN "tenantId" SET NOT NULL;
+ALTER TABLE "Notification"
+  ADD CONSTRAINT "Notification_tenantId_fkey"
+  FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+CREATE INDEX "Notification_tenantId_userId_createdAt_idx"
+  ON "Notification"("tenantId", "userId", "createdAt");
+
 CREATE TABLE "TenantModuleInstallation" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,
