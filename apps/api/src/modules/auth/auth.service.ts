@@ -212,10 +212,19 @@ export class AuthService {
     const origin = req.headers.origin;
     const host = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
     const hasCustomHeader = Boolean(req.headers['x-requested-with']);
-    if (origin && host) {
+    const allowedOrigins = (process.env.CORS_ORIGINS || process.env.APP_URL || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean)
+      .map((value) => {
+        try { return new URL(value).origin; } catch { return ''; }
+      });
+    if (origin) {
       try {
         const parsed = new URL(origin);
-        if (parsed.host !== host) {
+        const isSameHost = Boolean(host && parsed.host === host);
+        const isConfiguredOrigin = allowedOrigins.includes(parsed.origin);
+        if (!isSameHost && !isConfiguredOrigin) {
           throw new UnauthorizedException('Invalid request origin.');
         }
       } catch {
