@@ -7,6 +7,7 @@ const repoRoot = path.resolve(__dirname, '../..');
 
 export default defineConfig({
   root: __dirname,
+  envDir: repoRoot,
   publicDir: path.resolve(__dirname, 'public'),
   plugins: [react(), tailwindcss()],
   resolve: {
