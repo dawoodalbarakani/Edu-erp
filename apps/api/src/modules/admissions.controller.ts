@@ -670,6 +670,7 @@ export class AdmissionsController {
         }
         const created = await tx.guardian.create({
           data: {
+            tenantId: req.user.tenantId,
             fullNameEn: body.newGuardian.fullNameEn.trim(),
             fullNameAr: body.newGuardian.fullNameAr.trim(),
             phone: body.newGuardian.phone.trim(),
@@ -682,7 +683,7 @@ export class AdmissionsController {
         targetGuardianId = created.id;
         guardianName = created.fullNameEn;
       } else {
-        const existingGuardian = await tx.guardian.findUnique({ where: { id: targetGuardianId } });
+        const existingGuardian = await tx.guardian.findFirst({ where: { id: targetGuardianId, tenantId: req.user.tenantId } });
         if (!existingGuardian) throw new NotFoundException('Guardian not found.');
         guardianName = existingGuardian.fullNameEn;
       }
