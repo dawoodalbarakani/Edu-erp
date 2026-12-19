@@ -315,9 +315,7 @@ export class MomkenPlatformController {
       ctx: securityContext,
       allowedFields,
     });
-    const branchWhere = securityContext.isSuperAdmin
-      ? {}
-      : { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } };
+    const branchWhere = { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } };
     const rows = await this.prisma.dynamicRecord.findMany({
       where: { AND: [recordWhere, branchWhere] } as never,
       orderBy: { createdAt: 'desc' },
@@ -374,7 +372,7 @@ export class MomkenPlatformController {
       throw error;
     }
     const branchId = body.branchId || req.activeBranchId;
-    if (branchId && !securityContext.isSuperAdmin && !req.user.branchIds.includes(branchId)) {
+    if (branchId && !req.user.branchIds.includes(branchId)) {
       throw new ForbiddenException('You cannot create records in an unassigned branch.');
     }
     const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, { branchId });
