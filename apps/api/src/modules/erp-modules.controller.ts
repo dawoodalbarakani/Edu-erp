@@ -15,10 +15,7 @@ function parsePagination(query: Record<string, unknown>) {
 
 function buildBranchWhere(req: ScopedRequest, branchField = 'branchId') {
   if (req.activeBranchId) return { [branchField]: req.activeBranchId };
-  if (req.user.role !== 'super_admin' && req.user.branchIds.length > 0) {
-    return { [branchField]: { in: req.user.branchIds } };
-  }
-  return {};
+  return { [branchField]: { in: req.user.branchIds } };
 }
 
 @ApiTags('Access Control & Navigation')
@@ -31,7 +28,7 @@ export class AccessControlController {
   @Get('navigation')
   async getNavigation(@Req() req: ScopedRequest) {
     const items = await this.prisma.navigationItem.findMany({
-      where: { isActive: true },
+      where: { isActive: true, organization: { tenantId: req.user.tenantId } },
       orderBy: [{ sortOrder: 'asc' }],
     });
     const visible = items.filter((item) => {
@@ -78,14 +75,16 @@ export class OrganizationController {
 
   @Get()
   async getProfile(@Req() req: ScopedRequest) {
-    const org = await this.prisma.organization.findFirst({ include: { settings: true, branches: true } });
+    const org = await this.prisma.organization.findFirst({ where: { tenantId: req.user.tenantId }, include: { settings: true, branches: true } });
     return { success: true, data: org, correlationId: req.correlationId };
   }
 
   @Patch(':id')
   @RequirePermissions('organization.write')
   async update(@Param('id') id: string, @Body() body: { nameEn?: string; nameAr?: string; email?: string; phone?: string; defaultCurrency?: string }, @Req() req: ScopedRequest) {
-    const updated = await this.prisma.organization.update({ where: { id }, data: body });
+    const current = await this.prisma.organization.findFirst({ where: { id, tenantId: req.user.tenantId }, select: { id: true } });
+    if (!current) throw new BadRequestException('Organization not found in the active tenant.');
+    const updated = await this.prisma.organization.update({ where: { id: current.id }, data: body });
     await this.prisma.auditLog.create({
       data: { actorUserId: req.user.sub, action: 'UPDATE_ORG', module: 'organization', entityType: 'Organization', entityId: id, correlationId: req.correlationId },
     });
@@ -102,7 +101,7 @@ export class BranchesController {
 
   @Get()
   async list(@Req() req: ScopedRequest) {
-    const where = req.user.role === 'super_admin' ? {} : { id: { in: req.user.branchIds } };
+    const where = { id: { in: req.user.branchIds } };
     const data = await this.prisma.branch.findMany({ where, include: { settings: true }, orderBy: { code: 'asc' } });
     return { success: true, data, correlationId: req.correlationId };
   }
@@ -110,7 +109,9 @@ export class BranchesController {
   @Post()
   @RequirePermissions('branches.write')
   async create(@Body() body: { organizationId: string; code: string; nameEn: string; nameAr: string; cityEn: string; cityAr: string; capacity?: number }, @Req() req: ScopedRequest) {
-    const branch = await this.prisma.branch.create({ data: { ...body, capacity: body.capacity ?? 600 } });
+    const organization = await this.prisma.organization.findFirst({ where: { id: body.organizationId, tenantId: req.user.tenantId }, select: { id: true } });
+    if (!organization) throw new ForbiddenException('Branch organization is outside the active tenant.');
+    const branch = await this.prisma.branch.create({ data: { ...body, organizationId: organization.id, capacity: body.capacity ?? 600 } });
     await this.prisma.auditLog.create({
       data: { actorUserId: req.user.sub, branchId: branch.id, action: 'CREATE_BRANCH', module: 'branches', entityType: 'Branch', entityId: branch.id, correlationId: req.correlationId },
     });
@@ -141,8 +142,7 @@ export class StudentsController {
   @RequirePermissions('students.approve')
   async transferBranch(@Param('id') id: string, @Body() body: { toBranchId: string; reason?: string }, @Req() req: ScopedRequest) {
     const student = await this.prisma.student.findUniqueOrThrow({ where: { id } });
-    if (req.user.role !== 'super_admin' &&
-      (!req.user.branchIds.includes(student.branchId) || !req.user.branchIds.includes(body.toBranchId))) {
+    if (!req.user.branchIds.includes(student.branchId) || !req.user.branchIds.includes(body.toBranchId)) {
       throw new ForbiddenException('You must have access to both the source and destination branches to transfer a student.');
     }
     if (student.branchId === body.toBranchId) throw new BadRequestException('Target branch must differ from current branch.');
@@ -232,7 +232,7 @@ export class FinanceController {
     if (!body.nameEn?.trim() || !body.nameAr?.trim() || !Number.isFinite(Number(body.amount)) || Number(body.amount) <= 0) {
       throw new BadRequestException('Fee plan name and positive amount are required.');
     }
-    if (req.user.role !== 'super_admin' && !req.user.branchIds.includes(body.branchId)) {
+    if (!req.user.branchIds.includes(body.branchId)) {
       throw new BadRequestException('Branch access denied.');
     }
     const created = await this.prisma.feeStructure.create({
@@ -276,7 +276,7 @@ export class FinanceController {
       throw new BadRequestException('Valid invoiceId and positive payment amount are required.');
     }
     const invoice = await this.prisma.studentInvoice.findUniqueOrThrow({ where: { id: body.invoiceId } });
-    if (req.user.role !== 'super_admin' && !req.user.branchIds.includes(invoice.branchId)) {
+    if (!req.user.branchIds.includes(invoice.branchId)) {
       throw new BadRequestException('Branch access denied.');
     }
     const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
