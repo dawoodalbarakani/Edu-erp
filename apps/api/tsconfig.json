@@ -4,33 +4,73 @@
     "module": "CommonJS",
     "moduleResolution": "node",
     "outDir": "./dist",
-    "rootDir": "./src",
     "declaration": true,
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "incremental": true,
     "baseUrl": ".",
     "paths": {
-      "@manara/contracts": ["../../packages/contracts/src/index.ts"],
-      "@manara/core": ["../../packages/core/src/index.ts"],
-      "@manara/domain": ["../../packages/domain/src/index.ts"],
-      "@manara/sis": ["../../packages/modules/sis/src/index.ts"],
-      "@momken/shared": ["../../packages/shared/src/index.ts"],
-      "@momken/metadata": ["../../packages/metadata/src/index.ts"],
-      "@momken/security": ["../../packages/security/src/index.ts"],
-      "@momken/identity": ["../../packages/identity/src/index.ts"],
-      "@momken/kernel": ["../../packages/kernel/src/index.ts"],
-      "@momken/configuration": ["../../packages/configuration/src/index.ts"],
-      "@momken/localization": ["../../packages/localization/src/index.ts"],
-      "@momken/workflows": ["../../packages/workflows/src/index.ts"],
-      "@momken/documents": ["../../packages/documents/src/index.ts"],
-      "@momken/reporting": ["../../packages/reporting/src/index.ts"],
-      "@momken/messaging": ["../../packages/messaging/src/index.ts"],
-      "@momken/audit": ["../../packages/audit/src/index.ts"],
-      "@momken/sdk": ["../../packages/sdk/src/index.ts"],
-      "@momken/testing": ["../../packages/testing/src/index.ts"]
+      "@manara/contracts": [
+        "../../packages/contracts/src/index.ts"
+      ],
+      "@manara/core": [
+        "../../packages/core/src/index.ts"
+      ],
+      "@manara/domain": [
+        "../../packages/domain/src/index.ts"
+      ],
+      "@manara/sis": [
+        "../../packages/modules/sis/src/index.ts"
+      ],
+      "@momken/shared": [
+        "../../packages/shared/src/index.ts"
+      ],
+      "@momken/metadata": [
+        "../../packages/metadata/src/index.ts"
+      ],
+      "@momken/security": [
+        "../../packages/security/src/index.ts"
+      ],
+      "@momken/identity": [
+        "../../packages/identity/src/index.ts"
+      ],
+      "@momken/kernel": [
+        "../../packages/kernel/src/index.ts"
+      ],
+      "@momken/configuration": [
+        "../../packages/configuration/src/index.ts"
+      ],
+      "@momken/localization": [
+        "../../packages/localization/src/index.ts"
+      ],
+      "@momken/workflows": [
+        "../../packages/workflows/src/index.ts"
+      ],
+      "@momken/documents": [
+        "../../packages/documents/src/index.ts"
+      ],
+      "@momken/reporting": [
+        "../../packages/reporting/src/index.ts"
+      ],
+      "@momken/messaging": [
+        "../../packages/messaging/src/index.ts"
+      ],
+      "@momken/audit": [
+        "../../packages/audit/src/index.ts"
+      ],
+      "@momken/sdk": [
+        "../../packages/sdk/src/index.ts"
+      ],
+      "@momken/testing": [
+        "../../packages/testing/src/index.ts"
+      ]
     }
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }
