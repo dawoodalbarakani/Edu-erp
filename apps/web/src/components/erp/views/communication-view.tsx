@@ -9,9 +9,12 @@ import { erpApi } from '@manara/api-client';
 import { useAuth } from '@/modules/auth/auth-provider';
 import type { Announcement, DocumentItem } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
+import { PortalCmsTab } from '@/modules/smart-school/campus-smart-tabs';
 
 export function CommunicationView() {
   const { language, t, announcements, documents, selectedBranchId, addAnnouncement, updateAnnouncement, deleteAnnouncement, addDocument, deleteDocument } = useErp();
+  const { confirmOperation } = useOperationConfirm();
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Announcement | null>(null);
   const [form, setForm] = React.useState({ titleAr: '', titleEn: '', bodyAr: '', bodyEn: '', audience: 'all' as Announcement['audience'] });
@@ -42,20 +45,37 @@ export function CommunicationView() {
     setOpen(true);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.titleAr.trim() || !form.titleEn.trim()) return;
     const payload = { titleAr: form.titleAr.trim(), titleEn: form.titleEn.trim(), bodyAr: form.bodyAr.trim() || form.titleAr.trim(), bodyEn: form.bodyEn.trim() || form.titleEn.trim(), audience: form.audience, branchId: selectedBranchId, authorAr: 'الإدارة التنفيذية', authorEn: 'Executive Office' };
-    if (editing) await updateAnnouncement(editing.id, payload);
-    else await addAnnouncement(payload);
-    setOpen(false);
+    confirmOperation({
+      title: editing ? (language === 'ar' ? 'تأكيد تعديل التعميم' : 'Confirm Announcement Update') : (language === 'ar' ? 'تأكيد نشر التعميم' : 'Confirm Announcement Publish'),
+      description: language === 'ar' ? `${editing ? 'حفظ تعديلات' : 'نشر'} التعميم "${payload.titleAr}" للفئة (${audienceLabel(payload.audience)})؟` : `${editing ? 'Save updates to' : 'Publish'} announcement "${payload.titleEn}" to ${audienceLabel(payload.audience)}?`,
+      confirmLabel: editing ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editing) await updateAnnouncement(editing.id, payload);
+        else await addAnnouncement(payload);
+        setOpen(false);
+      },
+    });
   };
 
-  const handleAddDoc = async (e: React.FormEvent) => {
+  const handleAddDoc = (e: React.FormEvent) => {
     e.preventDefault();
-    await addDocument({ code: docForm.code.trim().toUpperCase(), titleAr: docForm.titleAr.trim(), titleEn: docForm.titleEn.trim(), category: docForm.category, branchId: selectedBranchId, fileType: docForm.fileType, sizeKb: Math.max(1, Number(docForm.sizeKb) || 100) });
-    setDocForm({ code: '', titleAr: '', titleEn: '', category: 'policy', fileType: 'PDF', sizeKb: '480' });
-    setDocOpen(false);
+    const payload = { code: docForm.code.trim().toUpperCase(), titleAr: docForm.titleAr.trim(), titleEn: docForm.titleEn.trim(), category: docForm.category, branchId: selectedBranchId, fileType: docForm.fileType, sizeKb: Math.max(1, Number(docForm.sizeKb) || 100) };
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد رفع الوثيقة' : 'Confirm Document Upload',
+      description: language === 'ar' ? `إضافة الوثيقة "${payload.titleAr}" (${payload.code})؟` : `Add document "${payload.titleEn}" (${payload.code})?`,
+      confirmLabel: t.create,
+      destructive: false,
+      onConfirm: async () => {
+        await addDocument(payload);
+        setDocForm({ code: '', titleAr: '', titleEn: '', category: 'policy', fileType: 'PDF', sizeKb: '480' });
+        setDocOpen(false);
+      },
+    });
   };
 
   return (
@@ -70,7 +90,12 @@ export function CommunicationView() {
         }
       />
       <Tabs defaultValue="announcements">
-        <TabsList><TabsTrigger value="announcements">{t.communication.tabAnnouncements}</TabsTrigger><TabsTrigger value="documents">{t.communication.tabDocuments}</TabsTrigger>{isAuthenticated ? <TabsTrigger value="notifications">{language === 'ar' ? 'الإشعارات' : 'Notifications'}</TabsTrigger> : null}</TabsList>
+        <TabsList>
+          <TabsTrigger value="announcements">{t.communication.tabAnnouncements}</TabsTrigger>
+          <TabsTrigger value="documents">{t.communication.tabDocuments}</TabsTrigger>
+          {isAuthenticated ? <TabsTrigger value="notifications">{language === 'ar' ? 'الإشعارات' : 'Notifications'}</TabsTrigger> : null}
+          <TabsTrigger value="portal">{language === 'ar' ? 'البوابة الإعلامية والاستطلاعات' : 'Portal CMS & Polls'}</TabsTrigger>
+        </TabsList>
         <TabsContent value="announcements" className="space-y-4">
           {scopedAnnouncements.map((item) => (
             <Card key={item.id}>
@@ -108,6 +133,9 @@ export function CommunicationView() {
             ))}
           </TabsContent>
         ) : null}
+        <TabsContent value="portal">
+          <PortalCmsTab />
+        </TabsContent>
       </Tabs>
 
       <Dialog open={open} onOpenChange={setOpen}>

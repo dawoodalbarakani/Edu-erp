@@ -55,6 +55,7 @@ import {
 } from '@/components/ui/primitives';
 import { useErp } from '@/components/erp/store';
 import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
+import { useAuth } from '@/modules/auth/auth-provider';
 import {
   INITIAL_DEMO_ITEMS,
   INITIAL_REGISTERED_MODELS,
@@ -69,9 +70,10 @@ type ApiSyncMode = 'loading' | 'live' | 'fallback';
 export function MomkenStudioTab() {
   const { language, selectedBranchId } = useErp();
   const { confirmOperation } = useOperationConfirm();
+  const { isAuthenticated } = useAuth();
   const isAr = language === 'ar';
 
-  const [apiMode, setApiMode] = React.useState<ApiSyncMode>('loading');
+  const [apiMode, setApiMode] = React.useState<ApiSyncMode>(() => (isAuthenticated ? 'loading' : 'fallback'));
   const [apiError, setApiError] = React.useState<string | null>(null);
   const [activeVertical, setActiveVertical] = React.useState<'school' | 'inventory'>('inventory');
 
@@ -215,6 +217,7 @@ export function MomkenStudioTab() {
   }, [activeDocCode, isAr]);
 
   React.useEffect(() => {
+    if (!isAuthenticated) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       if (!cancelled) {
@@ -225,7 +228,7 @@ export function MomkenStudioTab() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [loadFromBackend]);
+  }, [isAuthenticated, loadFromBackend]);
 
   const handleRunPlayground = React.useCallback(() => {
     try {
@@ -472,11 +475,12 @@ export function MomkenStudioTab() {
   const selectedModel = modelsMap[selectedModelCode] || modelsMap['inventory.item'];
   const inventoryRecords = React.useMemo(() => inventoryItems.map((i) => ({ ...i })), [inventoryItems]);
 
-  const statusToneForSync = apiMode === 'live' ? 'success' : apiMode === 'loading' ? 'primary' : 'warning';
+  const effectiveApiMode: ApiSyncMode = !isAuthenticated && apiMode === 'loading' ? 'fallback' : apiMode;
+  const statusToneForSync = effectiveApiMode === 'live' ? 'success' : effectiveApiMode === 'loading' ? 'primary' : 'neutral';
   const statusLabelForSync =
-    apiMode === 'live'
+    effectiveApiMode === 'live'
       ? isAr ? 'متصل بواجهة NestJS / Prisma' : 'Connected to NestJS / Prisma'
-      : apiMode === 'loading'
+      : effectiveApiMode === 'loading'
         ? isAr ? 'جارٍ الاتصال بالخادم...' : 'Syncing with API...'
         : isAr ? 'وضع المعاينة المحلية (الخادم غير متصل)' : 'Local Preview Mode (API offline)';
 

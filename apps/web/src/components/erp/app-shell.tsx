@@ -6,10 +6,11 @@ import * as PopoverPrimitive from '@radix-ui/react-popover';
 import {
   Activity, AlertTriangle, BarChart3, Bell, Blocks, BookOpen, Building2, Bus, CalendarCheck2, ChevronRight, Download,
   FileCheck2, FileText, GitBranch, Globe, GraduationCap, HeartPulse, KeyRound, LayoutDashboard, Menu, MessageSquare,
-  Moon, PanelLeftClose, PanelLeftOpen, Printer, RotateCcw, Search, Settings, ShieldAlert, ShieldCheck, Sliders, Sun,
+  Moon, PanelLeftClose, PanelLeftOpen, Printer, RefreshCw, RotateCcw, Search, Settings, ShieldAlert, ShieldCheck, Sliders, Sun,
   UserPlus, Users, Wallet, X,
 } from 'lucide-react';
-import { Button, ConfirmDialog, Label, NativeSelect } from '@/components/ui/primitives';
+import { erpApi, type NotificationDto } from '@manara/api-client';
+import { Button, ConfirmDialog, Label, NativeSelect, StatusText } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
 import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { useCore } from '@/modules/core/hooks/use-core-store';
@@ -62,10 +63,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const mobileMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+  const [liveNotifications, setLiveNotifications] = React.useState<NotificationDto[] | null>(null);
+  const [notificationsLoading, setNotificationsLoading] = React.useState(false);
+  const [notificationsSource, setNotificationsSource] = React.useState<'live' | 'fallback'>('fallback');
+
+  const loadNotifications = React.useCallback(async () => {
+    if (!isAuthenticated) {
+      setLiveNotifications(null);
+      setNotificationsSource('fallback');
+      return;
+    }
+    setNotificationsLoading(true);
+    try {
+      const response = await erpApi.notifications.list();
+      setLiveNotifications(Array.isArray(response.data) ? response.data : []);
+      setNotificationsSource('live');
+    } catch {
+      setLiveNotifications(null);
+      setNotificationsSource('fallback');
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, [isAuthenticated]);
+
+  React.useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (active) void loadNotifications();
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isAuthenticated, loadNotifications]);
 
   React.useEffect(() => {
     if (!mobileMenuOpen) return;
 
+    const triggerEl = mobileMenuTriggerRef.current;
     const closeButton = document.querySelector<HTMLButtonElement>('#mobile-navigation [data-mobile-nav-close]');
     closeButton?.focus();
 
@@ -76,10 +112,53 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
-      mobileMenuTriggerRef.current?.focus();
+      triggerEl?.focus();
     };
   }, [mobileMenuOpen]);
+
+  const usingLiveNotifications = notificationsSource === 'live' && liveNotifications !== null;
+  const unreadLiveNotifications = React.useMemo(
+    () => (usingLiveNotifications ? liveNotifications.filter((item) => !item.readAt && item.status !== 'read') : []),
+    [liveNotifications, usingLiveNotifications]
+  );
   const unreadAlerts = alerts.filter((a) => !readAlertIds.includes(a.id));
+  const unreadCount = usingLiveNotifications ? unreadLiveNotifications.length : unreadAlerts.length;
+
+  const handleMarkLiveRead = React.useCallback(async (id: string) => {
+    const readAt = new Date().toISOString();
+    setLiveNotifications((prev) =>
+      prev ? prev.map((item) => (item.id === id ? { ...item, readAt, status: 'read' } : item)) : prev
+    );
+    try {
+      const response = await erpApi.notifications.markRead(id);
+      if (response?.data) {
+        setLiveNotifications((prev) =>
+          prev ? prev.map((item) => (item.id === id ? response.data : item)) : prev
+        );
+      }
+    } catch {
+      // Revert only if needed? Keep optimistic fallback silent offline.
+      void loadNotifications();
+    }
+  }, [loadNotifications]);
+
+  const handleMarkAllRead = React.useCallback(async () => {
+    if (!usingLiveNotifications) {
+      markAllAlertsRead();
+      return;
+    }
+    const pendingIds = unreadLiveNotifications.map((item) => item.id);
+    if (pendingIds.length === 0) return;
+    const readAt = new Date().toISOString();
+    setLiveNotifications((prev) =>
+      prev ? prev.map((item) => (pendingIds.includes(item.id) ? { ...item, readAt, status: 'read' } : item)) : prev
+    );
+    const results = await Promise.allSettled(pendingIds.map((id) => erpApi.notifications.markRead(id)));
+    if (results.some((r) => r.status === 'rejected')) {
+      void loadNotifications();
+    }
+  }, [loadNotifications, markAllAlertsRead, unreadLiveNotifications, usingLiveNotifications]);
+
   const pendingApprovals = approvalRequests.filter((r) => r.status === 'pending').length;
   const activeBranch = branches.find((b) => b.id === selectedBranchId);
   const activeRoleMeta = roleMatrix.find((r) => r.role === activeRole);
@@ -264,21 +343,59 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <PopoverPrimitive.Trigger asChild>
                   <button type="button" className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground hover:bg-muted transition-colors cursor-pointer" aria-label={t.notifications} data-testid="alerts-trigger">
                     <Bell className="h-4 w-4" />
-                    {unreadAlerts.length > 0 ? <span className="absolute top-1 end-1 h-2 w-2 rounded-full bg-destructive" /> : null}
+                    {unreadCount > 0 ? <span className="absolute top-1 end-1 h-2 w-2 rounded-full bg-destructive" /> : null}
                   </button>
                 </PopoverPrimitive.Trigger>
                 <PopoverPrimitive.Portal>
                   <PopoverPrimitive.Content onOpenAutoFocus={(e) => e.preventDefault()} align="end" sideOffset={6} className="z-50 w-80 sm:w-96 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
                     <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
                       <span className="text-xs font-semibold truncate">
-                        {language === 'ar' ? `مركز التنبيهات (${unreadAlerts.length})` : `Alert Center (${unreadAlerts.length})`}
+                        {language === 'ar' ? `مركز التنبيهات (${unreadCount})` : `Alert Center (${unreadCount})`}
                       </span>
-                      {unreadAlerts.length > 0 ? (
-                        <button type="button" onClick={markAllAlertsRead} className="text-xs text-primary hover:underline cursor-pointer whitespace-nowrap shrink-0 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">{t.markAllRead}</button>
-                      ) : null}
+                      <div className="flex items-center gap-2 shrink-0">
+                        {isAuthenticated ? (
+                          <button
+                            type="button"
+                            onClick={() => void loadNotifications()}
+                            disabled={notificationsLoading}
+                            aria-label={language === 'ar' ? 'تحديث الإشعارات' : 'Refresh notifications'}
+                            className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <RefreshCw className={cn('h-3.5 w-3.5', notificationsLoading && 'animate-spin')} />
+                          </button>
+                        ) : null}
+                        {unreadCount > 0 ? (
+                          <button type="button" onClick={() => void handleMarkAllRead()} className="text-xs text-primary hover:underline cursor-pointer whitespace-nowrap shrink-0 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">{t.markAllRead}</button>
+                        ) : null}
+                      </div>
                     </div>
                     <div className="divide-y divide-border max-h-80 overflow-y-auto">
-                      {alerts.length === 0 ? (
+                      {usingLiveNotifications ? (
+                        liveNotifications.length === 0 ? (
+                          <div className="px-4 py-6 text-center text-xs text-muted-foreground">
+                            {language === 'ar' ? 'لا توجد إشعارات جديدة في حسابك' : 'No live notifications in your inbox.'}
+                          </div>
+                        ) : liveNotifications.map((item) => {
+                          const isRead = Boolean(item.readAt) || item.status === 'read';
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => void handleMarkLiveRead(item.id)}
+                              className={cn('w-full text-start px-4 py-3 text-xs hover:bg-muted/60 transition-colors flex items-start gap-2.5 cursor-pointer', !isRead && 'bg-accent/35')}
+                            >
+                              <Bell className={cn('h-3.5 w-3.5 shrink-0 mt-0.5', isRead ? 'text-muted-foreground' : 'text-primary')} />
+                              <div className="min-w-0 flex-1">
+                                <div className="font-medium text-foreground truncate">{language === 'ar' ? item.titleAr : item.titleEn}</div>
+                                <div className="mt-0.5 text-[11px] text-muted-foreground text-start line-clamp-2">{item.body}</div>
+                                <div dir="ltr" className="mt-1 text-[10px] font-mono text-muted-foreground text-start tabular-nums">
+                                  {new Date(item.createdAt).toLocaleString(language === 'ar' ? 'ar-SA' : 'en-US')}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })
+                      ) : alerts.length === 0 ? (
                         <div className="px-4 py-6 text-center text-xs text-muted-foreground">
                           {language === 'ar' ? 'لا توجد تنبيهات نشطة حالياً' : 'No active alerts right now.'}
                         </div>
@@ -303,6 +420,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           </button>
                         );
                       })}
+                    </div>
+                    <div className="border-t border-border px-4 py-2 flex items-center justify-between gap-2 bg-muted/25">
+                      <StatusText
+                        tone={usingLiveNotifications ? 'success' : 'neutral'}
+                        label={
+                          usingLiveNotifications
+                            ? (language === 'ar' ? 'صندوق إشعارات مباشر' : 'Live notifications inbox')
+                            : (language === 'ar' ? 'تنبيهات محلية (وضع عدم الاتصال)' : 'Local alerts (offline fallback)')
+                        }
+                      />
                     </div>
                   </PopoverPrimitive.Content>
                 </PopoverPrimitive.Portal>

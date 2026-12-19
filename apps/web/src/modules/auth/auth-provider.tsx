@@ -22,7 +22,9 @@ const authRequired = import.meta.env.VITE_AUTH_REQUIRED === 'true';
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Authentication request failed.';
+  if (error instanceof Error) return error.message;
+  const isAr = typeof document !== 'undefined' && document.documentElement.lang === 'ar';
+  return isAr ? 'تعذّر إتمام طلب المصادقة.' : 'Authentication request failed.';
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {

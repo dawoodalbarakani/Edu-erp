@@ -4,7 +4,7 @@ import * as React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Lock } from 'lucide-react';
-import { Button, Card, CardContent } from '@/components/ui/primitives';
+import { Button, Card, CardContent, DirectionProvider } from '@/components/ui/primitives';
 import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { IdentityRbacPage } from '@/modules/core/components/identity-rbac-page';
@@ -14,6 +14,7 @@ import { WorkflowsApprovalsPage } from '@/modules/core/components/workflows-appr
 import { StudioBatchIoPage } from '@/modules/core/components/studio-batch-io-page';
 import { ObservabilityPage } from '@/modules/core/components/observability-page';
 import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
+import { SmartSchoolProvider } from '@/modules/smart-school/use-smart-school-store';
 import { GuardiansPage } from '@/modules/sis/components/guardians-page';
 import { BehaviorPage } from '@/modules/sis/components/behavior-page';
 import { HealthPage } from '@/modules/sis/components/health-page';
@@ -196,16 +197,40 @@ function WorkspaceRouter() {
   );
 }
 
+function DirectionalShell({ children }: { children: React.ReactNode }) {
+  const { language } = useErp();
+  const dir: 'rtl' | 'ltr' = language === 'ar' ? 'rtl' : 'ltr';
+
+  React.useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+      document.documentElement.dir = dir;
+    }
+  }, [dir, language]);
+
+  return (
+    <DirectionProvider dir={dir}>
+      <div dir={dir} data-direction={dir} className="min-h-screen">
+        {children}
+      </div>
+    </DirectionProvider>
+  );
+}
+
 export function ErpWorkspace({ initialRole }: { initialRole?: SystemRole } = {}) {
   return (
     <ErpProvider initialRole={initialRole}>
-      <OperationConfirmProvider>
-        <CoreProvider>
-          <SisProvider>
-            <WorkspaceRouter />
-          </SisProvider>
-        </CoreProvider>
-      </OperationConfirmProvider>
+      <DirectionalShell>
+        <OperationConfirmProvider>
+          <CoreProvider>
+            <SisProvider>
+              <SmartSchoolProvider>
+                <WorkspaceRouter />
+              </SmartSchoolProvider>
+            </SisProvider>
+          </CoreProvider>
+        </OperationConfirmProvider>
+      </DirectionalShell>
     </ErpProvider>
   );
 }

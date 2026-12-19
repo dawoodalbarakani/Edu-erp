@@ -6,6 +6,7 @@ import { ArrowUpRight, CalendarCheck2, Check, GraduationCap, Megaphone, Plus, Re
 import { Button, Card, CardContent, CardHeader, CardTitle, KpiTile, StatusText } from '@/components/ui/primitives';
 import { calculateInvoiceNetAmount, computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function DashboardView() {
   const {
@@ -13,6 +14,7 @@ export function DashboardView() {
     purchaseOrders, auditLogs, selectedBranchId, setActiveSection, convertAdmissionToStudent,
     updateLeaveStatus, approvePurchaseOrder,
   } = useErp();
+  const { confirmOperation } = useOperationConfirm();
 
   const kpis = React.useMemo(() => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }), [admissions, invoices, selectedBranchId, staff, students]);
   const scopedBranches = React.useMemo(() => (selectedBranchId === 'all' ? branches : branches.filter((b) => b.id === selectedBranchId)), [branches, selectedBranchId]);
@@ -48,26 +50,26 @@ export function DashboardView() {
   return (
     <div className="space-y-6">
       <div className="relative overflow-hidden rounded-lg border border-border bg-card">
-        <div className="grid grid-cols-1 lg:grid-cols-12">
-          <div className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-4">
-            <div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-8 p-5 flex flex-col justify-center gap-3.5 text-start">
+            <div className="space-y-1">
               <div className="text-xs font-medium text-muted-foreground tabular-nums">
                 {language === 'ar' ? organization.currentTermAr : organization.currentTermEn} · <span dir="ltr">{organization.academicYear}</span>
               </div>
-              <h1 className="mt-1.5 text-xl sm:text-2xl font-semibold tracking-tight text-foreground">{t.dashboard.title}</h1>
-              <p className="mt-1 text-sm text-muted-foreground max-w-2xl">{t.dashboard.subtitle}</p>
+              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">{t.dashboard.title}</h1>
+              <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">{t.dashboard.subtitle}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 no-print">
+            <div className="flex flex-wrap items-center justify-start gap-2 no-print">
               <Button size="sm" onClick={() => setActiveSection('students')}><Plus className="h-3.5 w-3.5" /><span>{t.dashboard.addStudent}</span></Button>
               <Button variant="outline" size="sm" onClick={() => setActiveSection('finance')}><Receipt className="h-3.5 w-3.5" /><span>{t.dashboard.newInvoice}</span></Button>
               <Button variant="outline" size="sm" onClick={() => setActiveSection('attendance')}><CalendarCheck2 className="h-3.5 w-3.5" /><span>{t.dashboard.takeAttendance}</span></Button>
               <Button variant="ghost" size="sm" onClick={() => setActiveSection('communication')}><Megaphone className="h-3.5 w-3.5" /><span>{t.dashboard.newAnnouncement}</span></Button>
             </div>
           </div>
-          <div className="relative hidden lg:block lg:col-span-4 min-h-[168px] overflow-hidden border-s border-border">
+          <div className="relative hidden lg:block lg:col-span-4 min-h-[156px] overflow-hidden border-s border-border">
             <img src="/images/campus-riyadh.jpg" alt="Manara Riyadh Main Campus" className="h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent flex items-end p-4">
-              <div className="text-white">
+              <div className="text-white text-start">
                 <div className="text-xs opacity-85">{language === 'ar' ? organization.nameAr : organization.nameEn}</div>
                 <div className="text-sm font-semibold tabular-nums">{formatNumber(branches.length, language)} {language === 'ar' ? 'فروع نشطة' : 'Active Branches'}</div>
               </div>
@@ -122,8 +124,46 @@ export function DashboardView() {
                       <div className="text-xs text-muted-foreground tabular-nums">{language === 'ar' ? `طلب إجازة · ${formatNumber(lv.days, language)} أيام` : `Leave · ${lv.days} days`} · <span dir="ltr">{lv.startDate}</span></div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateLeaveStatus(lv.id, 'approved')} aria-label={t.approve}><Check className="h-3.5 w-3.5 text-[var(--success)]" /></Button>
-                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateLeaveStatus(lv.id, 'rejected')} aria-label={t.reject}><X className="h-3.5 w-3.5 text-[var(--danger)]" /></Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() =>
+                          confirmOperation({
+                            title: language === 'ar' ? 'تأكيد اعتماد طلب الإجازة' : 'Confirm Leave Approval',
+                            description:
+                              language === 'ar'
+                                ? `هل أنت متأكد من اعتماد طلب الإجازة للموظف ${lv.staffNameAr}؟`
+                                : `Are you sure you want to approve the leave request for ${lv.staffNameEn}?`,
+                            confirmLabel: t.approve,
+                            destructive: false,
+                            onConfirm: () => updateLeaveStatus(lv.id, 'approved'),
+                          })
+                        }
+                        aria-label={t.approve}
+                      >
+                        <Check className="h-3.5 w-3.5 text-[var(--success)]" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() =>
+                          confirmOperation({
+                            title: language === 'ar' ? 'تأكيد رفض طلب الإجازة' : 'Confirm Leave Rejection',
+                            description:
+                              language === 'ar'
+                                ? `هل أنت متأكد من رفض طلب الإجازة للموظف ${lv.staffNameAr}؟`
+                                : `Are you sure you want to reject the leave request for ${lv.staffNameEn}?`,
+                            confirmLabel: t.reject,
+                            destructive: true,
+                            onConfirm: () => updateLeaveStatus(lv.id, 'rejected'),
+                          })
+                        }
+                        aria-label={t.reject}
+                      >
+                        <X className="h-3.5 w-3.5 text-[var(--danger)]" />
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -133,7 +173,26 @@ export function DashboardView() {
                       <div className="text-sm font-medium text-foreground truncate">{language === 'ar' ? adm.nameAr : adm.nameEn}</div>
                       <div className="text-xs text-muted-foreground">{language === 'ar' ? 'قبول جاهز للقيد' : 'Approved applicant'} · <span dir="ltr">{adm.targetGrade}</span></div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => void convertAdmissionToStudent(adm.id)}>{t.admissions.enrollAction}</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        confirmOperation({
+                          title: language === 'ar' ? 'تأكيد قيد الطالب' : 'Confirm Student Enrollment',
+                          description:
+                            language === 'ar'
+                              ? `هل ترغب في تحويل طلب القبول للمتقدم ${adm.nameAr} إلى سجل طالب نشط؟`
+                              : `Convert approved applicant ${adm.nameEn} into an active student record?`,
+                          confirmLabel: t.admissions.enrollAction,
+                          destructive: false,
+                          onConfirm: async () => {
+                            await convertAdmissionToStudent(adm.id);
+                          },
+                        })
+                      }
+                    >
+                      {t.admissions.enrollAction}
+                    </Button>
                   </div>
                 ))}
                 {pendingPos.map((po) => (
@@ -142,7 +201,24 @@ export function DashboardView() {
                       <div className="text-sm font-medium text-foreground truncate"><span dir="ltr">{po.poNo}</span> · {language === 'ar' ? po.vendorAr : po.vendorEn}</div>
                       <div className="text-xs text-muted-foreground tabular-nums">{formatCurrency(po.amount, organization.currency, language)}</div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => approvePurchaseOrder(po.id)}>{t.approve}</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        confirmOperation({
+                          title: language === 'ar' ? 'تأكيد اعتماد أمر الشراء' : 'Confirm Purchase Order Approval',
+                          description:
+                            language === 'ar'
+                              ? `هل أنت متأكد من اعتماد أمر الشراء ${po.poNo} بمبلغ ${formatCurrency(po.amount, organization.currency, language)}؟`
+                              : `Approve purchase order ${po.poNo} for ${formatCurrency(po.amount, organization.currency, language)}?`,
+                          confirmLabel: t.approve,
+                          destructive: false,
+                          onConfirm: () => approvePurchaseOrder(po.id),
+                        })
+                      }
+                    >
+                      {t.approve}
+                    </Button>
                   </div>
                 ))}
               </>

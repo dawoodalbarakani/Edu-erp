@@ -6,9 +6,11 @@ import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog
 import { computeExecutiveKpis, formatNumber } from '@/lib/erp/domain';
 import type { Branch } from '@/lib/erp/types';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function OrganizationView() {
   const { language, t, organization, branches, students, admissions, invoices, staff, updateOrganization, addBranch, updateBranch, deleteBranch } = useErp();
+  const { confirmOperation } = useOperationConfirm();
   const [orgOpen, setOrgOpen] = React.useState(false);
   const [orgForm, setOrgForm] = React.useState({
     nameAr: organization.nameAr, nameEn: organization.nameEn, taxNumber: organization.taxNumber,
@@ -44,7 +46,7 @@ export function OrganizationView() {
     setBranchOpen(true);
   };
 
-  const handleBranchSubmit = async (e: React.FormEvent) => {
+  const handleBranchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim() || !nameAr.trim() || !nameEn.trim()) return;
     const payload = {
@@ -57,15 +59,32 @@ export function OrganizationView() {
       stagesEn: editingBranch?.stagesEn || 'KG – Grade 12',
       stagesAr: editingBranch?.stagesAr || 'رياض الأطفال – الصف ١٢',
     };
-    if (editingBranch) await updateBranch(editingBranch.id, payload);
-    else await addBranch(payload);
-    setBranchOpen(false);
+    confirmOperation({
+      title: editingBranch ? (language === 'ar' ? 'تأكيد تعديل الفرع' : 'Confirm Branch Update') : (language === 'ar' ? 'تأكيد إضافة فرع جديد' : 'Confirm New Branch'),
+      description: language === 'ar' ? `${editingBranch ? 'حفظ تعديلات' : 'إضافة'} فرع "${payload.nameAr}" (${payload.code})؟` : `${editingBranch ? 'Save changes to' : 'Add'} branch "${payload.nameEn}" (${payload.code})?`,
+      confirmLabel: editingBranch ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editingBranch) await updateBranch(editingBranch.id, payload);
+        else await addBranch(payload);
+        setBranchOpen(false);
+      },
+    });
   };
 
-  const handleOrgSubmit = async (e: React.FormEvent) => {
+  const handleOrgSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    await updateOrganization(orgForm);
-    setOrgOpen(false);
+    const payload = { ...orgForm };
+    confirmOperation({
+      title: language === 'ar' ? 'تأكيد تحديث ملف المؤسسة' : 'Confirm Organization Update',
+      description: language === 'ar' ? `حفظ التغييرات على بيانات المؤسسة "${payload.nameAr}"؟` : `Save changes to organization profile "${payload.nameEn}"?`,
+      confirmLabel: t.save,
+      destructive: false,
+      onConfirm: async () => {
+        await updateOrganization(payload);
+        setOrgOpen(false);
+      },
+    });
   };
 
   return (

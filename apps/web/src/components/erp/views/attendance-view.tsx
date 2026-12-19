@@ -7,9 +7,11 @@ import { calculateAttendanceSummary, filterByBranch, formatNumber } from '@/lib/
 import type { AttendanceStatus } from '@/lib/erp/types';
 import { cn } from '@/lib/utils';
 import { useErp } from '../store';
+import { useOperationConfirm } from '../operation-confirm-context';
 
 export function AttendanceView() {
   const { language, t, students, attendance, selectedBranchId, updateAttendanceStatus, markAllAttendancePresent, saveAttendanceDate } = useErp();
+  const { confirmOperation } = useOperationConfirm();
   const [selectedDate, setSelectedDate] = React.useState(() => {
     const today = new Date();
     const year = today.getFullYear();
@@ -43,8 +45,42 @@ export function AttendanceView() {
         actions={
           <>
             <Input dir="ltr" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="h-9 w-40 text-xs" />
-            <Button variant="outline" onClick={() => markAllAttendancePresent(selectedBranchId, selectedDate)}><CheckCheck className="h-4 w-4" /><span>{t.attendance.markAllPresent}</span></Button>
-            <Button disabled={markedRecords.length === 0} onClick={() => void saveAttendanceDate(selectedBranchId, selectedDate)}><Save className="h-4 w-4" /><span>{t.save}</span></Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                confirmOperation({
+                  title: language === 'ar' ? 'تأكيد تحضير جميع الطلاب' : 'Confirm Mark All Present',
+                  description: language === 'ar'
+                    ? `تحديد جميع الطلاب (${formatNumber(scopedStudents.length, language)}) كحاضرين ليوم ${selectedDate}؟`
+                    : `Mark all ${scopedStudents.length} students as present for ${selectedDate}?`,
+                  confirmLabel: t.attendance.markAllPresent,
+                  destructive: false,
+                  onConfirm: () => markAllAttendancePresent(selectedBranchId, selectedDate),
+                })
+              }
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>{t.attendance.markAllPresent}</span>
+            </Button>
+            <Button
+              disabled={markedRecords.length === 0}
+              onClick={() =>
+                confirmOperation({
+                  title: language === 'ar' ? 'تأكيد حفظ كشف الحضور' : 'Confirm Attendance Save',
+                  description: language === 'ar'
+                    ? `حفظ سجل الحضور (${formatNumber(markedRecords.length, language)} طالب) ليوم ${selectedDate}؟`
+                    : `Save attendance records (${markedRecords.length} students) for ${selectedDate}?`,
+                  confirmLabel: t.save,
+                  destructive: false,
+                  onConfirm: async () => {
+                    await saveAttendanceDate(selectedBranchId, selectedDate);
+                  },
+                })
+              }
+            >
+              <Save className="h-4 w-4" />
+              <span>{t.save}</span>
+            </Button>
           </>
         }
       />

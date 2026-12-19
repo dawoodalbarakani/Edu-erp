@@ -17,6 +17,7 @@ import {
 import { filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import type { FeePlan, Invoice } from '@/lib/erp/types';
 import { useErp } from '../../store';
+import { useOperationConfirm } from '../../operation-confirm-context';
 
 export function FeePlansTab() {
   const {
@@ -32,6 +33,7 @@ export function FeePlansTab() {
     batchGenerateTermInvoices,
   } = useErp();
 
+  const { confirmOperation } = useOperationConfirm();
   const isAr = language === 'ar';
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<FeePlan | null>(null);
@@ -97,7 +99,7 @@ export function FeePlansTab() {
     setDialogOpen(true);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const annualAmount = Number(form.annualAmount);
     const installmentsCount = Math.max(1, Math.min(12, Number(form.installmentsCount) || 1));
@@ -119,9 +121,21 @@ export function FeePlansTab() {
       active: form.active,
     };
 
-    if (editing) await updateFeePlan(editing.id, payload);
-    else await addFeePlan(payload);
-    setDialogOpen(false);
+    confirmOperation({
+      title: editing
+        ? (isAr ? 'تأكيد تعديل خطة الرسوم' : 'Confirm Fee Plan Update')
+        : (isAr ? 'تأكيد إنشاء خطة رسوم' : 'Confirm New Fee Plan'),
+      description: isAr
+        ? `${editing ? 'حفظ تعديلات' : 'إنشاء'} خطة الرسوم "${payload.nameAr}" (${payload.code})؟`
+        : `${editing ? 'Save changes to' : 'Create'} fee plan "${payload.nameEn}" (${payload.code})?`,
+      confirmLabel: editing ? t.save : t.create,
+      destructive: false,
+      onConfirm: async () => {
+        if (editing) await updateFeePlan(editing.id, payload);
+        else await addFeePlan(payload);
+        setDialogOpen(false);
+      },
+    });
   };
 
   return (
@@ -201,7 +215,19 @@ export function FeePlansTab() {
                         variant="outline"
                         size="sm"
                         disabled={!plan.active}
-                        onClick={() => void batchGenerateTermInvoices(plan.id)}
+                        onClick={() =>
+                          confirmOperation({
+                            title: isAr ? 'تأكيد فوترة الدفعة' : 'Confirm Cohort Billing',
+                            description: isAr
+                              ? `إصدار الفواتير المستحقة تلقائياً لجميع الطلاب المؤهلين ضمن خطة "${plan.nameAr}"؟`
+                              : `Generate missing term invoices for all eligible students on plan "${plan.nameEn}"?`,
+                            confirmLabel: isAr ? 'فوترة الدفعة' : 'Bill Cohort',
+                            destructive: false,
+                            onConfirm: async () => {
+                              await batchGenerateTermInvoices(plan.id);
+                            },
+                          })
+                        }
                         title={isAr ? 'إصدار الفواتير للطلاب المؤهلين' : 'Generate missing invoices for eligible students'}
                       >
                         <Play className="h-3.5 w-3.5" />

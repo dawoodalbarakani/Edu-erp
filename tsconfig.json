@@ -24,6 +24,7 @@
       "@momken/reporting": ["./packages/reporting/src/index.ts"],
       "@momken/messaging": ["./packages/messaging/src/index.ts"],
       "@momken/ui-platform": ["./packages/ui-platform/src/index.ts"],
+      "@momken/ui-platform/schema": ["./packages/ui-platform/src/schema/ui-document.ts"],
       "@momken/sdk": ["./packages/sdk/src/index.ts"],
       "@momken/testing": ["./packages/testing/src/index.ts"],
       "@momken/module-base": ["./modules/base/src/index.ts"],
