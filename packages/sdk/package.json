@@ -10,5 +10,12 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@momken/kernel": "workspace:*",
+    "@momken/metadata": "workspace:*",
+    "@momken/security": "workspace:*",
+    "@momken/ui-platform": "workspace:*",
+    "@momken/workflows": "workspace:*"
   }
 }
