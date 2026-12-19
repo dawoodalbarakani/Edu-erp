@@ -19,4 +19,4 @@ RUN pnpm install --prod --no-frozen-lockfile --filter @manara/worker...
 COPY --from=builder /app/apps/worker/dist ./apps/worker/dist
 RUN chown -R erp:erp /app
 USER erp
-CMD ["node", "--import", "tsx", "apps/worker/dist/apps/worker/src/main.js"]
+CMD ["node", "apps/worker/dist/apps/worker/src/main.js"]
