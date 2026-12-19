@@ -13,6 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@manara/database';
 import type { Request } from 'express';
 import { SecretsVault } from '@momken/configuration';
 import {
@@ -33,7 +34,7 @@ import {
   type IrRecordRule,
 } from '@momken/security';
 import {
-  UiDocumentSchema,
+  uiDocumentSchema,
   validateUiDocumentAgainstModel,
 } from '@momken/ui-platform';
 import { baseModuleManifest } from '@momken/module-base';
@@ -414,7 +415,7 @@ export class MomkenPlatformController {
     @Body() body: unknown,
     @Req() req: ScopedRequest
   ) {
-    const parsed = UiDocumentSchema.safeParse(body);
+    const parsed = uiDocumentSchema.safeParse(body);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues.map((i) => i.message).join('; '));
     }
@@ -472,11 +473,11 @@ export class MomkenPlatformController {
     const publishedSchema = { ...(document.draftSchemaJson as Record<string, unknown>), version: versionNumber, status: 'published' };
     const result = await this.prisma.$transaction(async (tx) => {
       const version = await tx.uiDocumentVersion.create({
-        data: { documentId: document.id, version: versionNumber, schemaJson: publishedSchema, publishedBy: req.user.email, changelog: body?.changelog || '' },
+        data: { documentId: document.id, version: versionNumber, schemaJson: publishedSchema as Prisma.InputJsonValue, publishedBy: req.user.email, changelog: body?.changelog || '' },
       });
       const updated = await tx.uiDocument.update({
         where: { id: document.id },
-        data: { activeVersion: versionNumber, status: 'published', publishedSchemaJson: publishedSchema, draftSchemaJson: null, draftUpdatedAt: null },
+        data: { activeVersion: versionNumber, status: 'published', publishedSchemaJson: publishedSchema as Prisma.InputJsonValue, draftSchemaJson: Prisma.DbNull, draftUpdatedAt: null },
       });
       return { document: updated, version };
     });
@@ -499,7 +500,7 @@ export class MomkenPlatformController {
     if (!version) throw new NotFoundException('UI document version not found.');
     const rolled = await this.prisma.uiDocument.update({
       where: { id: document.id },
-      data: { activeVersion: version.version, status: 'published', publishedSchemaJson: version.schemaJson, draftSchemaJson: null, draftUpdatedAt: null },
+      data: { activeVersion: version.version, status: 'published', publishedSchemaJson: version.schemaJson as Prisma.InputJsonValue, draftSchemaJson: null, draftUpdatedAt: null },
     });
     return { success: true, data: { document: rolled, version }, correlationId: req.correlationId };
   }
