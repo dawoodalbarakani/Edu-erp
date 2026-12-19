@@ -171,7 +171,7 @@ worker.on('failed', async (job, error) => {
     const maxAttempts = Number(job.opts.attempts ?? 1);
     if (job.attemptsMade >= maxAttempts) {
       await prisma.outboxEvent.updateMany({
-        where: { id: String(job.data.eventId), tenantId: String(job.data.tenantId), status: 'processed' },
+        where: { id: String(job.data.eventId), tenantId: String(job.data.tenantId), status: { in: ['processing', 'processed'] } },
         data: { status: 'failed', processedAt: null, nextRetryAt: new Date(), lastError: error.message.slice(0, 2_000) },
       }).catch((updateError) => {
         console.error(JSON.stringify({ level: 'error', event: 'outbox.failure_update_failed', error: String(updateError) }));
