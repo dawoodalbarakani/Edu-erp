@@ -38,7 +38,7 @@ export class JwtAuthGuard implements CanActivate {
         where: { tenantId_userId: { tenantId: payload.tenantId, userId: payload.sub } },
         include: { tenant: { select: { status: true } } },
       });
-      if (!membership || membership.status !== 'active' || membership.tenant.status !== 'active') {
+      if (!membership || membership.status !== 'active' || membership.tenant.status !== 'active' || !membership.roleCodes.includes(payload.role)) {
         throw new UnauthorizedException('Tenant membership is inactive or unavailable.');
       }
       request.user = { ...payload, branchIds: membership.branchIds };
