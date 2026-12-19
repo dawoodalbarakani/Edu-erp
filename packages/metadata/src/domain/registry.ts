@@ -136,6 +136,8 @@ export class MetadataModelRegistry {
       id: `dyn-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`,
       tenantId,
       modelCode,
+      branchId: typeof scope.branchId === 'string' ? scope.branchId : undefined,
+      state: typeof scope.state === 'string' ? scope.state : 'draft',
       data: validated.value,
       createdAt: now,
       updatedAt: now,
