@@ -161,6 +161,11 @@
 [data-radius="balanced"] { --radius: 0.5rem; }
 [data-radius="soft"] { --radius: 0.875rem; }
 
+/* Font Scale Presets */
+[data-font-scale="sm"] { font-size: 14px; }
+[data-font-scale="md"] { font-size: 15px; }
+[data-font-scale="lg"] { font-size: 16px; }
+
 html[dir="rtl"] body {
   font-family: var(--font-ibm-arabic), var(--font-plus-jakarta), system-ui, sans-serif;
   line-height: 1.6;

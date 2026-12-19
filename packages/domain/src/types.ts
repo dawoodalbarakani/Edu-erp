@@ -9,6 +9,10 @@ export type NavSectionId =
   | 'organization'
   | 'admissions'
   | 'students'
+  | 'sis_guardians'
+  | 'sis_behavior'
+  | 'sis_health'
+  | 'sis_documents'
   | 'academics'
   | 'attendance'
   | 'exams'
@@ -16,6 +20,12 @@ export type NavSectionId =
   | 'hr'
   | 'operations'
   | 'communication'
+  | 'core_identity'
+  | 'core_platform'
+  | 'core_config'
+  | 'core_workflows'
+  | 'core_studio'
+  | 'core_observability'
   | 'portals'
   | 'reports'
   | 'settings';
@@ -67,6 +77,10 @@ export interface ThemeSettings {
   radius: RadiusPreset;
   density: TableDensity;
   sidebarCollapsed: boolean;
+  shellLayout?: 'classic-sidebar' | 'compact-rail' | 'top-menubar';
+  pageFrame?: 'fluid' | 'editorial' | 'dense-grid';
+  fontScale?: 'sm' | 'md' | 'lg';
+  customPrimaryHex?: string;
   orgNameEn: string;
   orgNameAr: string;
   logoUrl: string;
@@ -106,6 +120,79 @@ export interface Branch {
   stagesAr: string;
 }
 
+export type AdmissionDocumentCategory =
+  | 'birth_certificate'
+  | 'national_id'
+  | 'transcript'
+  | 'immunization'
+  | 'transfer_letter'
+  | 'photo'
+  | 'other';
+
+export type AdmissionDocumentStatus = 'pending' | 'verified' | 'rejected';
+
+export type GuardianRelationship = 'father' | 'mother' | 'legal_guardian' | 'sibling' | 'other';
+
+export type AdmissionReviewAction =
+  | 'submitted'
+  | 'stage_changed'
+  | 'document_uploaded'
+  | 'document_verified'
+  | 'document_rejected'
+  | 'guardian_linked'
+  | 'guardian_unlinked'
+  | 'score_updated'
+  | 'note_added'
+  | 'decision_approved'
+  | 'decision_rejected'
+  | 'enrolled';
+
+export interface Guardian {
+  id: string;
+  fullNameEn: string;
+  fullNameAr: string;
+  phone: string;
+  email: string;
+  nationalId: string;
+  occupation?: string;
+  emergencyFlag: boolean;
+}
+
+export interface LinkedGuardian {
+  guardianId: string;
+  relationship: GuardianRelationship;
+  isPrimary: boolean;
+  pickupAuthorized: boolean;
+}
+
+export interface AdmissionDocument {
+  id: string;
+  category: AdmissionDocumentCategory;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: string;
+  status: AdmissionDocumentStatus;
+  reviewNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  storageKey?: string;
+  dataUrl?: string;
+}
+
+export interface AdmissionReviewEntry {
+  id: string;
+  timestamp: string;
+  actorName: string;
+  actorRole: SystemRole;
+  action: AdmissionReviewAction;
+  fromStage?: AdmissionStage;
+  toStage?: AdmissionStage;
+  comment: string;
+}
+
 export interface Student {
   id: string;
   studentNo: string;
@@ -125,6 +212,9 @@ export interface Student {
   gpa: number;
   attendanceRate: number;
   busRoute?: string;
+  linkedGuardians?: LinkedGuardian[];
+  admissionApplicantNo?: string;
+  transferredDocumentsCount?: number;
 }
 
 export interface Admission {
@@ -137,10 +227,24 @@ export interface Admission {
   guardianNameEn: string;
   guardianNameAr: string;
   guardianPhone: string;
+  guardianEmail?: string;
   submittedDate: string;
   assessmentScore: number | null;
   stage: AdmissionStage;
   notes: string;
+  gender?: 'male' | 'female';
+  dob?: string;
+  nationality?: string;
+  previousSchool?: string;
+  interviewDate?: string;
+  interviewNotes?: string;
+  reviewerName?: string;
+  decisionReason?: string;
+  applicationFee?: number;
+  documents?: AdmissionDocument[];
+  linkedGuardians?: LinkedGuardian[];
+  reviewHistory?: AdmissionReviewEntry[];
+  enrolledStudentId?: string;
 }
 
 export interface ClassSection {
@@ -222,6 +326,49 @@ export interface ExamScheduleItem {
   status: 'scheduled' | 'completed' | 'grading';
 }
 
+export interface InvoiceInstallment {
+  id: string;
+  sequence: number;
+  labelEn: string;
+  labelAr: string;
+  dueDate: string;
+  amount: number;
+  paidAmount: number;
+  status: InvoiceStatus;
+}
+
+export interface FeePlan {
+  id: string;
+  code: string;
+  branchId: string;
+  gradeLevel: string;
+  category: 'tuition' | 'transport' | 'books' | 'activity' | 'registration';
+  nameEn: string;
+  nameAr: string;
+  annualAmount: number;
+  installmentsCount: number;
+  term: string;
+  autoGenerateOnEnroll: boolean;
+  siblingDiscountPercent: number;
+  active: boolean;
+}
+
+export interface PaymentReceipt {
+  id: string;
+  receiptNo: string;
+  invoiceId: string;
+  invoiceNo: string;
+  studentId: string;
+  studentNameEn: string;
+  studentNameAr: string;
+  branchId: string;
+  amount: number;
+  method: 'bank_transfer' | 'mada' | 'cash' | 'card';
+  paidAt: string;
+  reference: string;
+  cashierName: string;
+}
+
 export interface Invoice {
   id: string;
   invoiceNo: string;
@@ -236,6 +383,9 @@ export interface Invoice {
   dueDate: string;
   status: InvoiceStatus;
   term: string;
+  feePlanId?: string;
+  discountReason?: string;
+  installments?: InvoiceInstallment[];
 }
 
 export interface AccountItem {
@@ -257,6 +407,49 @@ export interface JournalEntry {
   creditAccount: string;
   amount: number;
   entryDate: string;
+}
+
+export interface TrialBalanceRow {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  type: AccountItem['type'];
+  debit: number;
+  credit: number;
+  closingDebit: number;
+  closingCredit: number;
+}
+
+export interface IncomeStatementReport {
+  revenues: Array<{ code: string; nameEn: string; nameAr: string; amount: number }>;
+  expenses: Array<{ code: string; nameEn: string; nameAr: string; amount: number }>;
+  totalRevenue: number;
+  totalExpense: number;
+  netSurplus: number;
+}
+
+export type FeeAgingBucketKey = 'current' | 'days_1_30' | 'days_31_60' | 'days_60_plus';
+
+export interface FeeAgingRow {
+  invoiceId: string;
+  invoiceNo: string;
+  studentId: string;
+  studentNameEn: string;
+  studentNameAr: string;
+  branchId: string;
+  dueDate: string;
+  daysOverdue: number;
+  bucket: FeeAgingBucketKey;
+  balance: number;
+}
+
+export interface FeeAgingSummary {
+  current: number;
+  days_1_30: number;
+  days_31_60: number;
+  days_60_plus: number;
+  totalReceivable: number;
+  rows: FeeAgingRow[];
 }
 
 export interface StaffMember {

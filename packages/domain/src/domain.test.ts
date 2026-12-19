@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  allocatePaymentToInstallments,
+  buildInstallmentSchedule,
   calculateAttendanceSummary,
   calculateGradeTotal,
   calculateInvoiceBalance,
@@ -8,20 +10,37 @@ import {
   calculateNetSalary,
   calculateWeightedGpa,
   canAccessSection,
+  computeAdmissionChecklist,
   computeExecutiveKpis,
+  computeFeeAgingReport,
+  computeIncomeStatement,
   computeInvoiceStatus,
+  computeTrialBalance,
+  detectPotentialSiblingLinks,
   detectTimetableConflict,
   escapeCsvCell,
   filterByBranch,
+  findMatchingGuardians,
   generateSystemAlerts,
   getNextGradeLevel,
+  hasExistingEnrolledSibling,
   hasModulePermission,
+  isSafePreviewDataUrl,
   isSafeUrl,
+  linkGuardianToList,
+  matchFeePlansForEnrollment,
   sanitizeCodeId,
+  sanitizeUploadFileName,
+  unlinkGuardianFromList,
+  validateAdmissionTransition,
   validateDoubleEntryBalance,
+  validateUploadFile,
 } from './domain';
 import {
+  INITIAL_ACCOUNTS,
   INITIAL_ADMISSIONS,
+  INITIAL_FEE_PLANS,
+  INITIAL_GUARDIANS,
   INITIAL_INVOICES,
   INITIAL_JOURNAL,
   INITIAL_ROLE_MATRIX,
@@ -83,7 +102,7 @@ test('payroll net salary deducts absence penalty cleanly', () => {
 
 test('branch filtering and executive KPI aggregation respect active branch', () => {
   const riyadhStudents = filterByBranch(INITIAL_STUDENTS, 'br-riyadh');
-  assert.equal(riyadhStudents.length, 4);
+  assert.equal(riyadhStudents.length, 5);
   const kpis = computeExecutiveKpis({
     students: INITIAL_STUDENTS,
     admissions: INITIAL_ADMISSIONS,
@@ -176,4 +195,132 @@ test('automated alert generator surfaces overdue fees, low attendance, and low s
   assert.ok(alerts.some((a) => a.category === 'overdue_fee'));
   assert.ok(alerts.some((a) => a.category === 'low_attendance'));
   assert.ok(alerts.some((a) => a.category === 'low_stock'));
+});
+
+test('admission workflow enforces valid stage transitions and reopen rules', () => {
+  assert.equal(validateAdmissionTransition('inquiry', 'assessment').allowed, true);
+  assert.equal(validateAdmissionTransition('inquiry', 'enrolled').allowed, false);
+  assert.equal(validateAdmissionTransition('interview', 'approved').allowed, true);
+  assert.equal(validateAdmissionTransition('approved', 'enrolled').allowed, true);
+  assert.equal(validateAdmissionTransition('enrolled', 'rejected').allowed, false);
+  assert.equal(validateAdmissionTransition('rejected', 'inquiry').allowed, true);
+  assert.equal(validateAdmissionTransition('inquiry', 'inquiry').allowed, false);
+});
+
+test('document upload validator blocks unsafe types, oversized files, and traversal names', () => {
+  const okPdf = validateUploadFile({ name: '../../transcript.pdf', type: 'application/pdf', size: 120_000 });
+  assert.equal(okPdf.valid, true);
+  assert.equal(okPdf.sanitizedName, 'transcript.pdf');
+
+  const badMime = validateUploadFile({ name: 'shell.svg', type: 'image/svg+xml', size: 5000 });
+  assert.equal(badMime.valid, false);
+  assert.equal(badMime.error, 'invalid_type');
+
+  const badExt = validateUploadFile({ name: 'payload.exe', type: 'application/pdf', size: 5000 });
+  assert.equal(badExt.valid, false);
+  assert.equal(badExt.error, 'invalid_extension');
+
+  const tooBig = validateUploadFile({ name: 'scan.png', type: 'image/png', size: 6 * 1024 * 1024 });
+  assert.equal(tooBig.valid, false);
+  assert.equal(tooBig.error, 'too_large');
+
+  assert.equal(sanitizeUploadFileName('..\\..\\my doc?.pdf'), 'my_doc_.pdf');
+  assert.equal(isSafePreviewDataUrl('data:application/pdf;base64,JVBERi0='), true);
+  assert.equal(isSafePreviewDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false);
+  assert.equal(isSafePreviewDataUrl('javascript:alert(1)'), false);
+});
+
+test('admission checklist evaluates readiness accurately across seeded applicants', () => {
+  const readyApp = INITIAL_ADMISSIONS[0];
+  const readyChecklist = computeAdmissionChecklist(readyApp);
+  assert.equal(readyChecklist.verifiedRequiredCount, 4);
+  assert.equal(readyChecklist.hasPrimaryGuardian, true);
+  assert.equal(readyChecklist.readyForApproval, true);
+  assert.equal(readyChecklist.readyForEnrollment, true);
+  assert.equal(readyChecklist.completionPercent, 100);
+
+  const partialApp = INITIAL_ADMISSIONS[2];
+  const partialChecklist = computeAdmissionChecklist(partialApp);
+  assert.equal(partialChecklist.readyForApproval, false);
+  assert.equal(partialChecklist.rejectedDocCount, 1);
+  assert.ok(partialChecklist.missingCategories.includes('transcript'));
+});
+
+test('guardian linking enforces single primary guardian and detects sibling matches', () => {
+  const first = linkGuardianToList([], { guardianId: 'grd-001', relationship: 'father', isPrimary: false, pickupAuthorized: true });
+  assert.equal(first.length, 1);
+  assert.equal(first[0].isPrimary, true);
+
+  const second = linkGuardianToList(first, { guardianId: 'grd-013', relationship: 'mother', isPrimary: true, pickupAuthorized: true });
+  assert.equal(second.length, 2);
+  assert.equal(second.filter((g) => g.isPrimary).length, 1);
+  assert.equal(second.find((g) => g.guardianId === 'grd-013')?.isPrimary, true);
+
+  const afterUnlink = unlinkGuardianFromList(second, 'grd-013');
+  assert.equal(afterUnlink.length, 1);
+  assert.equal(afterUnlink[0].isPrimary, true);
+  assert.equal(afterUnlink[0].guardianId, 'grd-001');
+
+  const searchHits = findMatchingGuardians(INITIAL_GUARDIANS, '412 8831');
+  assert.equal(searchHits.length, 1);
+  assert.equal(searchHits[0].id, 'grd-001');
+
+  const siblingApp = INITIAL_ADMISSIONS[3];
+  const suggested = detectPotentialSiblingLinks(INITIAL_GUARDIANS, siblingApp.guardianPhone, siblingApp.guardianEmail);
+  assert.ok(suggested.some((g) => g.id === 'grd-001'));
+});
+
+test('installment schedules distribute amounts accurately and allocate payments FIFO', () => {
+  const schedule = buildInstallmentSchedule(10000, 3, '2026-12-01', 0, '2026-12-19', 'test');
+  assert.equal(schedule.length, 3);
+  assert.equal(schedule.reduce((s, i) => s + i.amount, 0), 10000);
+  assert.equal(schedule[0].status, 'overdue');
+  assert.equal(schedule[1].dueDate, '2027-02-01');
+
+  const afterPartial = allocatePaymentToInstallments(schedule, 5000, '2026-12-19');
+  assert.equal(afterPartial[0].status, 'paid');
+  assert.equal(afterPartial[1].status, 'partial');
+  assert.equal(afterPartial[2].status, 'unpaid');
+});
+
+test('enrollment fee plan matching and sibling discount detection resolve branch-specific plans', () => {
+  const riyadhPlans = matchFeePlansForEnrollment(INITIAL_FEE_PLANS, 'br-riyadh', 'Grade 10');
+  assert.equal(riyadhPlans.length, 1);
+  assert.equal(riyadhPlans[0].id, 'fp-ruh-high');
+
+  const fallbackPlans = matchFeePlansForEnrollment(INITIAL_FEE_PLANS, 'br-dammam', 'Grade 6');
+  assert.equal(fallbackPlans.length, 1);
+  assert.equal(fallbackPlans[0].id, 'fp-all-default');
+
+  const siblingHit = hasExistingEnrolledSibling(
+    INITIAL_STUDENTS,
+    [{ guardianId: 'grd-001', relationship: 'father', isPrimary: true, pickupAuthorized: true }]
+  );
+  assert.equal(siblingHit, true);
+
+  const nonSibling = hasExistingEnrolledSibling(
+    INITIAL_STUDENTS,
+    [{ guardianId: 'grd-999', relationship: 'father', isPrimary: true, pickupAuthorized: true }]
+  );
+  assert.equal(nonSibling, false);
+});
+
+test('trial balance, income statement, and fee aging reports balance and categorize buckets accurately', () => {
+  const tb = computeTrialBalance(INITIAL_ACCOUNTS, INITIAL_JOURNAL, 'all');
+  assert.equal(tb.isBalanced, true);
+  assert.equal(tb.totalDebit, tb.totalCredit);
+  assert.ok(tb.totalDebit > 10_000_000);
+
+  const pnl = computeIncomeStatement(tb.rows);
+  assert.ok(pnl.totalRevenue > pnl.totalExpense);
+  assert.equal(pnl.netSurplus, Math.round((pnl.totalRevenue - pnl.totalExpense) * 100) / 100);
+
+  const aging = computeFeeAgingReport(INITIAL_INVOICES, '2026-12-19', 'all');
+  assert.ok(aging.current > 0);
+  assert.ok(aging.days_1_30 > 0);
+  assert.ok(aging.days_31_60 > 0);
+  assert.equal(
+    aging.totalReceivable,
+    Math.round((aging.current + aging.days_1_30 + aging.days_31_60 + aging.days_60_plus) * 100) / 100
+  );
 });

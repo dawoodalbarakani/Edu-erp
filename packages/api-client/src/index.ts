@@ -143,4 +143,70 @@ export const erpApi = {
     remove: (id: string) =>
       apiRequest<{ deleted: true; id: string }>(`${modulePath}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   }),
+  sis: {
+    getStudent360: (studentId: string) => apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/360`),
+    listGuardians: () => apiRequest<Record<string, unknown>[]>('/sis/guardians'),
+    createGuardian: (payload: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/sis/guardians', { method: 'POST', body: JSON.stringify(payload) }),
+    linkGuardian: (studentId: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/guardians`, { method: 'POST', body: JSON.stringify(payload) }),
+    unlinkGuardian: (studentId: string, guardianId: string) =>
+      apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/guardians/${encodeURIComponent(guardianId)}`, { method: 'DELETE' }),
+    listBehavior: (studentId?: string) => apiRequest<Record<string, unknown>[]>(`/sis/behavior${buildQueryString({ studentId })}`),
+    createBehavior: (payload: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/sis/behavior', { method: 'POST', body: JSON.stringify(payload) }),
+    updateBehaviorStatus: (id: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/sis/behavior/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    createCounselorNote: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/sis/counselor-notes', { method: 'POST', body: JSON.stringify(payload) }),
+    upsertHealthProfile: (studentId: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/health`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    logClinicVisit: (payload: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/sis/clinic-visits', { method: 'POST', body: JSON.stringify(payload) }),
+    addVaccination: (payload: Record<string, unknown>) => apiRequest<Record<string, unknown>>('/sis/vaccinations', { method: 'POST', body: JSON.stringify(payload) }),
+    updateClearance: (studentId: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/clearance`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    addDocument: (studentId: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/sis/students/${encodeURIComponent(studentId)}/documents`, { method: 'POST', body: JSON.stringify(payload) }),
+    verifyDocument: (docId: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/sis/documents/${encodeURIComponent(docId)}/verify`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  },
+  core: {
+    getSnapshot: () => apiRequest<Record<string, unknown>>('/core/snapshot'),
+    toggleModule: (code: string, isActive: boolean) =>
+      apiRequest<Record<string, unknown>>(`/core/modules/${encodeURIComponent(code)}`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+    updateNavigation: (id: string, patch: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/core/navigation/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+    toggleAction: (id: string, isActive: boolean) =>
+      apiRequest<Record<string, unknown>>(`/core/actions/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ isActive }) }),
+    saveUser: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/users', { method: 'PUT', body: JSON.stringify(payload) }),
+    saveGroup: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/groups', { method: 'PUT', body: JSON.stringify(payload) }),
+    setRolePermission: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/permissions/role', { method: 'PATCH', body: JSON.stringify(payload) }),
+    revokeSession: (sessionId: string) =>
+      apiRequest<Record<string, unknown>>(`/core/sessions/${encodeURIComponent(sessionId)}/revoke`, { method: 'POST' }),
+    updateSecurityPolicy: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/security-policy', { method: 'PATCH', body: JSON.stringify(payload) }),
+    saveSequence: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/sequences', { method: 'PUT', body: JSON.stringify(payload) }),
+    allocateSequence: (key: string, branchCode?: string) =>
+      apiRequest<Record<string, unknown>>(`/core/sequences/${encodeURIComponent(key)}/allocate`, { method: 'POST', body: JSON.stringify({ branchCode }) }),
+    saveConfig: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/configs', { method: 'PUT', body: JSON.stringify(payload) }),
+    saveVariable: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/variables', { method: 'PUT', body: JSON.stringify(payload) }),
+    saveLocalization: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/localization', { method: 'PUT', body: JSON.stringify(payload) }),
+    saveMessage: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/messages', { method: 'PUT', body: JSON.stringify(payload) }),
+    saveWorkflow: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/workflows', { method: 'PUT', body: JSON.stringify(payload) }),
+    decideApproval: (id: string, payload: { decision: 'approved' | 'rejected'; comment: string }) =>
+      apiRequest<Record<string, unknown>>(`/core/approvals/${encodeURIComponent(id)}/decide`, { method: 'POST', body: JSON.stringify(payload) }),
+    updatePrintTemplate: (code: string, payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(`/core/print-templates/${encodeURIComponent(code)}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+    saveNotificationRule: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/notification-rules', { method: 'PUT', body: JSON.stringify(payload) }),
+    batchDryRun: (payload: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>('/core/batch-io/dry-run', { method: 'POST', body: JSON.stringify(payload) }),
+  },
 };

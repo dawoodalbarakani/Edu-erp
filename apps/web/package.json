@@ -12,7 +12,9 @@
   "dependencies": {
     "@manara/api-client": "workspace:*",
     "@manara/contracts": "workspace:*",
+    "@manara/core": "workspace:*",
     "@manara/domain": "workspace:*",
+    "@manara/sis": "workspace:*",
     "@manara/ui": "workspace:*",
     "@tanstack/react-query": "^5.72.0",
     "i18next": "^24.2.3",

@@ -1,0 +1,32 @@
+name: Momken ERP CI
+
+on:
+  push:
+    branches: [main, feat/erp-core-platform, rebuild/nextjs-react19]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck workspace
+        run: npm run typecheck
+      - name: Lint workspace
+        run: npm run lint
+      - name: Run unit & architecture tests
+        run: |
+          npm test
+          npx tsx --test packages/metadata/src/metadata.test.ts packages/security/src/security.test.ts packages/kernel/src/kernel.test.ts packages/configuration/src/configuration.test.ts packages/workflows/src/workflows.test.ts packages/documents/src/documents.test.ts packages/reporting/src/reporting.test.ts packages/ui-platform/src/ui-platform.test.ts modules/school/src/school-module.test.ts
+      - name: Validate CLI & module manifests
+        run: |
+          npx tsx apps/cli/src/main.ts doctor
+          npx tsx apps/cli/src/main.ts module validate
+      - name: Build web frontend
+        run: npm run build

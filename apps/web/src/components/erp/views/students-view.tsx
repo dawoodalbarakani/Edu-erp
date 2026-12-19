@@ -2,20 +2,21 @@
 
 import * as React from 'react';
 import { ArrowRightLeft, ArrowUpCircle, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog, Dialog, DialogContent, Drawer, Input, Label, NativeSelect, PageHeader, StatusText, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
-import { calculateGradeTotal, calculateInvoiceBalance, filterByBranch, formatCurrency, formatNumber, getNextGradeLevel } from '@/lib/erp/domain';
+import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText } from '@/components/ui/primitives';
+import { filterByBranch, formatNumber, getNextGradeLevel } from '@/lib/erp/domain';
 import type { Student } from '@/lib/erp/types';
 import { DataTable, type DataColumn } from '../data-table';
 import { useErp } from '../store';
+import { SisSubnav } from '@/modules/sis/components/sis-subnav';
+import { Student360Page } from '@/modules/sis/components/student-360-page';
 
 export function StudentsView() {
   const {
-    language, t, organization, branches, students, grades, invoices, selectedBranchId,
-    addStudent, updateStudent, transferStudent, promoteStudent, promoteActiveStudentsInBranch, deleteStudent,
+    language, t, branches, students, selectedBranchId, selectedStudent360Id, setSelectedStudent360Id, openStudent360,
+    addStudent, updateStudent, transferStudent, promoteActiveStudentsInBranch, deleteStudent,
   } = useErp();
 
   const [statusFilter, setStatusFilter] = React.useState<string>('all');
-  const [selectedStudent, setSelectedStudent] = React.useState<Student | null>(null);
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingStudent, setEditingStudent] = React.useState<Student | null>(null);
   const [transferTarget, setTransferTarget] = React.useState<Student | null>(null);
@@ -26,7 +27,7 @@ export function StudentsView() {
   const [form, setForm] = React.useState({
     nameAr: '', nameEn: '', branchId: branches[0]?.id || 'br-riyadh', gradeLevel: 'Grade 10', section: '10-A',
     guardianNameAr: '', guardianNameEn: '', guardianPhone: '', guardianEmail: '',
-    gender: 'male' as 'male' | 'female', status: 'active' as Student['status'],
+    gender: 'male' as 'male' | 'female', status: 'active' as Student['status'], autoGenerateInvoices: true,
   });
 
   const scoped = React.useMemo(() => {
@@ -44,7 +45,7 @@ export function StudentsView() {
     setForm({
       nameAr: '', nameEn: '', branchId: selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId,
       gradeLevel: 'Grade 10', section: '10-A', guardianNameAr: '', guardianNameEn: '',
-      guardianPhone: '', guardianEmail: '', gender: 'male', status: 'active',
+      guardianPhone: '', guardianEmail: '', gender: 'male', status: 'active', autoGenerateInvoices: true,
     });
     setFormOpen(true);
   };
@@ -54,7 +55,7 @@ export function StudentsView() {
     setForm({
       nameAr: s.nameAr, nameEn: s.nameEn, branchId: s.branchId, gradeLevel: s.gradeLevel, section: s.section,
       guardianNameAr: s.guardianNameAr, guardianNameEn: s.guardianNameEn, guardianPhone: s.guardianPhone,
-      guardianEmail: s.guardianEmail, gender: s.gender, status: s.status,
+      guardianEmail: s.guardianEmail, gender: s.gender, status: s.status, autoGenerateInvoices: false,
     });
     setFormOpen(true);
   };
@@ -71,14 +72,14 @@ export function StudentsView() {
       id: 'actions', header: t.actions, align: 'end',
       cell: (r) => (
         <div className="inline-flex items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setSelectedStudent(r)} aria-label={t.students.viewProfile}><Eye className="h-3.5 w-3.5" /></Button>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openStudent360(r.id)} aria-label={t.students.viewProfile}><Eye className="h-3.5 w-3.5" /></Button>
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(r)} aria-label={t.edit}><Pencil className="h-3.5 w-3.5" /></Button>
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setTransferTarget(r); setTransferForm({ branchId: branches.find((b) => b.id !== r.branchId)?.id || r.branchId, section: r.section }); }} aria-label={language === 'ar' ? 'نقل فرع' : 'Transfer'}><ArrowRightLeft className="h-3.5 w-3.5" /></Button>
           <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setDeleteTarget(r)} aria-label={t.delete}><Trash2 className="h-3.5 w-3.5" /></Button>
         </div>
       ),
     },
-  ], [branchName, branches, language, t]);
+  ], [branchName, branches, language, openStudent360, t]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +92,7 @@ export function StudentsView() {
       gender: form.gender, dob: editingStudent?.dob || '2011-05-15', status: form.status,
     };
     if (editingStudent) await updateStudent(editingStudent.id, payload);
-    else await addStudent(payload);
+    else await addStudent(payload, { autoGenerateInvoices: form.autoGenerateInvoices });
     setFormOpen(false);
   };
 
@@ -102,8 +103,18 @@ export function StudentsView() {
     setTransferTarget(null);
   };
 
-  const studentGrades = selectedStudent ? grades.filter((g) => g.studentId === selectedStudent.id) : [];
-  const studentInvoices = selectedStudent ? invoices.filter((i) => i.studentId === selectedStudent.id) : [];
+  if (selectedStudent360Id) {
+    return (
+      <div className="space-y-6">
+        <SisSubnav />
+        <Student360Page
+          studentId={selectedStudent360Id}
+          onBack={() => setSelectedStudent360Id(null)}
+          onSelectStudent={(id) => openStudent360(id)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -117,57 +128,13 @@ export function StudentsView() {
           </>
         }
       />
+      <SisSubnav />
       <DataTable
         data={scoped} columns={columns} searchPlaceholder={t.students.search}
         searchAccessor={(r) => `${r.nameAr} ${r.nameEn} ${r.studentNo} ${r.guardianNameAr} ${r.guardianNameEn}`}
-        onRowClick={(r) => setSelectedStudent(r)} exportFilename="manara-students"
+        onRowClick={(r) => openStudent360(r.id)} exportFilename="manara-students"
         toolbarRight={<div className="w-36"><NativeSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-8 text-xs"><option value="all">{t.filterAll}</option><option value="active">{t.students.active}</option><option value="graduated">{t.students.graduated}</option><option value="transferred">{t.students.transferred}</option><option value="inactive">{t.students.inactive}</option></NativeSelect></div>}
       />
-      <Drawer open={Boolean(selectedStudent)} onOpenChange={(open) => !open && setSelectedStudent(null)} title={selectedStudent ? (language === 'ar' ? selectedStudent.nameAr : selectedStudent.nameEn) : ''} description={selectedStudent ? `${selectedStudent.studentNo} · ${selectedStudent.gradeLevel}` : ''}>
-        {selectedStudent ? (
-          <div className="space-y-5">
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" onClick={() => openEdit(selectedStudent)}><Pencil className="h-3.5 w-3.5" /><span>{t.edit}</span></Button>
-              <Button variant="outline" size="sm" onClick={() => { setTransferTarget(selectedStudent); setTransferForm({ branchId: branches.find((b) => b.id !== selectedStudent.branchId)?.id || selectedStudent.branchId, section: selectedStudent.section }); }}><ArrowRightLeft className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'نقل لفرع آخر' : 'Transfer Branch'}</span></Button>
-              {selectedStudent.status === 'active' ? (
-                <Button variant="outline" size="sm" onClick={() => { void promoteStudent(selectedStudent.id); setSelectedStudent(null); }}>
-                  <ArrowUpCircle className="h-3.5 w-3.5" />
-                  <span>{language === 'ar' ? `ترفيع (${getNextGradeLevel(selectedStudent.gradeLevel)})` : `Promote → ${getNextGradeLevel(selectedStudent.gradeLevel)}`}</span>
-                </Button>
-              ) : null}
-            </div>
-            <Tabs defaultValue="overview">
-              <TabsList><TabsTrigger value="overview">{t.students.tabsOverview}</TabsTrigger><TabsTrigger value="academic">{t.students.tabsAcademic}</TabsTrigger><TabsTrigger value="finance">{t.students.tabsFinance}</TabsTrigger></TabsList>
-              <TabsContent value="overview" className="space-y-4">
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div className="rounded-md border border-border p-3.5"><div className="text-xs text-muted-foreground">{t.students.gpa}</div><div className="text-xl font-semibold tabular-nums mt-0.5">{formatNumber(selectedStudent.gpa, language, 2)}</div></div>
-                  <div className="rounded-md border border-border p-3.5"><div className="text-xs text-muted-foreground">{t.students.attendance}</div><div className="text-xl font-semibold tabular-nums mt-0.5">{formatNumber(selectedStudent.attendanceRate, language, 1)}%</div></div>
-                </div>
-                <div className="rounded-md border border-border divide-y divide-border text-sm">
-                  <div className="flex justify-between px-4 py-2.5"><span className="text-muted-foreground">{t.branch}</span><span className="font-medium">{branchName(selectedStudent.branchId)}</span></div>
-                  <div className="flex justify-between px-4 py-2.5"><span className="text-muted-foreground">{t.students.guardian}</span><span className="font-medium">{language === 'ar' ? selectedStudent.guardianNameAr : selectedStudent.guardianNameEn}</span></div>
-                  <div className="flex justify-between px-4 py-2.5"><span className="text-muted-foreground">{t.students.phone}</span><span dir="ltr" className="tabular-nums">{selectedStudent.guardianPhone}</span></div>
-                  <div className="flex justify-between px-4 py-2.5"><span className="text-muted-foreground">{t.students.email}</span><span dir="ltr">{selectedStudent.guardianEmail}</span></div>
-                </div>
-              </TabsContent>
-              <TabsContent value="academic">
-                {studentGrades.length === 0 ? <p className="text-sm text-muted-foreground py-6 text-center">{t.noData}</p> : (
-                  <div className="rounded-md border border-border overflow-hidden">
-                    <table className="w-full text-sm"><thead className="bg-muted/40 border-b border-border text-xs text-muted-foreground"><tr><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'المقرر' : 'Subject'}</th><th className="px-4 py-2 text-end font-medium">{t.exams.totalScore}</th></tr></thead><tbody className="divide-y divide-border">{studentGrades.map((g) => (<tr key={g.id}><td className="px-4 py-2.5">{language === 'ar' ? g.subjectAr : g.subjectEn}</td><td className="px-4 py-2.5 text-end font-medium tabular-nums">{formatNumber(calculateGradeTotal(g), language, 1)} / 100</td></tr>))}</tbody></table>
-                  </div>
-                )}
-              </TabsContent>
-              <TabsContent value="finance">
-                {studentInvoices.length === 0 ? <p className="text-sm text-muted-foreground py-6 text-center">{t.noData}</p> : (
-                  <div className="rounded-md border border-border overflow-hidden">
-                    <table className="w-full text-sm"><thead className="bg-muted/40 border-b border-border text-xs text-muted-foreground"><tr><th className="px-4 py-2 text-start font-medium">{t.finance.invoiceNo}</th><th className="px-4 py-2 text-end font-medium">{t.finance.balance}</th><th className="px-4 py-2 text-start font-medium">{t.status}</th></tr></thead><tbody className="divide-y divide-border">{studentInvoices.map((inv) => (<tr key={inv.id}><td dir="ltr" className="px-4 py-2.5 font-mono text-xs text-start">{inv.invoiceNo}</td><td className="px-4 py-2.5 text-end tabular-nums">{formatCurrency(calculateInvoiceBalance(inv), organization.currency, language)}</td><td className="px-4 py-2.5"><StatusText tone={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'danger' : 'warning'} label={t.finance.statuses[inv.status]} /></td></tr>))}</tbody></table>
-                  </div>
-                )}
-              </TabsContent>
-            </Tabs>
-          </div>
-        ) : null}
-      </Drawer>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent title={editingStudent ? (language === 'ar' ? 'تعديل بيانات الطالب' : 'Edit Student Record') : t.students.formTitle}>
@@ -184,6 +151,20 @@ export function StudentsView() {
               <div><Label>{t.students.phone}</Label><Input dir="ltr" value={form.guardianPhone} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} /></div>
               <div><Label>{t.students.email}</Label><Input dir="ltr" type="email" value={form.guardianEmail} onChange={(e) => setForm({ ...form, guardianEmail: e.target.value })} /></div>
             </div>
+            {!editingStudent ? (
+              <label className="inline-flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={form.autoGenerateInvoices}
+                  onChange={(e) => setForm({ ...form, autoGenerateInvoices: e.target.checked })}
+                />
+                <span>
+                  {language === 'ar'
+                    ? 'إصدار فواتير الرسوم والأقساط تلقائياً حسب خطة الصف والفرع (مع تطبيق خصم الإخوة إن وجد)'
+                    : 'Auto-generate term fee invoice & installments for this branch/grade (with sibling discount)'}
+                </span>
+              </label>
+            ) : null}
             <div className="flex justify-end gap-2 pt-2"><Button variant="outline" type="button" onClick={() => setFormOpen(false)}>{t.cancel}</Button><Button type="submit">{editingStudent ? t.save : t.create}</Button></div>
           </form>
         </DialogContent>

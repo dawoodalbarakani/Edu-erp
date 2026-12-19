@@ -100,6 +100,12 @@ model Branch {
   announcements     Announcement[]
   documents         Document[]
   auditLogs         AuditLog[]
+  behaviorRecords   StudentBehaviorRecord[]
+  counselorNotes    CounselorNote[]
+  healthProfiles    StudentHealthProfile[]
+  vaccinations      StudentVaccination[]
+  clinicVisits      ClinicVisit[]
+  clearances        StudentClearance[]
 
   @@index([organizationId, status])
 }
@@ -430,53 +436,126 @@ model Student {
   scholarships       StudentScholarship[]
   borrowings         Borrowing[]
   transportAssigns   TransportAssignment[]
+  behaviorRecords    StudentBehaviorRecord[]
+  counselorNotes     CounselorNote[]
+  healthProfile      StudentHealthProfile?
+  vaccinations       StudentVaccination[]
+  clinicVisits       ClinicVisit[]
+  clearance          StudentClearance?
 
   @@index([branchId, status])
 }
 
 model Guardian {
-  id            String            @id @default(cuid())
+  id            String              @id @default(cuid())
   fullNameEn    String
   fullNameAr    String
   phone         String
   email         String?
   nationalId    String?
-  emergencyFlag Boolean           @default(false)
+  occupation    String?
+  emergencyFlag Boolean             @default(false)
   students      StudentGuardian[]
-  createdAt     DateTime          @default(now())
+  admissions    AdmissionGuardian[]
+  createdAt     DateTime            @default(now())
+
+  @@index([phone])
+  @@index([email])
 }
 
 model StudentGuardian {
-  studentId    String
-  guardianId   String
-  relationship String
-  isPrimary    Boolean  @default(false)
-  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  guardian     Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+  studentId        String
+  guardianId       String
+  relationship     String
+  isPrimary        Boolean  @default(false)
+  pickupAuthorized Boolean  @default(true)
+  student          Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian         Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
 
   @@id([studentId, guardianId])
 }
 
 model Admission {
-  id              String     @id @default(cuid())
-  applicantNo     String     @unique
-  branchId        String
-  branch          Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  targetGradeId   String
-  targetGrade     GradeLevel @relation(fields: [targetGradeId], references: [id], onDelete: Restrict)
-  studentNameEn   String
-  studentNameAr   String
-  guardianNameEn  String
-  guardianNameAr  String
-  guardianPhone   String
-  assessmentScore Decimal?   @db.Decimal(5, 2)
-  applicationFee  Decimal    @default(0) @db.Decimal(14, 2)
-  stage           String     @default("inquiry")
-  notes           String     @default("")
-  submittedAt     DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  id                String               @id @default(cuid())
+  applicantNo       String               @unique
+  branchId          String
+  branch            Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  targetGradeId     String
+  targetGrade       GradeLevel           @relation(fields: [targetGradeId], references: [id], onDelete: Restrict)
+  studentNameEn     String
+  studentNameAr     String
+  gender            String               @default("male")
+  dateOfBirth       DateTime?
+  nationality       String               @default("")
+  previousSchool    String               @default("")
+  guardianNameEn    String
+  guardianNameAr    String
+  guardianPhone     String
+  guardianEmail     String               @default("")
+  assessmentScore   Decimal?             @db.Decimal(5, 2)
+  interviewDate     DateTime?
+  interviewNotes    String               @default("")
+  applicationFee    Decimal              @default(0) @db.Decimal(14, 2)
+  stage             String               @default("inquiry")
+  decisionReason    String               @default("")
+  enrolledStudentId String?              @unique
+  notes             String               @default("")
+  submittedAt       DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  documents         AdmissionDocument[]
+  guardians         AdmissionGuardian[]
+  reviewLogs        AdmissionReviewLog[]
 
   @@index([branchId, stage])
+}
+
+model AdmissionDocument {
+  id               String    @id @default(cuid())
+  admissionId      String
+  admission        Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  category         String
+  title            String
+  fileName         String
+  mimeType         String
+  sizeBytes        Int
+  storageKey       String
+  sha256Hash       String?
+  status           String    @default("pending")
+  reviewNote       String    @default("")
+  uploadedByUserId String?
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([admissionId, status])
+}
+
+model AdmissionGuardian {
+  admissionId      String
+  guardianId       String
+  relationship     String
+  isPrimary        Boolean   @default(false)
+  pickupAuthorized Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  admission        Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  guardian         Guardian  @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+
+  @@id([admissionId, guardianId])
+}
+
+model AdmissionReviewLog {
+  id          String    @id @default(cuid())
+  admissionId String
+  admission   Admission @relation(fields: [admissionId], references: [id], onDelete: Cascade)
+  actorUserId String?
+  actorName   String    @default("System")
+  action      String
+  fromStage   String?
+  toStage     String?
+  comment     String    @default("")
+  createdAt   DateTime  @default(now())
+
+  @@index([admissionId, createdAt])
 }
 
 model Enrollment {
@@ -509,14 +588,143 @@ model StudentTransfer {
 }
 
 model StudentDocument {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   studentId  String
-  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId   String    @default("")
   title      String
+  titleAr    String    @default("")
   category   String
+  mimeType   String    @default("application/pdf")
+  sizeBytes  Int       @default(0)
   storageKey String
-  restricted Boolean  @default(false)
-  createdAt  DateTime @default(now())
+  sha256Hash String?
+  status     String    @default("verified")
+  uploadedBy String    @default("Registrar")
+  verifiedBy String?
+  verifiedAt DateTime?
+  restricted Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+
+  @@index([studentId, status])
+}
+
+model StudentBehaviorRecord {
+  id             String   @id @default(cuid())
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId       String
+  branch         Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  kind           String
+  category       String
+  titleEn        String
+  titleAr        String
+  description    String   @default("")
+  points         Int      @default(0)
+  severity       String   @default("low")
+  actionTaken    String   @default("")
+  parentNotified Boolean  @default(false)
+  recordedBy     String
+  recordedDate   String
+  status         String   @default("open")
+  createdAt      DateTime @default(now())
+
+  @@index([studentId, createdAt])
+  @@index([branchId, kind, status])
+}
+
+model CounselorNote {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  category     String
+  titleEn      String
+  titleAr      String
+  summary      String
+  followUpDate String?
+  confidential Boolean  @default(true)
+  authorName   String
+  authorRole   String
+  createdAt    DateTime @default(now())
+
+  @@index([studentId, createdAt])
+}
+
+model StudentHealthProfile {
+  id                  String   @id @default(cuid())
+  studentId           String   @unique
+  student             Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId            String
+  branch              Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  bloodType           String   @default("Unknown")
+  allergiesEn         String   @default("")
+  allergiesAr         String   @default("")
+  chronicConditionsEn String   @default("")
+  chronicConditionsAr String   @default("")
+  medications         String   @default("")
+  emergencyProtocol   String   @default("")
+  insuranceProvider   String   @default("")
+  lastCheckupDate     String   @default("")
+  updatedAt           DateTime @updatedAt
+}
+
+model StudentVaccination {
+  id               String   @id @default(cuid())
+  studentId        String
+  student          Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId         String
+  branch           Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  vaccineNameEn    String
+  vaccineNameAr    String
+  doseNumber       Int      @default(1)
+  administeredDate String
+  verified         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  @@index([studentId])
+}
+
+model ClinicVisit {
+  id               String   @id @default(cuid())
+  studentId        String
+  student          Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId         String
+  branch           Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  visitDate        String
+  visitTime        String
+  symptomsEn       String
+  symptomsAr       String
+  temperatureC     Float?
+  actionTakenEn    String   @default("")
+  actionTakenAr    String   @default("")
+  guardianNotified Boolean  @default(false)
+  sentHome         Boolean  @default(false)
+  nurseName        String
+  createdAt        DateTime @default(now())
+
+  @@index([studentId, createdAt])
+  @@index([branchId, visitDate])
+}
+
+model StudentClearance {
+  id                String   @id @default(cuid())
+  studentId         String   @unique
+  student           Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId          String
+  branch            Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  academicYear      String   @default("2026-2027")
+  purpose           String   @default("annual_promotion")
+  libraryCleared    Boolean  @default(false)
+  financeCleared    Boolean  @default(false)
+  facilitiesCleared Boolean  @default(false)
+  registrarCleared  Boolean  @default(false)
+  notes             String   @default("")
+  signedOffBy       String?
+  signedOffDate     String?
+  status            String   @default("pending")
+  updatedAt         DateTime @updatedAt
 }
 
 // ============================================================
@@ -1249,7 +1457,12 @@ model ApprovalWorkflow {
   organizationId String
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   code           String            @unique
+  nameEn         String            @default("")
+  nameAr         String            @default("")
   module         String
+  entityType     String            @default("admission")
+  conditionLabel String            @default("")
+  isActive       Boolean           @default(true)
   stepsJson      Json
   requests       ApprovalRequest[]
 }
@@ -1271,8 +1484,14 @@ model Sequence {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   key            String
+  labelEn        String       @default("")
+  labelAr        String       @default("")
   prefix         String
+  pattern        String       @default("{PREFIX}-{YYYY}-{SEQ:4}")
+  padding        Int          @default(4)
   currentValue   Int          @default(0)
+  resetCycle     String       @default("yearly")
+  lastResetKey   String       @default("2026")
 
   @@unique([organizationId, key])
 }
@@ -1287,3 +1506,152 @@ model Configuration {
 
   @@unique([organizationId, key])
 }
+
+model UserGroup {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  nameEn        String
+  nameAr        String
+  descriptionEn String   @default("")
+  descriptionAr String   @default("")
+  branchScope   String[] @default(["all"])
+  permissions   Json
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model SecurityPolicy {
+  id                        String   @id @default(cuid())
+  minPasswordLength         Int      @default(10)
+  requireUppercaseAndSymbol Boolean  @default(true)
+  mfaRequiredForAdmins      Boolean  @default(true)
+  maxFailedAttempts         Int      @default(5)
+  sessionTimeoutMinutes     Int      @default(30)
+  refreshRotationEnabled    Boolean  @default(true)
+  enforceBranchIsolation    Boolean  @default(true)
+  updatedAt                 DateTime @updatedAt
+}
+
+model ErpModule {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  nameEn        String
+  nameAr        String
+  category      String
+  version       String   @default("1.0.0")
+  isCoreLocked  Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  updatedAt     DateTime @updatedAt
+}
+
+model SystemAction {
+  id                   String   @id @default(cuid())
+  code                 String   @unique
+  moduleCode           String
+  actionType           String
+  labelEn              String
+  labelAr              String
+  scope                String   @default("toolbar")
+  requiresConfirmation Boolean  @default(false)
+  auditable            Boolean  @default(true)
+  isActive             Boolean  @default(true)
+}
+
+model GlobalVariable {
+  id             String   @id @default(cuid())
+  key            String   @unique
+  labelEn        String
+  labelAr        String
+  value          String
+  branchOverride Json?
+  updatedAt      DateTime @updatedAt
+}
+
+model LocalizationOverride {
+  id         String   @id @default(cuid())
+  key        String   @unique
+  moduleCode String
+  en         String
+  ar         String
+  updatedAt  DateTime @updatedAt
+}
+
+model SystemMessage {
+  id         String   @id @default(cuid())
+  code       String   @unique
+  severity   String   @default("info")
+  moduleCode String
+  titleEn    String
+  titleAr    String
+  bodyEn     String
+  bodyAr     String
+  updatedAt  DateTime @updatedAt
+}
+
+model PrintTemplate {
+  id                 String   @id @default(cuid())
+  code               String   @unique
+  nameEn             String
+  nameAr             String
+  paperSize          String   @default("A4")
+  orientation        String   @default("portrait")
+  marginMm           Int      @default(16)
+  showOrgHeader      Boolean  @default(true)
+  showQrVerification Boolean  @default(true)
+  showWatermark      Boolean  @default(false)
+  watermarkText      String   @default("")
+  footerNoteEn       String   @default("")
+  footerNoteAr       String   @default("")
+  accentHex          String   @default("#1d4ed8")
+  updatedAt          DateTime @updatedAt
+}
+
+model NotificationRule {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  eventKey  String
+  nameEn    String
+  nameAr    String
+  channels  String[] @default(["in_app"])
+  subjectEn String
+  subjectAr String
+  bodyEn    String
+  bodyAr    String
+  isActive  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model BatchIoJob {
+  id         String   @id @default(cuid())
+  jobNo      String   @unique
+  direction  String
+  entityType String
+  format     String
+  fileName   String
+  totalRows  Int      @default(0)
+  validRows  Int      @default(0)
+  errorRows  Int      @default(0)
+  status     String   @default("dry_run")
+  actorName  String
+  branchId   String   @default("all")
+  errorsJson Json?
+  createdAt  DateTime @default(now())
+}
+
+model SystemLog {
+  id            String   @id @default(cuid())
+  level         String   @default("info")
+  moduleCode    String
+  correlationId String
+  method        String
+  path          String
+  statusCode    Int
+  durationMs    Int      @default(0)
+  branchId      String   @default("all")
+  message       String
+  createdAt     DateTime @default(now())
+
+  @@index([level, createdAt])
+  @@index([moduleCode, createdAt])
+}
+

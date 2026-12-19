@@ -30,4 +30,18 @@ export class HealthController {
       },
     };
   }
+
+  @Get('live')
+  live() {
+    return { status: 'alive', service: 'momken-erp-api', timestamp: new Date().toISOString() };
+  }
+
+  @Get('ready')
+  async ready() {
+    const status = await this.check();
+    return {
+      ready: status.checks.database !== 'down',
+      ...status,
+    };
+  }
 }

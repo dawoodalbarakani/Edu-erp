@@ -11,7 +11,7 @@ import { useErp } from '../store';
 export function DashboardView() {
   const {
     language, t, organization, branches, students, admissions, invoices, staff, leaves,
-    purchaseOrders, auditLogs, selectedBranchId, setActiveSection, advanceAdmissionStage,
+    purchaseOrders, auditLogs, selectedBranchId, setActiveSection, convertAdmissionToStudent,
     updateLeaveStatus, approvePurchaseOrder,
   } = useErp();
 
@@ -112,7 +112,7 @@ export function DashboardView() {
                       <div className="text-sm font-medium text-foreground truncate">{language === 'ar' ? adm.nameAr : adm.nameEn}</div>
                       <div className="text-xs text-muted-foreground">{language === 'ar' ? 'قبول جاهز للقيد' : 'Approved applicant'} · <span dir="ltr">{adm.targetGrade}</span></div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => void advanceAdmissionStage(adm.id, 'enrolled')}>{t.approve}</Button>
+                    <Button variant="outline" size="sm" onClick={() => void convertAdmissionToStudent(adm.id)}>{t.admissions.enrollAction}</Button>
                   </div>
                 ))}
                 {pendingPos.map((po) => (

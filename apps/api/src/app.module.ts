@@ -8,6 +8,9 @@ import { PrismaService } from './infrastructure/database/prisma.service';
 import { HealthController } from './health/health.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
+import { AdmissionsController } from './modules/admissions.controller';
+import { CoreModule } from './modules/core/core.module';
+import { SisModule } from './modules/sis/sis.module';
 import {
   AcademicsController, AccessControlController, BranchesController, FinanceController,
   HrController, OperationsController, OrganizationController, PlatformController, StudentsController,
@@ -23,6 +26,8 @@ const jwtFallbackSecret = randomBytes(32).toString('hex');
       secret: process.env.JWT_ACCESS_SECRET || jwtFallbackSecret,
       signOptions: { expiresIn: '15m' },
     }),
+    CoreModule,
+    SisModule,
   ],
   controllers: [
     HealthController,
@@ -30,6 +35,7 @@ const jwtFallbackSecret = randomBytes(32).toString('hex');
     AccessControlController,
     OrganizationController,
     BranchesController,
+    AdmissionsController,
     StudentsController,
     AcademicsController,
     FinanceController,

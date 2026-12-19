@@ -3,11 +3,26 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 
 async function main() {
-  // 1. Organization (Single Institution, Multi-Branch)
-  const org = await prisma.organization.upsert({
-    where: { code: 'MANARA-EDU' },
+  // 0. Momken Multi-Tenant Platform Root Tenant
+  const tenant = await prisma.tenant.upsert({
+    where: { code: 'MANARA-TENANT' },
     update: {},
     create: {
+      code: 'MANARA-TENANT',
+      slug: 'manara-edu',
+      nameEn: 'Manara Education Tenant',
+      nameAr: 'مستأجر منارة التعليمي',
+      isolationMode: 'shared_row',
+      status: 'active',
+    },
+  });
+
+  // 1. Organization (Linked to Root Tenant)
+  const org = await prisma.organization.upsert({
+    where: { code: 'MANARA-EDU' },
+    update: { tenantId: tenant.id },
+    create: {
+      tenantId: tenant.id,
       code: 'MANARA-EDU',
       nameEn: 'Manara Education Group',
       nameAr: 'مجموعة منارة التعليمية',
@@ -175,7 +190,138 @@ async function main() {
     });
   }
 
-  console.log('Seed completed for Manara Education ERP (2 branches, K-12 stages, roles, accounts, navigation).');
+  // 7. Momken Enterprise Core Installations, IR Models, Security Rules, UI Documents & Workflows
+  const installedModules = [
+    { moduleCode: 'core.kernel', version: '1.0.0', status: 'installed' },
+    { moduleCode: 'base', version: '1.0.0', status: 'installed' },
+    { moduleCode: 'party', version: '1.0.0', status: 'installed' },
+    { moduleCode: 'school', version: '1.0.0', status: 'installed' },
+    { moduleCode: 'inventory', version: '1.0.0', status: 'installed' },
+  ];
+  for (const mod of installedModules) {
+    await prisma.tenantModuleInstallation.upsert({
+      where: { tenantId_moduleCode: { tenantId: tenant.id, moduleCode: mod.moduleCode } },
+      update: { version: mod.version, status: mod.status },
+      create: { tenantId: tenant.id, ...mod },
+    });
+  }
+
+  const invModel = await prisma.irModel.upsert({
+    where: { code: 'inventory.item' },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      code: 'inventory.item',
+      moduleCode: 'inventory',
+      labelEn: 'Inventory Stock Item',
+      labelAr: 'صنف مخزني',
+      isDynamicOnly: false,
+      supportsAudit: true,
+      supportsWorkflow: true,
+      supportsCustomFields: true,
+      fields: {
+        create: [
+          { name: 'sku', labelEn: 'SKU', labelAr: 'رمز الصنف', fieldType: 'string', required: true, searchable: true },
+          { name: 'nameEn', labelEn: 'Name (EN)', labelAr: 'الاسم (EN)', fieldType: 'string', required: true, searchable: true },
+          { name: 'nameAr', labelEn: 'Name (AR)', labelAr: 'الاسم (AR)', fieldType: 'string', required: true, searchable: true },
+          { name: 'quantity', labelEn: 'On Hand Qty', labelAr: 'الكمية المتوفرة', fieldType: 'integer', required: true, min: 0 },
+          { name: 'unitCost', labelEn: 'Unit Cost', labelAr: 'تكلفة الوحدة', fieldType: 'decimal', required: true, min: 0 },
+        ],
+      },
+    },
+  });
+
+  await prisma.irRecordRule.upsert({
+    where: { id: 'rule-global-tenant-inv' },
+    update: {},
+    create: {
+      id: 'rule-global-tenant-inv',
+      tenantId: tenant.id,
+      modelCode: invModel.code,
+      nameEn: 'Tenant Isolation (Inventory)',
+      nameAr: 'عزل المستأجر للمخزون',
+      isGlobal: true,
+      roleCodes: [],
+      domainJson: ['tenantId', '=', '{{tenantId}}'],
+      permRead: true,
+      permWrite: true,
+      permCreate: true,
+      permDelete: false,
+    },
+  });
+
+  await prisma.irFieldRule.upsert({
+    where: { id: 'field-rule-inv-cost' },
+    update: {},
+    create: {
+      id: 'field-rule-inv-cost',
+      tenantId: tenant.id,
+      modelCode: invModel.code,
+      fieldName: 'unitCost',
+      roleCodes: ['super_admin', 'branch_admin', 'accountant'],
+      canRead: true,
+      canWrite: true,
+    },
+  });
+
+  const invSchema = {
+    code: 'inventory.items.workspace',
+    modelCode: 'inventory.item',
+    kind: 'workspace',
+    titleEn: 'Inventory Stock Ledger',
+    titleAr: 'سجل أصناف المخزون',
+    layout: { frame: 'fluid' },
+    nodes: [
+      {
+        id: 'm1',
+        type: 'metric_strip',
+        metrics: [
+          { labelEn: 'Catalog SKUs', labelAr: 'أصناف المخزون', valueExpr: 'recordsCount', tone: 'primary' },
+        ],
+      },
+      {
+        id: 't1',
+        type: 'data_table',
+        columns: [
+          { field: 'sku', labelEn: 'SKU', labelAr: 'الرمز' },
+          { field: 'nameEn', labelEn: 'Item', labelAr: 'الصنف' },
+          { field: 'quantity', labelEn: 'Qty', labelAr: 'الكمية' },
+          { field: 'unitCost', labelEn: 'Unit Cost', labelAr: 'التكلفة' },
+        ],
+        enableExport: true,
+        pageSize: 10,
+      },
+    ],
+  };
+
+  const uiDoc = await prisma.uiDocument.upsert({
+    where: { code: 'inventory.items.workspace' },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      code: 'inventory.items.workspace',
+      modelCode: 'inventory.item',
+      kind: 'workspace',
+      titleEn: 'Inventory Stock Ledger',
+      titleAr: 'سجل أصناف المخزون',
+      activeVersion: 1,
+      publishedSchemaJson: invSchema,
+    },
+  });
+
+  await prisma.uiDocumentVersion.upsert({
+    where: { documentId_version: { documentId: uiDoc.id, version: 1 } },
+    update: {},
+    create: {
+      documentId: uiDoc.id,
+      version: 1,
+      schemaJson: invSchema,
+      publishedBy: 'system@momken.erp',
+      changelog: 'Initial reference module workspace schema',
+    },
+  });
+
+  console.log('Seed completed for Momken Core Platform & Manara Education ERP.');
 }
 
 main()

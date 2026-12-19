@@ -2,27 +2,40 @@
 
 import * as React from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, Printer } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Printer } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui/primitives';
-import { calculateInvoiceBalance, computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { computeExecutiveKpis, computeFeeAgingReport, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { MONTHLY_ANALYTICS } from '@/lib/erp/seed-data';
 import { useErp } from '../store';
 
 export function ReportsView() {
-  const { language, t, organization, branches, students, admissions, invoices, staff, alerts, selectedBranchId, setActiveSection, canAccess } = useErp();
+  const { language, t, organization, branches, students, admissions, invoices, staff, alerts, selectedBranchId, setActiveSection, setFinanceTab, canAccess } = useErp();
   const enrollmentTrend = React.useMemo(() => MONTHLY_ANALYTICS.map((row) => ({ month: language === 'ar' ? row.monthAr : row.monthEn, enrollment: row.enrollment, collected: Math.round(row.collected / 1000) })), [language]);
   const branchData = React.useMemo(() => branches.map((b) => { const bk = computeExecutiveKpis({ students, admissions, invoices, staff, branchId: b.id }); return { name: language === 'ar' ? b.cityAr : b.cityEn, attendance: bk.avgAttendance, collection: bk.collectionRate }; }), [admissions, branches, invoices, language, staff, students]);
-  const overdueTotal = React.useMemo(() => filterByBranch(invoices, selectedBranchId).filter((i) => i.status === 'overdue').reduce((sum, i) => sum + calculateInvoiceBalance(i), 0), [invoices, selectedBranchId]);
-  const partialTotal = React.useMemo(() => filterByBranch(invoices, selectedBranchId).filter((i) => i.status === 'partial').reduce((sum, i) => sum + calculateInvoiceBalance(i), 0), [invoices, selectedBranchId]);
-  const unpaidTotal = React.useMemo(() => filterByBranch(invoices, selectedBranchId).filter((i) => i.status === 'unpaid').reduce((sum, i) => sum + calculateInvoiceBalance(i), 0), [invoices, selectedBranchId]);
+  const aging = React.useMemo(() => computeFeeAgingReport(invoices, '2026-12-19', selectedBranchId), [invoices, selectedBranchId]);
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t.reports.title} subtitle={t.reports.subtitle} actions={<Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /><span>{t.print}</span></Button>} />
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة السداد' : 'Overdue Receivables'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--danger)] tabular-nums">{formatCurrency(overdueTotal, organization.currency, language)}</div></CardContent></Card>
-        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'مدفوعة جزئياً' : 'Partial Balances'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--warning)] tabular-nums">{formatCurrency(partialTotal, organization.currency, language)}</div></CardContent></Card>
-        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'غير مستحقة بعد' : 'Current Unpaid'}</div><div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatCurrency(unpaidTotal, organization.currency, language)}</div></CardContent></Card>
+      <PageHeader
+        title={t.reports.title}
+        subtitle={t.reports.subtitle}
+        actions={
+          <>
+            {canAccess('finance') ? (
+              <Button variant="outline" onClick={() => { setFinanceTab('reports'); setActiveSection('finance'); }}>
+                <span>{language === 'ar' ? 'ميزان المراجعة وقائمة الدخل' : 'Trial Balance & P&L'}</span>
+                <ArrowUpRight className="h-4 w-4" />
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /><span>{t.print}</span></Button>
+          </>
+        }
+      />
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'حالية (غير مستحقة)' : 'Current Receivables'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--success)] tabular-nums">{formatCurrency(aging.current, organization.currency, language)}</div></CardContent></Card>
+        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة ١ – ٣٠ يوماً' : '1–30 Days Overdue'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--warning)] tabular-nums">{formatCurrency(aging.days_1_30, organization.currency, language)}</div></CardContent></Card>
+        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'متأخرة ٣١ – ٦٠ يوماً' : '31–60 Days Overdue'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--danger)] tabular-nums">{formatCurrency(aging.days_31_60, organization.currency, language)}</div></CardContent></Card>
+        <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'إجمالي الذمم المفتوحة' : 'Total Open Receivables'}</div><div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatCurrency(aging.totalReceivable, organization.currency, language)}</div></CardContent></Card>
       </div>
 
       {/* Automated Alert Center Summary */}

@@ -208,6 +208,47 @@ export class AcademicsController {
 export class FinanceController {
   constructor(private readonly prisma: PrismaService) {}
 
+  @Get('fee-plans')
+  @RequirePermissions('finance.read')
+  async listFeePlans(@Req() req: ScopedRequest) {
+    const data = await this.prisma.feeStructure.findMany({
+      where: buildBranchWhere(req),
+      include: { branch: true, gradeLevel: true, academicYear: true },
+      orderBy: { nameEn: 'asc' },
+    });
+    return { success: true, data, correlationId: req.correlationId };
+  }
+
+  @Post('fee-plans')
+  @RequirePermissions('finance.write')
+  async createFeePlan(
+    @Body() body: { branchId: string; academicYearId: string; gradeLevelId: string; category: string; nameEn: string; nameAr: string; amount: number; installments?: number },
+    @Req() req: ScopedRequest
+  ) {
+    if (!body.nameEn?.trim() || !body.nameAr?.trim() || !Number.isFinite(Number(body.amount)) || Number(body.amount) <= 0) {
+      throw new BadRequestException('Fee plan name and positive amount are required.');
+    }
+    if (req.user.role !== 'super_admin' && !req.user.branchIds.includes(body.branchId)) {
+      throw new BadRequestException('Branch access denied.');
+    }
+    const created = await this.prisma.feeStructure.create({
+      data: {
+        branchId: body.branchId,
+        academicYearId: body.academicYearId,
+        gradeLevelId: body.gradeLevelId,
+        category: body.category || 'tuition',
+        nameEn: body.nameEn.trim(),
+        nameAr: body.nameAr.trim(),
+        amount: Number(body.amount),
+        installments: Math.max(1, Math.min(12, Math.floor(Number(body.installments) || 1))),
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: { actorUserId: req.user.sub, branchId: created.branchId, action: 'CREATE_FEE_PLAN', module: 'finance', entityType: 'FeeStructure', entityId: created.id, correlationId: req.correlationId },
+    });
+    return { success: true, data: created, correlationId: req.correlationId };
+  }
+
   @Get('invoices')
   @RequirePermissions('finance.read')
   async listInvoices(@Query() query: Record<string, unknown>, @Req() req: ScopedRequest) {
@@ -220,14 +261,144 @@ export class FinanceController {
     return { success: true, data, meta: { page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) }, correlationId: req.correlationId };
   }
 
+  @Post('payments')
+  @RequirePermissions('finance.write')
+  async recordPayment(
+    @Body() body: { invoiceId: string; amount: number; method?: string; reference?: string },
+    @Req() req: ScopedRequest
+  ) {
+    const amount = Number(body.amount);
+    if (!body.invoiceId || !Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Valid invoiceId and positive payment amount are required.');
+    }
+    const invoice = await this.prisma.studentInvoice.findUniqueOrThrow({ where: { id: body.invoiceId } });
+    if (req.user.role !== 'super_admin' && !req.user.branchIds.includes(invoice.branchId)) {
+      throw new BadRequestException('Branch access denied.');
+    }
+    const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
+    if (remaining <= 0) throw new BadRequestException('Invoice is already settled.');
+    const applied = Math.min(remaining, amount);
+    const nextPaid = Number(invoice.paidAmount) + applied;
+    const nextStatus = nextPaid >= Number(invoice.totalAmount) ? 'paid' : 'partial';
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const payment = await tx.payment.create({
+        data: {
+          paymentNo: `PAY-${Date.now()}`,
+          branchId: invoice.branchId,
+          studentId: invoice.studentId,
+          amount: applied,
+          method: body.method || 'bank_transfer',
+          reference: (body.reference || invoice.invoiceNo).slice(0, 80),
+        },
+      });
+      await tx.paymentAllocation.create({
+        data: { paymentId: payment.id, invoiceId: invoice.id, amount: applied },
+      });
+      const receipt = await tx.receipt.create({
+        data: { receiptNo: `RCP-${Date.now()}`, paymentId: payment.id },
+      });
+      const updatedInvoice = await tx.studentInvoice.update({
+        where: { id: invoice.id },
+        data: { paidAmount: nextPaid, status: nextStatus },
+      });
+      await tx.auditLog.create({
+        data: { actorUserId: req.user.sub, branchId: invoice.branchId, action: 'RECORD_PAYMENT', module: 'finance', entityType: 'Payment', entityId: payment.id, correlationId: req.correlationId },
+      });
+      return { payment, receipt, invoice: updatedInvoice };
+    });
+    return { success: true, data: result, correlationId: req.correlationId };
+  }
+
   @Get('ledger')
   @RequirePermissions('accounting.read')
   async ledger(@Req() req: ScopedRequest) {
+    const lineWhere = buildBranchWhere(req);
     const [accounts, entries] = await Promise.all([
       this.prisma.account.findMany({ orderBy: { code: 'asc' } }),
-      this.prisma.journalEntry.findMany({ include: { lines: { include: { account: true } } }, orderBy: { entryDate: 'desc' }, take: 50 }),
+      this.prisma.journalEntry.findMany({ where: { lines: { some: lineWhere } }, include: { lines: { include: { account: true } } }, orderBy: { entryDate: 'desc' }, take: 50 }),
     ]);
     return { success: true, data: { accounts, entries }, correlationId: req.correlationId };
+  }
+
+  @Get('reports/trial-balance')
+  @RequirePermissions('accounting.read')
+  async trialBalance(@Req() req: ScopedRequest) {
+    const lineWhere = buildBranchWhere(req);
+    const [accounts, lines] = await Promise.all([
+      this.prisma.account.findMany({ orderBy: { code: 'asc' } }),
+      this.prisma.journalLine.findMany({ where: lineWhere }),
+    ]);
+    const sums = new Map<string, { debit: number; credit: number }>();
+    for (const line of lines) {
+      const prev = sums.get(line.accountId) || { debit: 0, credit: 0 };
+      prev.debit += Number(line.debit);
+      prev.credit += Number(line.credit);
+      sums.set(line.accountId, prev);
+    }
+    let totalDebit = 0;
+    let totalCredit = 0;
+    const rows = accounts.map((acc) => {
+      const s = sums.get(acc.id) || { debit: 0, credit: 0 };
+      const net = s.debit - s.credit;
+      const closingDebit = net > 0 ? Math.round(net * 100) / 100 : 0;
+      const closingCredit = net < 0 ? Math.round(Math.abs(net) * 100) / 100 : 0;
+      totalDebit = Math.round((totalDebit + closingDebit) * 100) / 100;
+      totalCredit = Math.round((totalCredit + closingCredit) * 100) / 100;
+      return { code: acc.code, nameEn: acc.nameEn, nameAr: acc.nameAr, type: acc.type, debit: s.debit, credit: s.credit, closingDebit, closingCredit };
+    });
+    return { success: true, data: { rows, totalDebit, totalCredit, isBalanced: Math.abs(totalDebit - totalCredit) < 0.01 }, correlationId: req.correlationId };
+  }
+
+  @Get('reports/income-statement')
+  @RequirePermissions('accounting.read')
+  async incomeStatement(@Req() req: ScopedRequest) {
+    const lineWhere = buildBranchWhere(req);
+    const [accounts, lines] = await Promise.all([
+      this.prisma.account.findMany({ where: { type: { in: ['revenue', 'expense'] } }, orderBy: { code: 'asc' } }),
+      this.prisma.journalLine.findMany({ where: lineWhere }),
+    ]);
+    const sums = new Map<string, { debit: number; credit: number }>();
+    for (const line of lines) {
+      const prev = sums.get(line.accountId) || { debit: 0, credit: 0 };
+      prev.debit += Number(line.debit);
+      prev.credit += Number(line.credit);
+      sums.set(line.accountId, prev);
+    }
+    const revenues = accounts.filter((a) => a.type === 'revenue').map((a) => {
+      const s = sums.get(a.id) || { debit: 0, credit: 0 };
+      return { code: a.code, nameEn: a.nameEn, nameAr: a.nameAr, amount: Math.max(0, Math.round((s.credit - s.debit) * 100) / 100) };
+    });
+    const expenses = accounts.filter((a) => a.type === 'expense').map((a) => {
+      const s = sums.get(a.id) || { debit: 0, credit: 0 };
+      return { code: a.code, nameEn: a.nameEn, nameAr: a.nameAr, amount: Math.max(0, Math.round((s.debit - s.credit) * 100) / 100) };
+    });
+    const totalRevenue = revenues.reduce((sum, r) => sum + r.amount, 0);
+    const totalExpense = expenses.reduce((sum, r) => sum + r.amount, 0);
+    return { success: true, data: { revenues, expenses, totalRevenue, totalExpense, netSurplus: Math.round((totalRevenue - totalExpense) * 100) / 100 }, correlationId: req.correlationId };
+  }
+
+  @Get('reports/fee-aging')
+  @RequirePermissions('finance.read')
+  async feeAging(@Req() req: ScopedRequest) {
+    const where = buildBranchWhere(req);
+    const invoices = await this.prisma.studentInvoice.findMany({
+      where: { ...where, status: { not: 'paid' } },
+      include: { student: true },
+      orderBy: { dueDate: 'asc' },
+    });
+    const todayMs = Date.now();
+    const summary = { current: 0, days_1_30: 0, days_31_60: 0, days_60_plus: 0, totalReceivable: 0, rows: [] as Array<Record<string, unknown>> };
+    for (const inv of invoices) {
+      const balance = Math.max(0, Number(inv.totalAmount) - Number(inv.paidAmount));
+      if (balance <= 0) continue;
+      const daysOverdue = Math.max(0, Math.floor((todayMs - inv.dueDate.getTime()) / 86_400_000));
+      const bucket = daysOverdue <= 0 ? 'current' : daysOverdue <= 30 ? 'days_1_30' : daysOverdue <= 60 ? 'days_31_60' : 'days_60_plus';
+      summary[bucket] = Math.round((summary[bucket] + balance) * 100) / 100;
+      summary.totalReceivable = Math.round((summary.totalReceivable + balance) * 100) / 100;
+      summary.rows.push({ invoiceId: inv.id, invoiceNo: inv.invoiceNo, studentId: inv.studentId, studentNo: inv.student.studentNo, dueDate: inv.dueDate.toISOString().slice(0, 10), daysOverdue, bucket, balance });
+    }
+    return { success: true, data: summary, correlationId: req.correlationId };
   }
 
   @Post('journal-entries')

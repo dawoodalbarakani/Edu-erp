@@ -1,9 +1,15 @@
 {
-  "name": "@manara/configuration",
+  "name": "@momken/configuration",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
   "exports": {
-    "./eslint": "./eslint/base.mjs"
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/configuration.test.ts"
   }
 }

@@ -1,8 +1,15 @@
 import type {
+  AccountItem,
   AttendanceRecord,
+  FeeAgingBucketKey,
+  FeeAgingRow,
+  FeeAgingSummary,
+  FeePlan,
   GradeRecord,
+  IncomeStatementReport,
   InventoryItem,
   Invoice,
+  InvoiceInstallment,
   InvoiceStatus,
   JournalEntry,
   Language,
@@ -14,9 +21,14 @@ import type {
   StaffMember,
   Student,
   Admission,
+  AdmissionDocumentCategory,
+  AdmissionStage,
+  Guardian,
+  LinkedGuardian,
   SystemAlert,
   SystemRole,
   TimetableSlot,
+  TrialBalanceRow,
 } from './types';
 
 export interface LetterGradeResult {
@@ -304,6 +316,10 @@ export const NAV_SECTION_PERMISSION: Record<NavSectionId, PermissionModuleKey | 
   organization: 'settings',
   admissions: 'students',
   students: 'students',
+  sis_guardians: 'students',
+  sis_behavior: 'students',
+  sis_health: 'students',
+  sis_documents: 'students',
   academics: 'academics',
   attendance: 'academics',
   exams: 'academics',
@@ -311,6 +327,12 @@ export const NAV_SECTION_PERMISSION: Record<NavSectionId, PermissionModuleKey | 
   hr: 'hr',
   operations: 'operations',
   communication: null,
+  core_identity: 'settings',
+  core_platform: 'settings',
+  core_config: 'settings',
+  core_workflows: 'settings',
+  core_studio: 'settings',
+  core_observability: 'settings',
   portals: null,
   reports: null,
   settings: 'settings',
@@ -435,4 +457,458 @@ export function generateSystemAlerts(params: {
   }
 
   return alerts;
+}
+
+export const REQUIRED_ADMISSION_DOC_CATEGORIES: ReadonlyArray<AdmissionDocumentCategory> = [
+  'birth_certificate',
+  'national_id',
+  'transcript',
+  'immunization',
+];
+
+export const ALLOWED_UPLOAD_MIME_TYPES: ReadonlyArray<string> = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
+
+export const ALLOWED_UPLOAD_EXTENSIONS: ReadonlyArray<string> = ['.pdf', '.jpg', '.jpeg', '.png', '.webp'];
+
+export const MAX_ADMISSION_FILE_BYTES = 5 * 1024 * 1024;
+
+export const ALLOWED_ADMISSION_TRANSITIONS: Record<AdmissionStage, ReadonlyArray<AdmissionStage>> = {
+  inquiry: ['assessment', 'rejected'],
+  assessment: ['interview', 'inquiry', 'rejected'],
+  interview: ['approved', 'assessment', 'rejected'],
+  approved: ['enrolled', 'rejected'],
+  enrolled: [],
+  rejected: ['inquiry'],
+};
+
+export function validateAdmissionTransition(
+  fromStage: AdmissionStage,
+  toStage: AdmissionStage
+): { allowed: boolean; reason?: string } {
+  if (fromStage === toStage) {
+    return { allowed: false, reason: 'Application is already in the selected stage.' };
+  }
+  const allowedTargets = ALLOWED_ADMISSION_TRANSITIONS[fromStage] || [];
+  if (!allowedTargets.includes(toStage)) {
+    return {
+      allowed: false,
+      reason: `Cannot transition application from "${fromStage}" to "${toStage}".`,
+    };
+  }
+  return { allowed: true };
+}
+
+export function sanitizeUploadFileName(rawName: string): string {
+  const base = rawName.replace(/\\/g, '/').split('/').pop() || 'document';
+  const cleaned = base
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[^A-Za-z0-9._\-\u0600-\u06FF ]/g, '_')
+    .replace(/^\.+/, '')
+    .replace(/\s+/g, '_')
+    .trim();
+  return (cleaned || 'document.pdf').slice(0, 120);
+}
+
+export function validateUploadFile(file: { name: string; type: string; size: number }): {
+  valid: boolean;
+  sanitizedName: string;
+  error?: 'empty' | 'too_large' | 'invalid_type' | 'invalid_extension';
+} {
+  const sanitizedName = sanitizeUploadFileName(file.name);
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return { valid: false, sanitizedName, error: 'empty' };
+  }
+  if (file.size > MAX_ADMISSION_FILE_BYTES) {
+    return { valid: false, sanitizedName, error: 'too_large' };
+  }
+  const normalizedMime = (file.type || '').toLowerCase().trim();
+  if (!ALLOWED_UPLOAD_MIME_TYPES.includes(normalizedMime)) {
+    return { valid: false, sanitizedName, error: 'invalid_type' };
+  }
+  const lowerName = sanitizedName.toLowerCase();
+  const hasAllowedExt = ALLOWED_UPLOAD_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+  if (!hasAllowedExt) {
+    return { valid: false, sanitizedName, error: 'invalid_extension' };
+  }
+  return { valid: true, sanitizedName };
+}
+
+export function isSafePreviewDataUrl(url?: string): boolean {
+  if (!url) return false;
+  return (
+    url.startsWith('data:application/pdf;base64,') ||
+    url.startsWith('data:image/jpeg;base64,') ||
+    url.startsWith('data:image/png;base64,') ||
+    url.startsWith('data:image/webp;base64,')
+  );
+}
+
+export interface AdmissionChecklistResult {
+  requiredTotal: number;
+  uploadedRequiredCount: number;
+  verifiedRequiredCount: number;
+  pendingDocCount: number;
+  rejectedDocCount: number;
+  missingCategories: AdmissionDocumentCategory[];
+  hasPrimaryGuardian: boolean;
+  linkedGuardiansCount: number;
+  hasAssessmentScore: boolean;
+  hasInterviewDate: boolean;
+  completionPercent: number;
+  readyForApproval: boolean;
+  readyForEnrollment: boolean;
+}
+
+export function computeAdmissionChecklist(admission: Admission): AdmissionChecklistResult {
+  const docs = admission.documents ?? [];
+  const guardians = admission.linkedGuardians ?? [];
+  const uploadedCategories = new Set(docs.filter((d) => d.status !== 'rejected').map((d) => d.category));
+  const verifiedCategories = new Set(docs.filter((d) => d.status === 'verified').map((d) => d.category));
+
+  const missingCategories = REQUIRED_ADMISSION_DOC_CATEGORIES.filter((cat) => !uploadedCategories.has(cat));
+  const uploadedRequiredCount = REQUIRED_ADMISSION_DOC_CATEGORIES.length - missingCategories.length;
+  const verifiedRequiredCount = REQUIRED_ADMISSION_DOC_CATEGORIES.filter((cat) => verifiedCategories.has(cat)).length;
+  const pendingDocCount = docs.filter((d) => d.status === 'pending').length;
+  const rejectedDocCount = docs.filter((d) => d.status === 'rejected').length;
+
+  const hasPrimaryGuardian = guardians.some((g) => g.isPrimary);
+  const hasAssessmentScore = admission.assessmentScore !== null && Number.isFinite(admission.assessmentScore);
+  const hasInterviewDate = Boolean(admission.interviewDate && admission.interviewDate.trim().length > 0);
+
+  // Weight: 4 required docs verified (40%), primary guardian (25%), assessment score (20%), interview date (15%)
+  const docsScore = (verifiedRequiredCount / REQUIRED_ADMISSION_DOC_CATEGORIES.length) * 40;
+  const guardianScore = hasPrimaryGuardian ? 25 : guardians.length > 0 ? 12 : 0;
+  const assessmentPts = hasAssessmentScore ? 20 : 0;
+  const interviewPts = hasInterviewDate ? 15 : 0;
+  const completionPercent = Math.round(docsScore + guardianScore + assessmentPts + interviewPts);
+
+  const readyForApproval =
+    verifiedRequiredCount === REQUIRED_ADMISSION_DOC_CATEGORIES.length &&
+    hasPrimaryGuardian &&
+    hasAssessmentScore &&
+    (admission.assessmentScore ?? 0) >= 60;
+
+  const readyForEnrollment = admission.stage === 'approved' && hasPrimaryGuardian;
+
+  return {
+    requiredTotal: REQUIRED_ADMISSION_DOC_CATEGORIES.length,
+    uploadedRequiredCount,
+    verifiedRequiredCount,
+    pendingDocCount,
+    rejectedDocCount,
+    missingCategories,
+    hasPrimaryGuardian,
+    linkedGuardiansCount: guardians.length,
+    hasAssessmentScore,
+    hasInterviewDate,
+    completionPercent,
+    readyForApproval,
+    readyForEnrollment,
+  };
+}
+
+export function linkGuardianToList(existing: LinkedGuardian[], link: LinkedGuardian): LinkedGuardian[] {
+  const withoutTarget = existing.filter((item) => item.guardianId !== link.guardianId);
+  const shouldBePrimary = link.isPrimary || withoutTarget.length === 0;
+  const normalizedExisting = shouldBePrimary
+    ? withoutTarget.map((item) => ({ ...item, isPrimary: false }))
+    : withoutTarget;
+  return [...normalizedExisting, { ...link, isPrimary: shouldBePrimary }];
+}
+
+export function unlinkGuardianFromList(existing: LinkedGuardian[], guardianId: string): LinkedGuardian[] {
+  const remaining = existing.filter((item) => item.guardianId !== guardianId);
+  if (remaining.length > 0 && !remaining.some((item) => item.isPrimary)) {
+    return remaining.map((item, idx) => (idx === 0 ? { ...item, isPrimary: true } : item));
+  }
+  return remaining;
+}
+
+export function normalizePhoneDigits(phone: string): string {
+  return phone.replace(/\D/g, '').slice(-9);
+}
+
+export function findMatchingGuardians(guardians: Guardian[], query: string): Guardian[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return guardians;
+  const digits = trimmed.replace(/\D/g, '');
+  return guardians.filter((g) => {
+    if (g.fullNameEn.toLowerCase().includes(trimmed)) return true;
+    if (g.fullNameAr.toLowerCase().includes(trimmed)) return true;
+    if (g.email.toLowerCase().includes(trimmed)) return true;
+    if (g.nationalId.toLowerCase().includes(trimmed)) return true;
+    if (digits.length >= 3 && g.phone.replace(/\D/g, '').includes(digits)) return true;
+    return false;
+  });
+}
+
+export function detectPotentialSiblingLinks(
+  guardians: Guardian[],
+  phone: string,
+  email?: string,
+  excludeGuardianIds: string[] = []
+): Guardian[] {
+  const phoneKey = normalizePhoneDigits(phone);
+  const emailKey = (email || '').trim().toLowerCase();
+  const excluded = new Set(excludeGuardianIds);
+  return guardians.filter((g) => {
+    if (excluded.has(g.id)) return false;
+    const gPhoneKey = normalizePhoneDigits(g.phone);
+    if (phoneKey.length >= 7 && gPhoneKey === phoneKey) return true;
+    if (emailKey && g.email.trim().toLowerCase() === emailKey) return true;
+    return false;
+  });
+}
+
+function addMonthsIso(dateIso: string, months: number): string {
+  const [y, m, d] = dateIso.split('-').map(Number);
+  if (!y || !m || !d) return dateIso;
+  const dt = new Date(Date.UTC(y, m - 1 + months, d));
+  return dt.toISOString().slice(0, 10);
+}
+
+export function allocatePaymentToInstallments(
+  installments: InvoiceInstallment[],
+  totalPaid: number,
+  todayIso: string
+): InvoiceInstallment[] {
+  let remaining = Math.max(0, Math.round(totalPaid * 100) / 100);
+  return installments.map((inst) => {
+    const applied = Math.min(inst.amount, remaining);
+    remaining = Math.max(0, Math.round((remaining - applied) * 100) / 100);
+    const status = computeInvoiceStatus(inst.amount, 0, applied, inst.dueDate, todayIso);
+    return {
+      ...inst,
+      paidAmount: Math.round(applied * 100) / 100,
+      status,
+    };
+  });
+}
+
+export function buildInstallmentSchedule(
+  netAmount: number,
+  installmentsCount: number,
+  firstDueDateIso: string,
+  paidAmount = 0,
+  todayIso = new Date().toISOString().slice(0, 10),
+  idPrefix = 'inst'
+): InvoiceInstallment[] {
+  const count = Math.max(1, Math.min(12, Math.floor(installmentsCount || 1)));
+  const cleanNet = Math.max(0, Math.round(netAmount * 100) / 100);
+  const base = Math.floor((cleanNet / count) * 100) / 100;
+  const rawList: InvoiceInstallment[] = [];
+  let allocated = 0;
+
+  for (let i = 0; i < count; i++) {
+    const isLast = i === count - 1;
+    const amount = isLast ? Math.round((cleanNet - allocated) * 100) / 100 : base;
+    allocated = Math.round((allocated + amount) * 100) / 100;
+    const dueDate = addMonthsIso(firstDueDateIso, i * 2);
+    rawList.push({
+      id: `${idPrefix}-${i + 1}`,
+      sequence: i + 1,
+      labelEn: count === 1 ? 'Full Payment' : `Installment ${i + 1} of ${count}`,
+      labelAr: count === 1 ? 'دفعة كاملة' : `القسط ${i + 1} من ${count}`,
+      dueDate,
+      amount,
+      paidAmount: 0,
+      status: computeInvoiceStatus(amount, 0, 0, dueDate, todayIso),
+    });
+  }
+
+  return allocatePaymentToInstallments(rawList, paidAmount, todayIso);
+}
+
+export function hasExistingEnrolledSibling(
+  students: Student[],
+  linkedGuardians: LinkedGuardian[] = [],
+  excludeStudentId?: string,
+  guardianPhone?: string
+): boolean {
+  const guardianIds = new Set(linkedGuardians.map((g) => g.guardianId));
+  const phoneKey = guardianPhone ? normalizePhoneDigits(guardianPhone) : '';
+  return students.some((stu) => {
+    if (excludeStudentId && stu.id === excludeStudentId) return false;
+    if (stu.status !== 'active') return false;
+    if ((stu.linkedGuardians ?? []).some((lg) => guardianIds.has(lg.guardianId))) return true;
+    if (phoneKey.length >= 7 && normalizePhoneDigits(stu.guardianPhone) === phoneKey) return true;
+    return false;
+  });
+}
+
+export function matchFeePlansForEnrollment(
+  plans: FeePlan[],
+  branchId: string,
+  gradeLevel: string
+): FeePlan[] {
+  const normGrade = gradeLevel.trim().toLowerCase();
+  const branchMatches = plans.filter(
+    (p) => p.active && p.autoGenerateOnEnroll && (p.branchId === branchId || p.branchId === 'all')
+  );
+  const gradeSpecific = branchMatches.filter((p) => p.gradeLevel.trim().toLowerCase() === normGrade);
+  if (gradeSpecific.length > 0) return gradeSpecific;
+  return branchMatches.filter((p) => p.gradeLevel.trim().toLowerCase() === 'all grades');
+}
+
+function resolveAccountCodeFromLabel(label: string, accounts: AccountItem[]): string | null {
+  const trimmed = label.trim();
+  const leadingCode = trimmed.match(/^(\d{4})\b/)?.[1];
+  if (leadingCode && accounts.some((a) => a.code === leadingCode)) return leadingCode;
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('bank') || lower.includes('cash')) return '1010';
+  if (lower.includes('ar') || lower.includes('receiv')) return '1210';
+  if (lower.includes('defer')) return '2110';
+  if (lower.includes('salar')) return '5010';
+  if (lower.includes('facilit') || lower.includes('utilit')) return '5040';
+  if (lower.includes('transport')) return '4020';
+  if (lower.includes('tuition') || lower.includes('rev')) return '4010';
+  return null;
+}
+
+export function computeTrialBalance(
+  accounts: AccountItem[],
+  journal: JournalEntry[],
+  branchId = 'all'
+): {
+  rows: TrialBalanceRow[];
+  totalDebit: number;
+  totalCredit: number;
+  isBalanced: boolean;
+} {
+  const scopedJournal = filterByBranch(journal, branchId);
+  const useOpening = !branchId || branchId === 'all';
+  const rowsByCode = new Map<string, TrialBalanceRow>();
+
+  for (const acc of accounts) {
+    const isDebitNormal = acc.type === 'asset' || acc.type === 'expense';
+    const opening = useOpening ? Math.max(0, acc.balance) : 0;
+    rowsByCode.set(acc.code, {
+      code: acc.code,
+      nameEn: acc.nameEn,
+      nameAr: acc.nameAr,
+      type: acc.type,
+      debit: isDebitNormal ? opening : 0,
+      credit: isDebitNormal ? 0 : opening,
+      closingDebit: 0,
+      closingCredit: 0,
+    });
+  }
+
+  for (const entry of scopedJournal) {
+    if (!Number.isFinite(entry.amount) || entry.amount <= 0) continue;
+    const debitCode = resolveAccountCodeFromLabel(entry.debitAccount, accounts);
+    const creditCode = resolveAccountCodeFromLabel(entry.creditAccount, accounts);
+    if (debitCode) {
+      const row = rowsByCode.get(debitCode);
+      if (row) row.debit = Math.round((row.debit + entry.amount) * 100) / 100;
+    }
+    if (creditCode) {
+      const row = rowsByCode.get(creditCode);
+      if (row) row.credit = Math.round((row.credit + entry.amount) * 100) / 100;
+    }
+  }
+
+  let totalDebit = 0;
+  let totalCredit = 0;
+  const rows = Array.from(rowsByCode.values()).map((row) => {
+    const net = Math.round((row.debit - row.credit) * 100) / 100;
+    const closingDebit = net > 0 ? net : 0;
+    const closingCredit = net < 0 ? Math.abs(net) : 0;
+    totalDebit = Math.round((totalDebit + closingDebit) * 100) / 100;
+    totalCredit = Math.round((totalCredit + closingCredit) * 100) / 100;
+    return { ...row, closingDebit, closingCredit };
+  });
+
+  return {
+    rows,
+    totalDebit,
+    totalCredit,
+    isBalanced: Math.abs(totalDebit - totalCredit) < 0.01,
+  };
+}
+
+export function computeIncomeStatement(trialBalanceRows: TrialBalanceRow[]): IncomeStatementReport {
+  const revenues = trialBalanceRows
+    .filter((r) => r.type === 'revenue')
+    .map((r) => ({
+      code: r.code,
+      nameEn: r.nameEn,
+      nameAr: r.nameAr,
+      amount: Math.max(0, Math.round((r.credit - r.debit) * 100) / 100),
+    }));
+  const expenses = trialBalanceRows
+    .filter((r) => r.type === 'expense')
+    .map((r) => ({
+      code: r.code,
+      nameEn: r.nameEn,
+      nameAr: r.nameAr,
+      amount: Math.max(0, Math.round((r.debit - r.credit) * 100) / 100),
+    }));
+
+  const totalRevenue = Math.round(revenues.reduce((s, r) => s + r.amount, 0) * 100) / 100;
+  const totalExpense = Math.round(expenses.reduce((s, r) => s + r.amount, 0) * 100) / 100;
+  return {
+    revenues,
+    expenses,
+    totalRevenue,
+    totalExpense,
+    netSurplus: Math.round((totalRevenue - totalExpense) * 100) / 100,
+  };
+}
+
+export function computeFeeAgingReport(
+  invoices: Invoice[],
+  todayIso: string,
+  branchId = 'all'
+): FeeAgingSummary {
+  const scoped = filterByBranch(invoices, branchId);
+  const summary: FeeAgingSummary = {
+    current: 0,
+    days_1_30: 0,
+    days_31_60: 0,
+    days_60_plus: 0,
+    totalReceivable: 0,
+    rows: [],
+  };
+
+  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
+  for (const inv of scoped) {
+    const balance = calculateInvoiceBalance(inv);
+    if (balance <= 0) continue;
+    const dueMs = Date.parse(`${inv.dueDate}T00:00:00Z`);
+    const daysOverdue = Number.isFinite(todayMs) && Number.isFinite(dueMs)
+      ? Math.max(0, Math.floor((todayMs - dueMs) / 86_400_000))
+      : 0;
+    const bucket: FeeAgingBucketKey =
+      daysOverdue <= 0
+        ? 'current'
+        : daysOverdue <= 30
+          ? 'days_1_30'
+          : daysOverdue <= 60
+            ? 'days_31_60'
+            : 'days_60_plus';
+
+    summary[bucket] = Math.round((summary[bucket] + balance) * 100) / 100;
+    summary.totalReceivable = Math.round((summary.totalReceivable + balance) * 100) / 100;
+    summary.rows.push({
+      invoiceId: inv.id,
+      invoiceNo: inv.invoiceNo,
+      studentId: inv.studentId,
+      studentNameEn: inv.studentNameEn,
+      studentNameAr: inv.studentNameAr,
+      branchId: inv.branchId,
+      dueDate: inv.dueDate,
+      daysOverdue,
+      bucket,
+      balance,
+    });
+  }
+
+  summary.rows.sort((a, b) => b.daysOverdue - a.daysOverdue);
+  return summary;
 }

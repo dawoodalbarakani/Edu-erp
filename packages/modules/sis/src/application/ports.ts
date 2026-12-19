@@ -1,0 +1,64 @@
+import type { Branch, GradeRecord, Guardian, Invoice, LinkedGuardian, Student, SystemRole } from '@manara/domain';
+import type {
+  ClinicVisit,
+  CounselorNote,
+  StudentBehaviorRecord,
+  StudentClearance,
+  StudentDocumentRecord,
+  StudentHealthProfile,
+  StudentTransferRecord,
+  StudentVaccination,
+} from '../domain/entities';
+
+export interface SisRepositoryPort {
+  findStudentById(studentId: string): Promise<Student | null>;
+  listStudents(branchId?: string): Promise<Student[]>;
+  listGuardians(): Promise<Guardian[]>;
+  createGuardian(input: Omit<Guardian, 'id'>): Promise<Guardian>;
+  linkStudentGuardian(studentId: string, link: LinkedGuardian): Promise<Student>;
+  unlinkStudentGuardian(studentId: string, guardianId: string): Promise<Student>;
+
+  listBehaviorRecords(studentId?: string, branchId?: string): Promise<StudentBehaviorRecord[]>;
+  createBehaviorRecord(input: Omit<StudentBehaviorRecord, 'id'>): Promise<StudentBehaviorRecord>;
+  updateBehaviorStatus(id: string, status: StudentBehaviorRecord['status'], actionTaken?: string): Promise<StudentBehaviorRecord>;
+
+  listCounselorNotes(studentId?: string, branchId?: string): Promise<CounselorNote[]>;
+  createCounselorNote(input: Omit<CounselorNote, 'id' | 'createdAt'>): Promise<CounselorNote>;
+
+  getHealthProfile(studentId: string): Promise<StudentHealthProfile | null>;
+  listHealthProfiles(branchId?: string): Promise<StudentHealthProfile[]>;
+  upsertHealthProfile(input: Omit<StudentHealthProfile, 'id'>): Promise<StudentHealthProfile>;
+
+  listVaccinations(studentId?: string): Promise<StudentVaccination[]>;
+  addVaccination(input: Omit<StudentVaccination, 'id'>): Promise<StudentVaccination>;
+  verifyVaccination(id: string, verified: boolean): Promise<StudentVaccination>;
+
+  listClinicVisits(studentId?: string, branchId?: string): Promise<ClinicVisit[]>;
+  logClinicVisit(input: Omit<ClinicVisit, 'id'>): Promise<ClinicVisit>;
+
+  listStudentDocuments(studentId?: string, branchId?: string): Promise<StudentDocumentRecord[]>;
+  addStudentDocument(input: Omit<StudentDocumentRecord, 'id'>): Promise<StudentDocumentRecord>;
+  verifyStudentDocument(id: string, status: StudentDocumentRecord['status'], verifiedBy: string): Promise<StudentDocumentRecord>;
+  deleteStudentDocument(id: string): Promise<void>;
+
+  getClearance(studentId: string): Promise<StudentClearance | null>;
+  listClearances(branchId?: string): Promise<StudentClearance[]>;
+  upsertClearance(input: Omit<StudentClearance, 'id'>): Promise<StudentClearance>;
+
+  listTransfers(studentId?: string): Promise<StudentTransferRecord[]>;
+  listGradesForStudent(studentId: string): Promise<GradeRecord[]>;
+  listInvoicesForStudent(studentId: string): Promise<Invoice[]>;
+  findBranchById(branchId: string): Promise<Branch | undefined>;
+}
+
+export interface SisAuditPort {
+  recordAudit(entry: {
+    actorUserId?: string;
+    actorRole?: SystemRole;
+    branchId: string;
+    action: string;
+    entityType: string;
+    entityId: string;
+    summary: string;
+  }): Promise<void>;
+}

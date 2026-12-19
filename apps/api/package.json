@@ -11,8 +11,10 @@
   },
   "dependencies": {
     "@manara/contracts": "workspace:*",
+    "@manara/core": "workspace:*",
     "@manara/database": "workspace:*",
     "@manara/domain": "workspace:*",
+    "@manara/sis": "workspace:*",
     "@nestjs/common": "^11.0.12",
     "@nestjs/core": "^11.0.12",
     "@nestjs/jwt": "^11.0.0",
