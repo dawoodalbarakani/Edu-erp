@@ -69,7 +69,7 @@ export function DashboardView() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>{t.dashboard.trendTitle}</CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">{t.dashboard.trendSub} ({language === 'ar' ? 'بآلاف الريالات' : 'SAR thousands'})</p>
+              <p className="text-xs text-muted-foreground mt-0.5">{t.dashboard.trendSub} ({language === 'ar' ? `بالآلاف · ${organization.currency}` : `thousands · ${organization.currency}`})</p>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setActiveSection('reports')}><span>{t.nav.reports}</span><ArrowUpRight className="h-3.5 w-3.5" /></Button>
           </CardHeader>
@@ -167,7 +167,11 @@ export function DashboardView() {
         <Card className="xl:col-span-5">
           <CardHeader><CardTitle>{t.dashboard.auditTitle}</CardTitle></CardHeader>
           <CardContent className="p-0 divide-y divide-border">
-            {auditLogs.slice(0, 5).map((entry) => (
+            {auditLogs.length === 0 ? (
+              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
+                {language === 'ar' ? 'لا توجد أنشطة مسجلة حتى الآن.' : 'No activity has been recorded yet.'}
+              </div>
+            ) : auditLogs.slice(0, 5).map((entry) => (
               <div key={entry.id} className="px-5 py-3 space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-primary">{entry.module}</span>

@@ -132,7 +132,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <X className="h-4 w-4" />
         </button>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
         {visibleGroups.map((group) => (
           <div key={group.groupKey}>
             {!collapsed ? <div className="px-2.5 pb-1.5 text-[11px] font-medium text-muted-foreground">{t.navGroups[group.groupKey]}</div> : null}
@@ -145,6 +145,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     type="button"
                     onClick={() => navigate(id)}
                     title={collapsed ? label : undefined}
+                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
                       'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer',
                       collapsed && 'justify-center px-0',
@@ -195,7 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {mobileMenuOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden flex no-print">
+        <div id="mobile-navigation" className="fixed inset-0 z-50 lg:hidden flex no-print">
           <div className="w-72 max-w-[85vw] h-full border-e border-sidebar-border shadow-xl">{renderSidebarNav(false, false)}</div>
           <div className="flex-1 bg-slate-950/45" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
         </div>
@@ -205,7 +206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm no-print">
           <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label="Open menu">
+              <button type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'فتح قائمة التنقل' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation">
                 <Menu className="h-4 w-4" />
               </button>
               {shellLayout === 'top-menubar' ? (
@@ -339,6 +340,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={g.groupKey}
                       type="button"
                       onClick={() => navigate(g.items[0].id)}
+                      aria-pressed={activeGroupKey === g.groupKey}
                       className={cn(
                         'rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors',
                         activeGroupKey === g.groupKey
@@ -356,6 +358,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       key={id}
                       type="button"
                       onClick={() => navigate(id)}
+                      aria-current={activeSection === id ? 'page' : undefined}
                       className={cn(
                         'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs whitespace-nowrap cursor-pointer transition-colors',
                         activeSection === id
@@ -376,7 +379,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {commandOpen ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 pt-[12vh] px-4 no-print" onClick={() => setCommandOpen(false)}>
-          <div className="w-full max-w-lg rounded-lg border border-border bg-card shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <div role="dialog" aria-modal="true" aria-label={t.searchPlaceholder} className="w-full max-w-lg rounded-lg border border-border bg-card shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <Command className="w-full">
               <div className="flex items-center border-b border-border px-3">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
