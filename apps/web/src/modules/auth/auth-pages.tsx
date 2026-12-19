@@ -44,7 +44,7 @@ export function LoginPage() {
         <div className="space-y-1.5"><Label htmlFor="login-email">{ar ? 'البريد الإلكتروني' : 'Email address'}</Label><Input id="login-email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
         <div className="space-y-1.5"><Label htmlFor="login-password">{ar ? 'كلمة المرور' : 'Password'}</Label><Input id="login-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        <Button type="submit" block disabled={busy}>{busy ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : (ar ? 'دخول' : 'Sign in')}</Button>
+        <Button type="submit" className="w-full" disabled={busy}>{busy ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : (ar ? 'دخول' : 'Sign in')}</Button>
       </form>
     </AuthFrame>
   );
