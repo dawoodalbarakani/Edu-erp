@@ -89,9 +89,8 @@ export class MomkenPlatformController {
   }
 
   private resolveTenantId(req: ScopedRequest): string {
-    const header = req.headers['x-tenant-id'];
-    if (typeof header === 'string' && header.trim()) return header.trim();
-    return 'MANARA-TENANT';
+    if (!req.user.tenantId) throw new ForbiddenException('An authenticated tenant context is required.');
+    return req.user.tenantId;
   }
 
   @Get('kernel/modules')
@@ -100,7 +99,7 @@ export class MomkenPlatformController {
     const tenantId = this.resolveTenantId(req);
     const manifests = this.kernel.listManifests();
     const installations = await this.prisma.tenantModuleInstallation
-      .findMany({ where: { tenant: { code: tenantId } } })
+      .findMany({ where: { tenantId } })
       .catch(() => []);
     return {
       success: true,
@@ -116,13 +115,12 @@ export class MomkenPlatformController {
     try {
       const state = this.kernel.installForTenant(tenantId, code);
       const manifest = this.kernel.getManifest(code);
-      const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantId } });
-      if (tenant && manifest) {
+      if (manifest) {
         await this.prisma.tenantModuleInstallation.upsert({
-          where: { tenantId_moduleCode: { tenantId: tenant.id, moduleCode: code } },
+          where: { tenantId_moduleCode: { tenantId, moduleCode: code } },
           update: { status: 'installed', version: manifest.version },
           create: {
-            tenantId: tenant.id,
+            tenantId,
             moduleCode: code,
             version: manifest.version,
             status: 'installed',
@@ -141,10 +139,9 @@ export class MomkenPlatformController {
     const tenantId = this.resolveTenantId(req);
     try {
       const state = this.kernel.disableForTenant(tenantId, code);
-      const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantId } });
-      if (tenant) {
+      {
         await this.prisma.tenantModuleInstallation.updateMany({
-          where: { tenantId: tenant.id, moduleCode: code },
+          where: { tenantId, moduleCode: code },
           data: { status: 'disabled' },
         });
       }
@@ -300,12 +297,11 @@ export class MomkenPlatformController {
     );
     if (!inserted.ok) throw new BadRequestException(inserted.error);
 
-    const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantId } }).catch(() => null);
-    if (tenant) {
+    {
       await this.prisma.dynamicRecord.create({
         data: {
           id: inserted.value.id,
-          tenantId: tenant.id,
+          tenantId: tenantCode,
           modelCode,
           branchId: inserted.value.branchId ?? null,
           state: inserted.value.state,
@@ -411,12 +407,11 @@ export class MomkenPlatformController {
       provider: body.scope || 'tenant',
       plaintext: body.value,
     });
-    const tenant = await this.prisma.tenant.findFirst({ where: { code: tenantCode } }).catch(() => null);
-    if (tenant) {
+    {
       await this.prisma.secretRef.upsert({
         where: {
           tenantId_scope_key: {
-            tenantId: tenant.id,
+            tenantId: tenantCode,
             scope: body.scope || 'tenant',
             key: body.key.trim(),
           },
@@ -429,7 +424,7 @@ export class MomkenPlatformController {
           keyVersion: { increment: 1 },
         },
         create: {
-          tenantId: tenant.id,
+          tenantId,
           scope: body.scope || 'tenant',
           key: body.key.trim(),
           encryptedCiphertext: encrypted.cipherText,
