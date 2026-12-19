@@ -375,7 +375,7 @@ export class MomkenPlatformController {
     if (branchId && !req.user.branchIds.includes(branchId)) {
       throw new ForbiddenException('You cannot create records in an unassigned branch.');
     }
-    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, { branchId });
+    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, { branchId }, model);
     if (!inserted.ok) throw new BadRequestException(inserted.error);
     const persisted = await this.prisma.dynamicRecord.create({
       data: {
