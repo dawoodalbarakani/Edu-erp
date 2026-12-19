@@ -32,3 +32,8 @@ For production deployment with Nginx, Worker, Scheduler, PostgreSQL, and Redis, 
 - `npm run build` — Production build of `apps/web`
 - `npm run test` — Runs domain unit tests (`packages/domain/src/domain.test.ts`)
 - `npm run lint` — Runs ESLint across web and shared packages
+
+
+## Database migrations
+
+See [the database migration guide](docs/database/migrations.md) for fresh installations and for safely adopting migrations on an existing Prisma database.
