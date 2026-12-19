@@ -38,7 +38,6 @@ export const SIS_USE_CASES = Symbol('SIS_USE_CASES');
 export const SIS_REPOSITORY = Symbol('SIS_REPOSITORY');
 
 function assertBranchAccess(req: ScopedRequest, branchId: string) {
-  if (req.user.role === 'super_admin') return;
   if (!req.user.branchIds.includes(branchId)) {
     throw new ForbiddenException('Branch access denied for this student record.');
   }
@@ -66,7 +65,7 @@ export class SisController {
   @Get('guardians')
   @RequirePermissions('students.read')
   async listGuardians(@Req() req: ScopedRequest) {
-    const data = await this.repo.listGuardians();
+    const data = await this.repo.listGuardians(req.user.branchIds);
     return { success: true, data, correlationId: req.correlationId };
   }
 
@@ -132,7 +131,7 @@ export class SisController {
   @Get('behavior')
   @RequirePermissions('students.read')
   async listBehavior(@Query('studentId') studentId: string | undefined, @Req() req: ScopedRequest) {
-    const branchFilter = req.activeBranchId || (req.user.role !== 'super_admin' ? req.user.branchIds[0] : undefined);
+    const branchFilter = req.activeBranchId || req.user.branchIds;
     const data = await this.repo.listBehaviorRecords(studentId, branchFilter);
     return { success: true, data, correlationId: req.correlationId };
   }
