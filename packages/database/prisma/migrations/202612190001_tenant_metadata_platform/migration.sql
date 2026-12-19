@@ -11,7 +11,7 @@ CREATE TABLE "Tenant" (
   "defaultLanguage" TEXT NOT NULL DEFAULT 'ar',
   "defaultCurrency" TEXT NOT NULL DEFAULT 'SAR',
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "Tenant_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX "Tenant_code_key" ON "Tenant"("code");
@@ -50,7 +50,7 @@ CREATE TABLE "TenantMembership" (
   "isDefaultTenant" BOOLEAN NOT NULL DEFAULT false,
   "status" TEXT NOT NULL DEFAULT 'active',
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "TenantMembership_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "TenantMembership_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "TenantMembership_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE
@@ -77,6 +77,29 @@ CROSS JOIN "Tenant" t
 WHERE t."code" = 'MANARA-TENANT'
 ON CONFLICT ("tenantId", "userId") DO NOTHING;
 
+-- Legacy super administrators inherit every branch in their migrated tenant.
+UPDATE "TenantMembership" tm
+SET
+  "branchIds" = tenant_branches."branchIds",
+  "defaultBranchId" = COALESCE(tm."defaultBranchId", tenant_branches."branchIds"[1])
+FROM (
+  SELECT
+    o."tenantId",
+    ARRAY_AGG(b."id" ORDER BY b."createdAt", b."id") AS "branchIds"
+  FROM "Branch" b
+  JOIN "Organization" o ON o."id" = b."organizationId"
+  GROUP BY o."tenantId"
+) tenant_branches
+WHERE tm."tenantId" = tenant_branches."tenantId"
+  AND tm."roleCodes" @> ARRAY['super_admin']::TEXT[];
+
+INSERT INTO "UserBranch" ("userId", "branchId", "isDefault")
+SELECT tm."userId", branch_id, branch_id = tm."defaultBranchId"
+FROM "TenantMembership" tm
+CROSS JOIN LATERAL UNNEST(tm."branchIds") AS branch_id
+WHERE tm."roleCodes" @> ARRAY['super_admin']::TEXT[]
+ON CONFLICT ("userId", "branchId") DO NOTHING;
+
 CREATE TABLE "TenantModuleInstallation" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,
@@ -85,7 +108,7 @@ CREATE TABLE "TenantModuleInstallation" (
   "status" TEXT NOT NULL DEFAULT 'installed',
   "configJson" JSONB,
   "installedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "TenantModuleInstallation_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "TenantModuleInstallation_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
@@ -104,7 +127,7 @@ CREATE TABLE "IrModel" (
   "supportsWorkflow" BOOLEAN NOT NULL DEFAULT false,
   "supportsCustomFields" BOOLEAN NOT NULL DEFAULT true,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "IrModel_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "IrModel_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
@@ -144,7 +167,7 @@ CREATE TABLE "IrRecordRule" (
   "permDelete" BOOLEAN NOT NULL DEFAULT false,
   "isActive" BOOLEAN NOT NULL DEFAULT true,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "IrRecordRule_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "IrRecordRule_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT "IrRecordRule_tenantId_modelCode_fkey" FOREIGN KEY ("tenantId", "modelCode") REFERENCES "IrModel"("tenantId", "code") ON DELETE CASCADE ON UPDATE CASCADE
@@ -175,7 +198,7 @@ CREATE TABLE "DynamicRecord" (
   "dataJson" JSONB NOT NULL,
   "createdBy" TEXT,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "DynamicRecord_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "DynamicRecord_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
@@ -197,7 +220,7 @@ CREATE TABLE "UiDocument" (
   "publishedSchemaJson" JSONB,
   "draftUpdatedAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "UiDocument_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "UiDocument_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
@@ -228,7 +251,7 @@ CREATE TABLE "SecretRef" (
   "maskedPreview" TEXT NOT NULL,
   "keyVersion" INTEGER NOT NULL DEFAULT 1,
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL,
   CONSTRAINT "SecretRef_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "SecretRef_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
