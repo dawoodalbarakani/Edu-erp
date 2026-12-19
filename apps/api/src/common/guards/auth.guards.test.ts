@@ -5,7 +5,7 @@ import { BranchScopeGuard, type VerifiedRequestUser } from './auth.guards';
 
 function runGuard(user: Partial<VerifiedRequestUser>, branch?: string) {
   const guard = new BranchScopeGuard();
-  const request = {
+  const request: { user: VerifiedRequestUser; headers: Record<string, string>; query: Record<string, string>; activeBranchId?: string } = {
     user: {
       sub: 'user-1',
       email: 'user@example.test',
