@@ -2,12 +2,14 @@ import { Module } from '@nestjs/common';
 import { SisUseCases, type SisAuditPort, type SisRepositoryPort } from '@manara/sis';
 import { PrismaSisRepository } from '@manara/sis/prisma';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { JwtAuthGuard } from '../../common/guards/auth.guards';
 import { SIS_REPOSITORY, SIS_USE_CASES, SisController } from './sis.controller';
 
 @Module({
   controllers: [SisController],
   providers: [
     PrismaService,
+    JwtAuthGuard,
     {
       provide: SIS_REPOSITORY,
       useFactory: (prisma: PrismaService): SisRepositoryPort => new PrismaSisRepository(prisma),
