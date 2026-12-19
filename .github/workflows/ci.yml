@@ -26,6 +26,11 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Typecheck workspace
         run: pnpm run typecheck
+      - name: Typecheck backend services
+        run: |
+          pnpm --filter @manara/api typecheck
+          pnpm --filter @manara/worker typecheck
+          pnpm --filter @manara/scheduler typecheck
       - name: Lint workspace
         run: pnpm run lint
       - name: Run unit & architecture tests
