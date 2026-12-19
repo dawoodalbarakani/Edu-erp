@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { randomBytes } from 'node:crypto';
 import { CorrelationIdMiddleware } from './common/middleware/correlation-id.middleware';
+import { JwtAuthGuard } from './common/guards/auth.guards';
 import { PrismaService } from './infrastructure/database/prisma.service';
 import { HealthController } from './health/health.controller';
 import { AuthController } from './modules/auth/auth.controller';
@@ -45,6 +46,7 @@ const jwtFallbackSecret = randomBytes(32).toString('hex');
   ],
   providers: [
     PrismaService,
+    JwtAuthGuard,
     AuthService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],
