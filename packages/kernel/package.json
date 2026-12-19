@@ -11,5 +11,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/kernel.test.ts"
+  },
+  "dependencies": {
+    "@momken/metadata": "workspace:*",
+    "@momken/security": "workspace:*"
   }
 }
