@@ -186,18 +186,22 @@ CREATE TABLE "UiDocument" (
   "id" TEXT NOT NULL,
   "tenantId" TEXT NOT NULL,
   "code" TEXT NOT NULL,
+  "moduleCode" TEXT NOT NULL,
   "modelCode" TEXT NOT NULL,
   "kind" TEXT NOT NULL,
   "titleEn" TEXT NOT NULL,
   "titleAr" TEXT NOT NULL,
-  "activeVersion" INTEGER NOT NULL DEFAULT 1,
-  "publishedSchemaJson" JSONB NOT NULL,
+  "status" TEXT NOT NULL DEFAULT 'draft',
+  "activeVersion" INTEGER NOT NULL DEFAULT 0,
+  "draftSchemaJson" JSONB,
+  "publishedSchemaJson" JSONB,
+  "draftUpdatedAt" TIMESTAMP(3),
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "UiDocument_pkey" PRIMARY KEY ("id"),
   CONSTRAINT "UiDocument_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
-CREATE UNIQUE INDEX "UiDocument_code_key" ON "UiDocument"("code");
+CREATE UNIQUE INDEX "UiDocument_tenantId_code_key" ON "UiDocument"("tenantId", "code");
 CREATE INDEX "UiDocument_tenantId_modelCode_idx" ON "UiDocument"("tenantId", "modelCode");
 
 CREATE TABLE "UiDocumentVersion" (
