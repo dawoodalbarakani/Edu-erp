@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../../infrastructure/database/prisma.service';
 import type { Request } from 'express';
 
 export const PERMISSIONS_KEY = 'manara_permissions';
@@ -19,7 +20,7 @@ export interface VerifiedRequestUser {
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(private readonly jwtService: JwtService, private readonly prisma: PrismaService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request & { user?: VerifiedRequestUser }>();
@@ -33,7 +34,14 @@ export class JwtAuthGuard implements CanActivate {
       if (!payload.sub || !payload.tenantId || !payload.tenantCode || !Array.isArray(payload.branchIds) || !Array.isArray(payload.permissions)) {
         throw new UnauthorizedException('Access token is missing required identity or tenant claims.');
       }
-      request.user = payload;
+      const membership = await this.prisma.tenantMembership.findUnique({
+        where: { tenantId_userId: { tenantId: payload.tenantId, userId: payload.sub } },
+        include: { tenant: { select: { status: true } } },
+      });
+      if (!membership || membership.status !== 'active' || membership.tenant.status !== 'active') {
+        throw new UnauthorizedException('Tenant membership is inactive or unavailable.');
+      }
+      request.user = { ...payload, branchIds: membership.branchIds };
       return true;
     } catch {
       throw new UnauthorizedException('Invalid or expired access token.');
