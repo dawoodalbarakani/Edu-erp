@@ -5,7 +5,7 @@ import { ErpWorkspace } from './components/erp/erp-workspace';
 import type { SystemRole } from '@/lib/erp/types';
 
 function AuthenticatedRoutes() {
-  const { required, user, loading, needsBootstrap, error } = useAuth();
+  const { required, user, loading, needsBootstrap } = useAuth();
   if (!required) return <Routes><Route path="/*" element={<ErpWorkspace />} /></Routes>;
   if (loading) {
     return <main className="min-h-screen grid place-items-center bg-background p-6"><p className="text-sm text-muted-foreground">Restoring secure session…</p></main>;
