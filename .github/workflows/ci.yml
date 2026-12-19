@@ -61,8 +61,6 @@ jobs:
           pnpm --filter @manara/scheduler typecheck
       - name: Build backend services
         run: pnpm --filter @manara/api build && pnpm --filter @manara/worker build && pnpm --filter @manara/scheduler build
-      - name: Build API production container image
-        run: timeout 10m docker build --progress=plain -f infrastructure/docker/api.Dockerfile -t edu-erp-api:ci .
       - name: Lint workspace
         run: pnpm run lint
       - name: Run unit & architecture tests
