@@ -87,6 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = React.useCallback(async () => {
     try {
       if (authRequired) await erpApi.auth.logout();
+    } catch {
+      // Clear local state even if the server is unavailable.
     } finally {
       setAccessToken(null);
       setUser(null);
