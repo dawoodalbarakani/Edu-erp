@@ -19,7 +19,7 @@ import { SIS_REPOSITORY, SIS_USE_CASES, SisController } from './sis.controller';
       provide: SIS_USE_CASES,
       useFactory: (repo: SisRepositoryPort, prisma: PrismaService): SisUseCases => {
         const auditPort: SisAuditPort = {
-          recordAudit: async (entry) => {
+          recordAudit: async (entry: Parameters<SisAuditPort['recordAudit']>[0]) => {
             await prisma.auditLog.create({
               data: {
                 actorUserId: entry.actorUserId,
