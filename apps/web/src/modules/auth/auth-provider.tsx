@@ -33,10 +33,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     configureApiClient({ baseUrl: apiBaseUrl });
-    if (!authRequired) {
-      setLoading(false);
-      return;
-    }
+    if (!authRequired) return;
     let active = true;
     const restore = async () => {
       try {
