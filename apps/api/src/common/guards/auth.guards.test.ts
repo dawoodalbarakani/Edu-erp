@@ -38,7 +38,8 @@ test('branch scope permits only assigned branches for multi-branch users', () =>
   assert.throws(() => runGuard({ branchIds: ['branch-a', 'branch-b'] }, 'branch-c'), ForbiddenException);
 });
 
-test('super admins retain unrestricted branch selection', () => {
-  const result = runGuard({ role: 'super_admin', branchIds: [] }, 'branch-any');
-  assert.equal(result.request.activeBranchId, 'branch-any');
+test('super admins remain restricted to their tenant membership branches', () => {
+  const result = runGuard({ role: 'super_admin', branchIds: ['branch-a'] }, 'branch-a');
+  assert.equal(result.request.activeBranchId, 'branch-a');
+  assert.throws(() => runGuard({ role: 'super_admin', branchIds: ['branch-a'] }, 'branch-b'), ForbiddenException);
 });
