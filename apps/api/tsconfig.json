@@ -81,6 +81,9 @@
       ],
       "@momken/module-inventory": [
         "../../modules/inventory/src/index.ts"
+      ],
+      "@momken/ui-platform/schema": [
+        "../../packages/ui-platform/src/schema/ui-document.ts"
       ]
     },
     "rootDir": "./src"
