@@ -153,9 +153,7 @@ export class MomkenPlatformController {
   async listKernelModules(@Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     const manifests = this.kernel.listManifests();
-    const installations = await this.prisma.tenantModuleInstallation
-      .findMany({ where: { tenantId } })
-      .catch(() => []);
+    const installations = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId } });
     return {
       success: true,
       data: { manifests, installations },
@@ -417,15 +415,18 @@ export class MomkenPlatformController {
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.issues.map((i) => i.message).join('; '));
     }
-    const model = this.models.getModel(parsed.data.modelCode);
-    if (!model) {
-      throw new BadRequestException(`Unknown modelCode "${parsed.data.modelCode}".`);
+    const tenantId = this.resolveTenantId(req);
+    await this.assertModuleInstalled(tenantId, parsed.data.modelCode);
+    const model = await this.getTenantModel(tenantId, parsed.data.modelCode);
+    if (!model) throw new BadRequestException(`Unknown modelCode "${parsed.data.modelCode}".`);
+    if (parsed.data.moduleCode !== model.moduleCode) {
+      throw new ForbiddenException('UI document module must match the installed model module.');
     }
     const validation = validateUiDocumentAgainstModel(parsed.data, model);
     if (!validation.valid) {
       throw new BadRequestException(validation.errors.join('; '));
     }
-    const entry = this.getTenantUiDocs(this.resolveTenantId(req)).saveDraft({ ...parsed.data, code });
+    const entry = this.getTenantUiDocs(tenantId).saveDraft({ ...parsed.data, tenantId, code });
     return { success: true, data: entry, correlationId: req.correlationId };
   }
 
@@ -463,12 +464,10 @@ export class MomkenPlatformController {
   @RequirePermissions('settings.read')
   async listSecrets(@Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
-    const items = await this.prisma.secretRef
-      .findMany({
-        where: { tenantId },
-        select: { id: true, scope: true, key: true, maskedPreview: true, keyVersion: true, updatedAt: true },
-      })
-      .catch(() => []);
+    const items = await this.prisma.secretRef.findMany({
+      where: { tenantId },
+      select: { id: true, scope: true, key: true, maskedPreview: true, keyVersion: true, updatedAt: true },
+    });
     return { success: true, data: items, correlationId: req.correlationId };
   }
 
@@ -527,26 +526,24 @@ export class MomkenPlatformController {
   @RequirePermissions('settings.read')
   async listOutbox(@Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
-    const events = await this.prisma.outboxEvent
-      .findMany({
-        where: { tenantId },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      })
-      .catch(() => []);
+    const events = await this.prisma.outboxEvent.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
     return { success: true, data: events, correlationId: req.correlationId };
   }
 
   @Patch('outbox/:id/retry')
   @RequirePermissions('settings.write')
   async retryOutbox(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const updated = await this.prisma.outboxEvent
-      .update({
-        where: { id, tenantId: this.resolveTenantId(req) },
-        data: { status: 'pending', nextRetryAt: new Date(), lastError: null },
-      })
-      .catch(() => null);
-    if (!updated) throw new NotFoundException('Outbox event not found.');
+    const tenantId = this.resolveTenantId(req);
+    const existing = await this.prisma.outboxEvent.findFirst({ where: { id, tenantId }, select: { id: true } });
+    if (!existing) throw new NotFoundException('Outbox event not found.');
+    const updated = await this.prisma.outboxEvent.update({
+      where: { id: existing.id },
+      data: { status: 'pending', nextRetryAt: new Date(), lastError: null },
+    });
     return { success: true, data: updated, correlationId: req.correlationId };
   }
 }
