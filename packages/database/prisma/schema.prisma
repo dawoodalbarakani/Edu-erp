@@ -1825,18 +1825,23 @@ model DynamicRecord {
 model UiDocument {
   id                  String              @id @default(cuid())
   tenantId            String
-  code                String              @unique
+  code                String
+  moduleCode          String
   modelCode           String
   kind                String
   titleEn             String
   titleAr             String
-  activeVersion       Int                 @default(1)
-  publishedSchemaJson Json
+  status              String              @default("draft")
+  activeVersion       Int                 @default(0)
+  draftSchemaJson     Json?
+  publishedSchemaJson Json?
+  draftUpdatedAt      DateTime?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
   tenant              Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   versions            UiDocumentVersion[]
 
+  @@unique([tenantId, code])
   @@index([tenantId, modelCode])
 }
 
