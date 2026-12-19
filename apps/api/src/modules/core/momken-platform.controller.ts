@@ -126,6 +126,7 @@ export class MomkenPlatformController {
   private async assertModuleInstalled(tenantId: string, modelCode: string): Promise<void> {
     const model = this.models.getModel(modelCode);
     if (!model) throw new NotFoundException('Requested metadata model was not found.');
+    if (!model.isDynamicOnly) throw new BadRequestException('This model is backed by a relational entity and cannot use dynamic records.');
     const installation = await this.prisma.tenantModuleInstallation.findFirst({
       where: { tenantId, moduleCode: model.moduleCode, status: 'installed' },
       select: { id: true },
