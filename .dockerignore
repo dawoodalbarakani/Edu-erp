@@ -1,0 +1,11 @@
+node_modules
+.git
+.next
+dist
+apps/*/dist
+coverage
+.playwright-cli
+.env
+.env.*
+!.env.example
+*.log

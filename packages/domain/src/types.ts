@@ -1,0 +1,405 @@
+export type Language = 'ar' | 'en';
+export type ThemeMode = 'light' | 'dark' | 'system';
+export type ColorPreset = 'corporate-slate' | 'royal-emerald' | 'deep-sapphire' | 'warm-amber';
+export type RadiusPreset = 'sharp' | 'balanced' | 'soft';
+export type TableDensity = 'compact' | 'comfortable';
+
+export type NavSectionId =
+  | 'dashboard'
+  | 'organization'
+  | 'admissions'
+  | 'students'
+  | 'academics'
+  | 'attendance'
+  | 'exams'
+  | 'finance'
+  | 'hr'
+  | 'operations'
+  | 'communication'
+  | 'portals'
+  | 'reports'
+  | 'settings';
+
+export type PortalRole = 'teacher' | 'parent' | 'student';
+
+export type StudentStatus = 'active' | 'inactive' | 'graduated' | 'transferred';
+export type AdmissionStage = 'inquiry' | 'assessment' | 'interview' | 'approved' | 'enrolled' | 'rejected';
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';
+export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'overdue';
+export type LeaveStatus = 'pending' | 'approved' | 'rejected';
+export type PoStatus = 'draft' | 'pending' | 'approved' | 'received';
+export type TicketStatus = 'open' | 'in_progress' | 'resolved';
+export type TicketPriority = 'low' | 'medium' | 'high';
+
+export type SystemRole =
+  | 'super_admin'
+  | 'branch_admin'
+  | 'academic_director'
+  | 'accountant'
+  | 'hr_manager'
+  | 'teacher'
+  | 'parent'
+  | 'student';
+
+export type PermissionModuleKey =
+  | 'academics'
+  | 'students'
+  | 'finance'
+  | 'hr'
+  | 'operations'
+  | 'settings';
+
+export interface SystemAlert {
+  id: string;
+  severity: 'danger' | 'warning' | 'info';
+  category: 'overdue_fee' | 'low_attendance' | 'low_stock' | 'pending_leave' | 'maintenance';
+  section: NavSectionId;
+  branchId: string;
+  titleEn: string;
+  titleAr: string;
+  metaEn: string;
+  metaAr: string;
+}
+
+export interface ThemeSettings {
+  mode: ThemeMode;
+  preset: ColorPreset;
+  radius: RadiusPreset;
+  density: TableDensity;
+  sidebarCollapsed: boolean;
+  orgNameEn: string;
+  orgNameAr: string;
+  logoUrl: string;
+}
+
+export interface OrganizationProfile {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  code: string;
+  taxNumber: string;
+  email: string;
+  phone: string;
+  website: string;
+  defaultLanguage: Language;
+  currency: string;
+  academicYear: string;
+  currentTermEn: string;
+  currentTermAr: string;
+}
+
+export interface Branch {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  cityEn: string;
+  cityAr: string;
+  principalEn: string;
+  principalAr: string;
+  capacity: number;
+  currency: string;
+  defaultLanguage: Language;
+  status: 'active' | 'inactive';
+  phone: string;
+  stagesEn: string;
+  stagesAr: string;
+}
+
+export interface Student {
+  id: string;
+  studentNo: string;
+  nameEn: string;
+  nameAr: string;
+  branchId: string;
+  gradeLevel: string;
+  section: string;
+  guardianNameEn: string;
+  guardianNameAr: string;
+  guardianPhone: string;
+  guardianEmail: string;
+  gender: 'male' | 'female';
+  dob: string;
+  enrolledDate: string;
+  status: StudentStatus;
+  gpa: number;
+  attendanceRate: number;
+  busRoute?: string;
+}
+
+export interface Admission {
+  id: string;
+  applicantNo: string;
+  nameEn: string;
+  nameAr: string;
+  branchId: string;
+  targetGrade: string;
+  guardianNameEn: string;
+  guardianNameAr: string;
+  guardianPhone: string;
+  submittedDate: string;
+  assessmentScore: number | null;
+  stage: AdmissionStage;
+  notes: string;
+}
+
+export interface ClassSection {
+  id: string;
+  branchId: string;
+  stageEn: string;
+  stageAr: string;
+  gradeLevel: string;
+  section: string;
+  homeroomTeacherEn: string;
+  homeroomTeacherAr: string;
+  room: string;
+  capacity: number;
+  enrolled: number;
+}
+
+export interface SubjectItem {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  departmentEn: string;
+  departmentAr: string;
+  creditHours: number;
+  grades: string;
+  weeklyPeriods: number;
+}
+
+export interface TimetableSlot {
+  id: string;
+  branchId: string;
+  classLabel: string;
+  day: 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu';
+  period: number;
+  timeRange: string;
+  subjectEn: string;
+  subjectAr: string;
+  teacherEn: string;
+  teacherAr: string;
+  room: string;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  studentId: string;
+  branchId: string;
+  classLabel: string;
+  date: string;
+  status: AttendanceStatus;
+  note?: string;
+}
+
+export interface GradeRecord {
+  id: string;
+  studentId: string;
+  branchId: string;
+  term: string;
+  subjectCode: string;
+  subjectEn: string;
+  subjectAr: string;
+  creditHours: number;
+  midterm: number;
+  coursework: number;
+  finalExam: number;
+}
+
+export interface ExamScheduleItem {
+  id: string;
+  branchId: string;
+  code: string;
+  subjectEn: string;
+  subjectAr: string;
+  gradeLevel: string;
+  date: string;
+  time: string;
+  room: string;
+  invigilatorEn: string;
+  invigilatorAr: string;
+  status: 'scheduled' | 'completed' | 'grading';
+}
+
+export interface Invoice {
+  id: string;
+  invoiceNo: string;
+  studentId: string;
+  studentNameEn: string;
+  studentNameAr: string;
+  branchId: string;
+  category: 'tuition' | 'transport' | 'books' | 'activity' | 'registration';
+  amount: number;
+  discount: number;
+  paidAmount: number;
+  dueDate: string;
+  status: InvoiceStatus;
+  term: string;
+}
+
+export interface AccountItem {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  type: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
+  balance: number;
+}
+
+export interface JournalEntry {
+  id: string;
+  entryNo: string;
+  branchId: string;
+  reference: string;
+  descriptionEn: string;
+  descriptionAr: string;
+  debitAccount: string;
+  creditAccount: string;
+  amount: number;
+  entryDate: string;
+}
+
+export interface StaffMember {
+  id: string;
+  employeeNo: string;
+  nameEn: string;
+  nameAr: string;
+  branchId: string;
+  departmentEn: string;
+  departmentAr: string;
+  roleTitleEn: string;
+  roleTitleAr: string;
+  email: string;
+  phone: string;
+  hireDate: string;
+  baseSalary: number;
+  allowances: number;
+  deductions: number;
+  absenceDays: number;
+  status: 'active' | 'on_leave' | 'inactive';
+}
+
+export interface LeaveRequest {
+  id: string;
+  staffId: string;
+  staffNameEn: string;
+  staffNameAr: string;
+  branchId: string;
+  type: 'annual' | 'sick' | 'emergency' | 'academic';
+  startDate: string;
+  endDate: string;
+  days: number;
+  reason: string;
+  status: LeaveStatus;
+}
+
+export interface LibraryBook {
+  id: string;
+  isbn: string;
+  titleEn: string;
+  titleAr: string;
+  authorEn: string;
+  authorAr: string;
+  category: string;
+  branchId: string;
+  copiesTotal: number;
+  copiesAvailable: number;
+  shelf: string;
+}
+
+export interface TransportRoute {
+  id: string;
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  branchId: string;
+  driverEn: string;
+  driverAr: string;
+  plateNo: string;
+  capacity: number;
+  assigned: number;
+  morningDeparture: string;
+  status: 'active' | 'maintenance';
+}
+
+export interface InventoryItem {
+  id: string;
+  sku: string;
+  nameEn: string;
+  nameAr: string;
+  category: string;
+  branchId: string;
+  quantity: number;
+  reorderLevel: number;
+  unitCost: number;
+  unit: string;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  poNo: string;
+  vendorEn: string;
+  vendorAr: string;
+  branchId: string;
+  category: string;
+  amount: number;
+  requestedDate: string;
+  status: PoStatus;
+}
+
+export interface MaintenanceTicket {
+  id: string;
+  ticketNo: string;
+  titleEn: string;
+  titleAr: string;
+  location: string;
+  branchId: string;
+  priority: TicketPriority;
+  reportedDate: string;
+  status: TicketStatus;
+}
+
+export interface Announcement {
+  id: string;
+  titleEn: string;
+  titleAr: string;
+  bodyEn: string;
+  bodyAr: string;
+  audience: 'all' | 'staff' | 'parents' | 'students';
+  branchId: string;
+  authorEn: string;
+  authorAr: string;
+  publishedDate: string;
+}
+
+export interface DocumentItem {
+  id: string;
+  code: string;
+  titleEn: string;
+  titleAr: string;
+  category: 'policy' | 'contract' | 'transcript' | 'report' | 'curriculum';
+  branchId: string;
+  fileType: 'PDF' | 'XLSX' | 'DOCX';
+  sizeKb: number;
+  updatedDate: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  timestamp: string;
+  actorName: string;
+  action: string;
+  module: string;
+  entityId: string;
+  branchId: string;
+  summary: string;
+  summaryAr?: string;
+}
+
+export interface RolePermissionMatrixItem {
+  role: SystemRole;
+  labelEn: string;
+  labelAr: string;
+  usersCount: number;
+  permissions: Record<string, boolean>;
+}

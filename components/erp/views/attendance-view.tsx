@@ -1,8 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { CheckCheck, Save } from 'lucide-react';
-import { toast } from 'sonner';
+import { AlertTriangle, CheckCheck, Save } from 'lucide-react';
 import { Button, Input, PageHeader } from '@/components/ui/primitives';
 import { calculateAttendanceSummary, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { AttendanceStatus } from '@/lib/erp/types';
@@ -10,9 +9,10 @@ import { cn } from '@/lib/utils';
 import { useErp } from '../store';
 
 export function AttendanceView() {
-  const { language, t, students, attendance, selectedBranchId, updateAttendanceStatus, markAllAttendancePresent } = useErp();
+  const { language, t, students, attendance, selectedBranchId, updateAttendanceStatus, markAllAttendancePresent, saveAttendanceDate } = useErp();
   const [selectedDate, setSelectedDate] = React.useState('2026-12-18');
   const scopedStudents = React.useMemo(() => filterByBranch(students, selectedBranchId).filter((s) => s.status === 'active'), [selectedBranchId, students]);
+  const lowAttendanceStudents = React.useMemo(() => scopedStudents.filter((s) => s.attendanceRate < 90), [scopedStudents]);
   const dayRecords = React.useMemo(() => {
     const map = new Map(attendance.filter((r) => r.date === selectedDate).map((r) => [r.studentId, r]));
     return scopedStudents.map((student) => ({ student, status: (map.get(student.id)?.status || 'present') as AttendanceStatus }));
@@ -34,10 +34,25 @@ export function AttendanceView() {
           <>
             <Input dir="ltr" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="h-9 w-40 text-xs" />
             <Button variant="outline" onClick={() => markAllAttendancePresent(selectedBranchId, selectedDate)}><CheckCheck className="h-4 w-4" /><span>{t.attendance.markAllPresent}</span></Button>
-            <Button onClick={() => toast.success(t.attendance.saveSuccess)}><Save className="h-4 w-4" /><span>{t.save}</span></Button>
+            <Button onClick={() => void saveAttendanceDate(selectedBranchId, selectedDate)}><Save className="h-4 w-4" /><span>{t.save}</span></Button>
           </>
         }
       />
+      {lowAttendanceStudents.length > 0 ? (
+        <div className="flex items-start gap-3 rounded-lg border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-3 text-sm">
+          <AlertTriangle className="h-4 w-4 text-[var(--warning)] shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="font-medium text-foreground">
+              {language === 'ar'
+                ? `تنبيه انخفاض الحضور (${formatNumber(lowAttendanceStudents.length, language)} طلاب دون ٩٠%)`
+                : `Low Attendance Alert (${lowAttendanceStudents.length} student${lowAttendanceStudents.length === 1 ? '' : 's'} below 90%)`}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {lowAttendanceStudents.map((s) => `${language === 'ar' ? s.nameAr : s.nameEn} (${formatNumber(s.attendanceRate, language, 1)}%)`).join(' · ')}
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         <div className="rounded-lg border border-border bg-card p-4"><div className="text-xs text-muted-foreground">{t.attendance.rate}</div><div className="mt-1 text-2xl font-semibold tabular-nums">{formatNumber(summary.rate, language, 1)}%</div></div>
         <div className="rounded-lg border border-border bg-card p-4"><div className="text-xs text-muted-foreground">{t.attendance.present}</div><div className="mt-1 text-2xl font-semibold text-[var(--success)] tabular-nums">{formatNumber(summary.present, language)}</div></div>

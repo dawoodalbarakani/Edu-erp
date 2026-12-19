@@ -41,6 +41,26 @@ export type SystemRole =
   | 'parent'
   | 'student';
 
+export type PermissionModuleKey =
+  | 'academics'
+  | 'students'
+  | 'finance'
+  | 'hr'
+  | 'operations'
+  | 'settings';
+
+export interface SystemAlert {
+  id: string;
+  severity: 'danger' | 'warning' | 'info';
+  category: 'overdue_fee' | 'low_attendance' | 'low_stock' | 'pending_leave' | 'maintenance';
+  section: NavSectionId;
+  branchId: string;
+  titleEn: string;
+  titleAr: string;
+  metaEn: string;
+  metaAr: string;
+}
+
 export interface ThemeSettings {
   mode: ThemeMode;
   preset: ColorPreset;

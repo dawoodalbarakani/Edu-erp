@@ -4,13 +4,13 @@ import * as React from 'react';
 import { Command } from 'cmdk';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import {
-  BarChart3, Bell, BookOpen, Building2, Bus, CalendarCheck2, ChevronRight, CloudUpload,
-  FileText, Globe, GraduationCap, LayoutDashboard, LogIn, LogOut, Menu, MessageSquare,
-  Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sun, UserPlus, Users, Wallet, X,
+  AlertTriangle, BarChart3, Bell, BookOpen, Building2, Bus, CalendarCheck2, ChevronRight, Download,
+  FileText, Globe, GraduationCap, LayoutDashboard, Menu, MessageSquare,
+  Moon, PanelLeftClose, PanelLeftOpen, RotateCcw, Search, Settings, ShieldCheck, Sun, UserPlus, Users, Wallet, X,
 } from 'lucide-react';
-import { Button, NativeSelect } from '@/components/ui/primitives';
+import { Button, ConfirmDialog, Label, NativeSelect } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
-import type { NavSectionId } from '@/lib/erp/types';
+import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { useErp } from './store';
 
 const NAV_GROUPS: Array<{
@@ -28,12 +28,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const {
     language, setLanguage, t, theme, updateTheme, activeSection, setActiveSection,
     selectedBranchId, setSelectedBranchId, branches, students, commandOpen, setCommandOpen,
-    notifications, markAllNotificationsRead, user, cloudSynced, isSyncing, signInGoogle, signOutGoogle, syncSeedToCloud,
+    activeRole, setActiveRole, canAccess, roleMatrix, alerts, readAlertIds, markAlertRead,
+    markAllAlertsRead, exportDataJson, resetDemoData,
   } = useErp();
 
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
-  const unreadCount = notifications.filter((n) => !n.read).length;
+  const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
+  const unreadAlerts = alerts.filter((a) => !readAlertIds.includes(a.id));
   const activeBranch = branches.find((b) => b.id === selectedBranchId);
+  const activeRoleMeta = roleMatrix.find((r) => r.role === activeRole);
+
+  const visibleGroups = React.useMemo(() => NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canAccess(item.id)),
+  })).filter((group) => group.items.length > 0), [canAccess]);
 
   const navigate = (section: NavSectionId) => {
     setActiveSection(section);
@@ -58,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
       </div>
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
-        {NAV_GROUPS.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.groupKey}>
             {!collapsed ? <div className="px-2.5 pb-1.5 text-[11px] font-medium text-muted-foreground">{t.navGroups[group.groupKey]}</div> : null}
             <div className="space-y-0.5">
@@ -138,58 +146,89 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Button>
             <PopoverPrimitive.Root>
               <PopoverPrimitive.Trigger asChild>
-                <button type="button" className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground hover:bg-muted transition-colors cursor-pointer" aria-label={t.notifications}>
+                <button type="button" className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground hover:bg-muted transition-colors cursor-pointer" aria-label={t.notifications} data-testid="alerts-trigger">
                   <Bell className="h-4 w-4" />
-                  {unreadCount > 0 ? <span className="absolute top-1.5 end-1.5 h-2 w-2 rounded-full bg-destructive" /> : null}
+                  {unreadAlerts.length > 0 ? <span className="absolute top-1 end-1 h-2 w-2 rounded-full bg-destructive" /> : null}
                 </button>
               </PopoverPrimitive.Trigger>
               <PopoverPrimitive.Portal>
-                <PopoverPrimitive.Content align="end" sideOffset={6} className="z-50 w-80 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
-                  <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-                    <span className="text-xs font-semibold">{t.notifications}</span>
-                    {unreadCount > 0 ? <button type="button" onClick={markAllNotificationsRead} className="text-xs text-primary hover:underline cursor-pointer">{t.markAllRead}</button> : null}
+                <PopoverPrimitive.Content onOpenAutoFocus={(e) => e.preventDefault()} align="end" sideOffset={6} className="z-50 w-80 sm:w-96 rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+                  <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+                    <span className="text-xs font-semibold truncate">
+                      {language === 'ar' ? `مركز التنبيهات (${unreadAlerts.length})` : `Alert Center (${unreadAlerts.length})`}
+                    </span>
+                    {unreadAlerts.length > 0 ? (
+                      <button type="button" onClick={markAllAlertsRead} className="text-xs text-primary hover:underline cursor-pointer whitespace-nowrap shrink-0 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">{t.markAllRead}</button>
+                    ) : null}
                   </div>
-                  <div className="divide-y divide-border max-h-72 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <div key={n.id} className={cn('px-4 py-3 text-xs', !n.read && 'bg-accent/40')}>
-                        <div className="font-medium text-foreground">{language === 'ar' ? n.titleAr : n.titleEn}</div>
-                        <div className="mt-0.5 text-muted-foreground">{language === 'ar' ? n.timeAr : n.timeEn}</div>
+                  <div className="divide-y divide-border max-h-80 overflow-y-auto">
+                    {alerts.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-xs text-muted-foreground">
+                        {language === 'ar' ? 'لا توجد تنبيهات نشطة حالياً' : 'No active alerts right now.'}
                       </div>
-                    ))}
+                    ) : alerts.map((alert) => {
+                      const isRead = readAlertIds.includes(alert.id);
+                      const toneClass = alert.severity === 'danger' ? 'text-[var(--danger)]' : alert.severity === 'warning' ? 'text-[var(--warning)]' : 'text-primary';
+                      return (
+                        <button
+                          key={alert.id}
+                          type="button"
+                          onClick={() => {
+                            markAlertRead(alert.id);
+                            if (canAccess(alert.section)) navigate(alert.section);
+                          }}
+                          className={cn('w-full text-start px-4 py-3 text-xs hover:bg-muted/60 transition-colors flex items-start gap-2.5 cursor-pointer', !isRead && 'bg-accent/35')}
+                        >
+                          <AlertTriangle className={cn('h-3.5 w-3.5 shrink-0 mt-0.5', toneClass)} />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium text-foreground truncate">{language === 'ar' ? alert.titleAr : alert.titleEn}</div>
+                            <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="mt-0.5 text-[11px] text-muted-foreground text-start truncate">{language === 'ar' ? alert.metaAr : alert.metaEn}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </PopoverPrimitive.Content>
               </PopoverPrimitive.Portal>
             </PopoverPrimitive.Root>
             <PopoverPrimitive.Root>
               <PopoverPrimitive.Trigger asChild>
-                <button type="button" className="flex items-center gap-2 rounded-md border border-border bg-card ps-1.5 pe-2.5 py-1 hover:bg-muted transition-colors cursor-pointer">
-                  <img src={user?.photoURL || '/images/avatar-director.jpg'} alt={user?.displayName || 'Executive Director'} className="h-6 w-6 rounded-full object-cover" />
-                  <span className="hidden sm:inline text-xs font-medium text-foreground max-w-[110px] truncate">{user?.displayName || (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq')}</span>
+                <button type="button" className="flex items-center gap-2 rounded-md border border-border bg-card ps-1.5 pe-2.5 py-1 hover:bg-muted transition-colors cursor-pointer" data-testid="profile-menu-trigger">
+                  <img src="/images/avatar-director.jpg" alt="Executive Director" className="h-6 w-6 rounded-full object-cover" />
+                  <span className="hidden sm:inline text-xs font-medium text-foreground max-w-[120px] truncate">
+                    {activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq')}
+                  </span>
                 </button>
               </PopoverPrimitive.Trigger>
               <PopoverPrimitive.Portal>
-                <PopoverPrimitive.Content align="end" sideOffset={6} className="z-50 w-64 rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-lg space-y-2.5">
+                <PopoverPrimitive.Content align="end" sideOffset={6} className="z-50 w-72 rounded-lg border border-border bg-popover p-3.5 text-popover-foreground shadow-lg space-y-3">
                   <div className="border-b border-border pb-2.5">
-                    <div className="text-sm font-semibold truncate">{user?.displayName || (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor')}</div>
-                    <div className="text-xs text-muted-foreground truncate">{user?.email || (language === 'ar' ? 'مدير النظام العام' : 'Super Administrator')}</div>
+                    <div className="text-sm font-semibold truncate">{language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor'}</div>
+                    <div className="text-xs text-muted-foreground truncate">{activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : 'Super Admin'}</div>
                   </div>
-                  {user ? (
-                    <>
-                      <Button variant="outline" size="sm" className="w-full justify-start" disabled={isSyncing} onClick={() => void syncSeedToCloud()}>
-                        <CloudUpload className="h-3.5 w-3.5" />
-                        <span>{cloudSynced ? t.syncedBadge : t.syncCloud}</span>
-                      </Button>
-                      <Button variant="ghost" size="sm" className="w-full justify-start text-destructive" onClick={() => void signOutGoogle()}>
-                        <LogOut className="h-3.5 w-3.5" />
-                        <span>{t.signOut}</span>
-                      </Button>
-                    </>
-                  ) : (
-                    <Button variant="default" size="sm" className="w-full justify-start" onClick={() => void signInGoogle()}>
-                      <LogIn className="h-3.5 w-3.5" />
-                      <span>{t.signIn}</span>
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">{language === 'ar' ? 'الدور الفعّال (تطبيق الصلاحيات)' : 'Active Role (RBAC Enforced)'}</Label>
+                    <NativeSelect
+                      value={activeRole}
+                      onChange={(e) => setActiveRole(e.target.value as SystemRole)}
+                      className="h-8 text-xs"
+                      data-testid="role-switcher"
+                    >
+                      {roleMatrix.map((item) => (
+                        <option key={item.role} value={item.role}>{language === 'ar' ? item.labelAr : item.labelEn}</option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5 pt-1 border-t border-border">
+                    <Button variant="outline" size="sm" className="w-full justify-start" onClick={exportDataJson}>
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{language === 'ar' ? 'تصدير نسخة احتياطية (JSON)' : 'Export Data Backup (JSON)'}</span>
                     </Button>
-                  )}
+                    <Button variant="ghost" size="sm" className="w-full justify-start text-destructive" onClick={() => setConfirmResetOpen(true)}>
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{language === 'ar' ? 'استعادة البيانات الافتراضية' : 'Reset Default Data'}</span>
+                    </Button>
+                  </div>
                 </PopoverPrimitive.Content>
               </PopoverPrimitive.Portal>
             </PopoverPrimitive.Root>
@@ -209,26 +248,37 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Command.List className="max-h-80 overflow-y-auto p-2">
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">{t.commandEmpty}</Command.Empty>
                 <Command.Group heading={t.commandTitle} className="text-[11px] font-medium text-muted-foreground px-2 py-1">
-                  {NAV_GROUPS.flatMap((g) => g.items).map(({ id, icon: Icon }) => (
+                  {visibleGroups.flatMap((g) => g.items).map(({ id, icon: Icon }) => (
                     <Command.Item key={id} value={`${t.nav[id]} ${id}`} onSelect={() => navigate(id)} className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent aria-selected:text-accent-foreground">
                       <Icon className="h-4 w-4 shrink-0" />
                       <span>{t.nav[id]}</span>
                     </Command.Item>
                   ))}
                 </Command.Group>
-                <Command.Group heading={t.nav.students} className="text-[11px] font-medium text-muted-foreground px-2 py-1 mt-1">
-                  {students.slice(0, 5).map((s) => (
-                    <Command.Item key={s.id} value={`${s.nameAr} ${s.nameEn} ${s.studentNo}`} onSelect={() => navigate('students')} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent aria-selected:text-accent-foreground">
-                      <span>{language === 'ar' ? s.nameAr : s.nameEn}</span>
-                      <span dir="ltr" className="text-xs font-mono text-muted-foreground">{s.studentNo}</span>
-                    </Command.Item>
-                  ))}
-                </Command.Group>
+                {canAccess('students') ? (
+                  <Command.Group heading={t.nav.students} className="text-[11px] font-medium text-muted-foreground px-2 py-1 mt-1">
+                    {students.slice(0, 5).map((s) => (
+                      <Command.Item key={s.id} value={`${s.nameAr} ${s.nameEn} ${s.studentNo}`} onSelect={() => navigate('students')} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent aria-selected:text-accent-foreground">
+                        <span>{language === 'ar' ? s.nameAr : s.nameEn}</span>
+                        <span dir="ltr" className="text-xs font-mono text-muted-foreground">{s.studentNo}</span>
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+                ) : null}
               </Command.List>
             </Command>
           </div>
         </div>
       ) : null}
+      <ConfirmDialog
+        open={confirmResetOpen}
+        onOpenChange={setConfirmResetOpen}
+        title={language === 'ar' ? 'استعادة البيانات الافتراضية' : 'Reset Default Data'}
+        description={language === 'ar' ? 'سيتم استبدال جميع التعديلات المحفوظة محلياً ببيانات النظام الافتراضية. هل ترغب في المتابعة؟' : 'All locally saved changes will be replaced with default ERP data. Continue?'}
+        confirmLabel={language === 'ar' ? 'استعادة البيانات' : 'Reset Data'}
+        cancelLabel={t.cancel}
+        onConfirm={resetDemoData}
+      />
     </div>
   );
 }

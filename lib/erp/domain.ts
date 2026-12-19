@@ -1,13 +1,22 @@
 import type {
   AttendanceRecord,
   GradeRecord,
+  InventoryItem,
   Invoice,
   InvoiceStatus,
   JournalEntry,
   Language,
+  LeaveRequest,
+  MaintenanceTicket,
+  NavSectionId,
+  PermissionModuleKey,
+  RolePermissionMatrixItem,
   StaffMember,
   Student,
   Admission,
+  SystemAlert,
+  SystemRole,
+  TimetableSlot,
 } from './types';
 
 export interface LetterGradeResult {
@@ -232,4 +241,198 @@ export function formatNumber(value: number, language: Language, fractionDigits =
     minimumFractionDigits: fractionDigits,
     maximumFractionDigits: fractionDigits,
   }).format(value);
+}
+
+export interface TimetableConflictResult {
+  hasConflict: boolean;
+  reasons: Array<'room' | 'teacher' | 'class'>;
+  conflictingSlot?: TimetableSlot;
+}
+
+export function detectTimetableConflict(
+  slots: TimetableSlot[],
+  candidate: Omit<TimetableSlot, 'id'> & { id?: string },
+  excludeId?: string
+): TimetableConflictResult {
+  const reasons = new Set<'room' | 'teacher' | 'class'>();
+  let conflictingSlot: TimetableSlot | undefined;
+  const candRoom = candidate.room.trim().toLowerCase();
+  const candTeacher = candidate.teacherEn.trim().toLowerCase();
+  const candClass = candidate.classLabel.trim().toLowerCase();
+
+  for (const slot of slots) {
+    if (excludeId && slot.id === excludeId) continue;
+    if (slot.branchId !== candidate.branchId) continue;
+    if (slot.day !== candidate.day || slot.period !== candidate.period) continue;
+
+    if (candRoom && slot.room.trim().toLowerCase() === candRoom) {
+      reasons.add('room');
+      conflictingSlot = conflictingSlot ?? slot;
+    }
+    if (candTeacher && slot.teacherEn.trim().toLowerCase() === candTeacher) {
+      reasons.add('teacher');
+      conflictingSlot = conflictingSlot ?? slot;
+    }
+    if (candClass && slot.classLabel.trim().toLowerCase() === candClass) {
+      reasons.add('class');
+      conflictingSlot = conflictingSlot ?? slot;
+    }
+  }
+
+  return {
+    hasConflict: reasons.size > 0,
+    reasons: Array.from(reasons),
+    conflictingSlot,
+  };
+}
+
+export function getNextGradeLevel(gradeLevel: string): string {
+  const normalized = gradeLevel.trim();
+  if (/^KG\s*1$/i.test(normalized)) return 'KG 2';
+  if (/^KG\s*2$/i.test(normalized)) return 'Grade 1';
+  const match = normalized.match(/^Grade\s*(\d+)$/i);
+  if (match) {
+    const num = Number(match[1]);
+    if (num >= 12) return 'graduated';
+    return `Grade ${num + 1}`;
+  }
+  return 'Grade 1';
+}
+
+export const NAV_SECTION_PERMISSION: Record<NavSectionId, PermissionModuleKey | null> = {
+  dashboard: null,
+  organization: 'settings',
+  admissions: 'students',
+  students: 'students',
+  academics: 'academics',
+  attendance: 'academics',
+  exams: 'academics',
+  finance: 'finance',
+  hr: 'hr',
+  operations: 'operations',
+  communication: null,
+  portals: null,
+  reports: null,
+  settings: 'settings',
+};
+
+export function hasModulePermission(
+  matrix: RolePermissionMatrixItem[],
+  role: SystemRole,
+  permissionKey: PermissionModuleKey
+): boolean {
+  if (role === 'super_admin') return true;
+  const entry = matrix.find((item) => item.role === role);
+  if (!entry) return false;
+  return Boolean(entry.permissions[permissionKey]);
+}
+
+export function canAccessSection(
+  matrix: RolePermissionMatrixItem[],
+  role: SystemRole,
+  section: NavSectionId
+): boolean {
+  if (role === 'super_admin') return true;
+  const requiredKey = NAV_SECTION_PERMISSION[section];
+  if (!requiredKey) return true;
+  return hasModulePermission(matrix, role, requiredKey);
+}
+
+export function generateSystemAlerts(params: {
+  students: Student[];
+  invoices: Invoice[];
+  inventory: InventoryItem[];
+  leaves: LeaveRequest[];
+  tickets: MaintenanceTicket[];
+  branchId: string;
+}): SystemAlert[] {
+  const alerts: SystemAlert[] = [];
+  const invoices = filterByBranch(params.invoices, params.branchId);
+  const students = filterByBranch(params.students, params.branchId);
+  const inventory = filterByBranch(params.inventory, params.branchId);
+  const leaves = filterByBranch(params.leaves, params.branchId);
+  const tickets = filterByBranch(params.tickets, params.branchId);
+
+  for (const inv of invoices) {
+    const bal = calculateInvoiceBalance(inv);
+    if (inv.status === 'overdue' && bal > 0) {
+      alerts.push({
+        id: `alt-inv-${inv.id}`,
+        severity: 'danger',
+        category: 'overdue_fee',
+        section: 'finance',
+        branchId: inv.branchId,
+        titleEn: `Overdue fee: ${inv.studentNameEn}`,
+        titleAr: `رسوم متأخرة: ${inv.studentNameAr}`,
+        metaEn: `${inv.invoiceNo} · Due ${inv.dueDate} · ${Math.round(bal).toLocaleString()} SAR`,
+        metaAr: `${inv.invoiceNo} · استحقاق ${inv.dueDate} · ${Math.round(bal).toLocaleString()} ر.س.`,
+      });
+    }
+  }
+
+  for (const stu of students) {
+    if (stu.status === 'active' && stu.attendanceRate < 90) {
+      alerts.push({
+        id: `alt-att-${stu.id}`,
+        severity: stu.attendanceRate < 80 ? 'danger' : 'warning',
+        category: 'low_attendance',
+        section: 'attendance',
+        branchId: stu.branchId,
+        titleEn: `Low attendance: ${stu.nameEn}`,
+        titleAr: `انخفاض الحضور: ${stu.nameAr}`,
+        metaEn: `${stu.studentNo} · ${stu.attendanceRate}% attendance rate`,
+        metaAr: `${stu.studentNo} · نسبة الحضور ${stu.attendanceRate}%`,
+      });
+    }
+  }
+
+  for (const item of inventory) {
+    if (item.quantity < item.reorderLevel) {
+      alerts.push({
+        id: `alt-stk-${item.id}`,
+        severity: 'warning',
+        category: 'low_stock',
+        section: 'operations',
+        branchId: item.branchId,
+        titleEn: `Low stock: ${item.nameEn}`,
+        titleAr: `مخزون منخفض: ${item.nameAr}`,
+        metaEn: `${item.quantity} remaining (min ${item.reorderLevel})`,
+        metaAr: `المتبقي ${item.quantity} (الحد الأدنى ${item.reorderLevel})`,
+      });
+    }
+  }
+
+  for (const lv of leaves) {
+    if (lv.status === 'pending') {
+      alerts.push({
+        id: `alt-lv-${lv.id}`,
+        severity: 'info',
+        category: 'pending_leave',
+        section: 'hr',
+        branchId: lv.branchId,
+        titleEn: `Pending leave: ${lv.staffNameEn}`,
+        titleAr: `طلب إجازة معلق: ${lv.staffNameAr}`,
+        metaEn: `${lv.days} days from ${lv.startDate}`,
+        metaAr: `${lv.days} أيام اعتباراً من ${lv.startDate}`,
+      });
+    }
+  }
+
+  for (const tk of tickets) {
+    if (tk.status !== 'resolved' && tk.priority === 'high') {
+      alerts.push({
+        id: `alt-tk-${tk.id}`,
+        severity: 'danger',
+        category: 'maintenance',
+        section: 'operations',
+        branchId: tk.branchId,
+        titleEn: `Urgent maintenance: ${tk.titleEn}`,
+        titleAr: `بلاغ صيانة عاجل: ${tk.titleAr}`,
+        metaEn: `${tk.ticketNo} · ${tk.location}`,
+        metaAr: `${tk.ticketNo} · ${tk.location}`,
+      });
+    }
+  }
+
+  return alerts;
 }

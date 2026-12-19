@@ -2,14 +2,14 @@
 
 import * as React from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Printer } from 'lucide-react';
+import { AlertTriangle, Printer } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui/primitives';
 import { calculateInvoiceBalance, computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import { MONTHLY_ANALYTICS } from '@/lib/erp/seed-data';
 import { useErp } from '../store';
 
 export function ReportsView() {
-  const { language, t, organization, branches, students, admissions, invoices, staff, selectedBranchId } = useErp();
+  const { language, t, organization, branches, students, admissions, invoices, staff, alerts, selectedBranchId, setActiveSection, canAccess } = useErp();
   const enrollmentTrend = React.useMemo(() => MONTHLY_ANALYTICS.map((row) => ({ month: language === 'ar' ? row.monthAr : row.monthEn, enrollment: row.enrollment, collected: Math.round(row.collected / 1000) })), [language]);
   const branchData = React.useMemo(() => branches.map((b) => { const bk = computeExecutiveKpis({ students, admissions, invoices, staff, branchId: b.id }); return { name: language === 'ar' ? b.cityAr : b.cityEn, attendance: bk.avgAttendance, collection: bk.collectionRate }; }), [admissions, branches, invoices, language, staff, students]);
   const overdueTotal = React.useMemo(() => filterByBranch(invoices, selectedBranchId).filter((i) => i.status === 'overdue').reduce((sum, i) => sum + calculateInvoiceBalance(i), 0), [invoices, selectedBranchId]);
@@ -24,6 +24,35 @@ export function ReportsView() {
         <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'مدفوعة جزئياً' : 'Partial Balances'}</div><div className="mt-1.5 text-2xl font-semibold text-[var(--warning)] tabular-nums">{formatCurrency(partialTotal, organization.currency, language)}</div></CardContent></Card>
         <Card><CardContent className="p-5"><div className="text-xs text-muted-foreground">{language === 'ar' ? 'غير مستحقة بعد' : 'Current Unpaid'}</div><div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatCurrency(unpaidTotal, organization.currency, language)}</div></CardContent></Card>
       </div>
+
+      {/* Automated Alert Center Summary */}
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle className="inline-flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-[var(--warning)]" />
+            <span>{language === 'ar' ? 'التنبيهات الآلية للرسوم المتأخرة والحضور والعمليات' : 'Automated Overdue-Fee, Attendance & Operational Alerts'}</span>
+          </CardTitle>
+          <span className="text-xs font-medium text-muted-foreground tabular-nums">{formatNumber(alerts.length, language)}</span>
+        </CardHeader>
+        <CardContent className="p-0 divide-y divide-border">
+          {alerts.length === 0 ? (
+            <div className="p-5 text-sm text-muted-foreground text-center">{language === 'ar' ? 'جميع المؤشرات ضمن الحدود الآمنة' : 'All indicators are within healthy thresholds.'}</div>
+          ) : alerts.map((alert) => (
+            <div key={alert.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+              <div className="min-w-0">
+                <div className="font-medium text-foreground truncate">{language === 'ar' ? alert.titleAr : alert.titleEn}</div>
+                <div dir="ltr" className="text-xs text-muted-foreground text-start">{language === 'ar' ? alert.metaAr : alert.metaEn}</div>
+              </div>
+              {canAccess(alert.section) ? (
+                <Button variant="outline" size="sm" onClick={() => setActiveSection(alert.section)}>
+                  {language === 'ar' ? 'معالجة' : 'Review'}
+                </Button>
+              ) : null}
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
           <CardHeader><CardTitle>{language === 'ar' ? 'نمو إجمالي الطلاب' : 'Enrollment Growth'}</CardTitle></CardHeader>

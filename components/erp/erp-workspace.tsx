@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { Lock } from 'lucide-react';
+import { Button, Card, CardContent } from '@/components/ui/primitives';
 import { AppShell } from './app-shell';
 import { ErpProvider, useErp } from './store';
 import { DashboardView } from './views/dashboard-view';
@@ -20,8 +22,34 @@ import { ReportsView } from './views/reports-view';
 import { SettingsView } from './views/settings-view';
 
 function WorkspaceRouter() {
-  const { activeSection } = useErp();
+  const { activeSection, setActiveSection, canAccess, language, activeRole, roleMatrix } = useErp();
+  const isAllowed = canAccess(activeSection);
+  const roleMeta = roleMatrix.find((r) => r.role === activeRole);
+
   const renderSection = () => {
+    if (!isAllowed) {
+      return (
+        <Card className="max-w-lg mx-auto mt-12">
+          <CardContent className="p-8 text-center space-y-3">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+              <Lock className="h-5 w-5" />
+            </div>
+            <h2 className="text-base font-semibold text-foreground">
+              {language === 'ar' ? 'الوصول مقيّد حسب الدور الوظيفي' : 'Access Restricted by Role Policy'}
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {language === 'ar'
+                ? `الدور الحالي (${roleMeta?.labelAr || activeRole}) لا يملك صلاحية الوصول إلى هذه الوحدة.`
+                : `Your current role (${roleMeta?.labelEn || activeRole}) does not have permission to access this module.`}
+            </p>
+            <Button size="sm" onClick={() => setActiveSection('dashboard')}>
+              {language === 'ar' ? 'العودة إلى لوحة القيادة' : 'Return to Dashboard'}
+            </Button>
+          </CardContent>
+        </Card>
+      );
+    }
+
     switch (activeSection) {
       case 'dashboard': return <DashboardView />;
       case 'organization': return <OrganizationView />;
@@ -43,7 +71,7 @@ function WorkspaceRouter() {
   return (
     <AppShell>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={activeSection} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
+        <motion.div key={`${activeSection}-${isAllowed}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.16, ease: 'easeOut' }}>
           {renderSection()}
         </motion.div>
       </AnimatePresence>

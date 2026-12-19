@@ -1,0 +1,86 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import type { Request } from 'express';
+
+export const PERMISSIONS_KEY = 'manara_permissions';
+export const BRANCH_SCOPED_KEY = 'manara_branch_scoped';
+
+export interface VerifiedRequestUser {
+  sub: string;
+  email: string;
+  role: string;
+  permissions: string[];
+  branchIds: string[];
+}
+
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(private readonly jwtService: JwtService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const request = context.switchToHttp().getRequest<Request & { user?: VerifiedRequestUser }>();
+    const header = request.headers.authorization;
+    if (!header || !header.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Authentication token required.');
+    }
+    const token = header.slice('Bearer '.length).trim();
+    try {
+      const payload = await this.jwtService.verifyAsync<VerifiedRequestUser>(token);
+      request.user = payload;
+      return true;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired access token.');
+    }
+  }
+}
+
+@Injectable()
+export class PermissionsGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(context: ExecutionContext): boolean {
+    const required = this.reflector.getAllAndOverride<string[]>(PERMISSIONS_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (!required || required.length === 0) return true;
+
+    const request = context.switchToHttp().getRequest<Request & { user?: VerifiedRequestUser }>();
+    const user = request.user;
+    if (!user) throw new UnauthorizedException('Authentication required.');
+    if (user.role === 'super_admin') return true;
+
+    const hasAll = required.every((perm) => user.permissions.includes(perm));
+    if (!hasAll) {
+      throw new ForbiddenException('Insufficient permissions for this action.');
+    }
+    return true;
+  }
+}
+
+@Injectable()
+export class BranchScopeGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<Request & { user?: VerifiedRequestUser; activeBranchId?: string }>();
+    const user = request.user;
+    if (!user) throw new UnauthorizedException('Authentication required.');
+
+    const headerBranch = request.headers['x-branch-id'];
+    const queryBranch = typeof request.query?.branchId === 'string' ? request.query.branchId : undefined;
+    const requestedBranch = (typeof headerBranch === 'string' && headerBranch) || queryBranch;
+
+    if (!requestedBranch || requestedBranch === 'all') {
+      if (user.role !== 'super_admin' && user.branchIds.length === 1) {
+        request.activeBranchId = user.branchIds[0];
+      }
+      return true;
+    }
+
+    if (user.role !== 'super_admin' && !user.branchIds.includes(requestedBranch)) {
+      throw new ForbiddenException('Access denied for the requested branch.');
+    }
+    request.activeBranchId = requestedBranch;
+    return true;
+  }
+}

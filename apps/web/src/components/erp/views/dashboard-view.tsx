@@ -1,0 +1,185 @@
+'use client';
+
+import * as React from 'react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ArrowUpRight, CalendarCheck2, Check, GraduationCap, Megaphone, Plus, Receipt, UserPlus, Users, Wallet, X } from 'lucide-react';
+import { Button, Card, CardContent, CardHeader, CardTitle, KpiTile, StatusText } from '@/components/ui/primitives';
+import { computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { MONTHLY_ANALYTICS } from '@/lib/erp/seed-data';
+import { useErp } from '../store';
+
+export function DashboardView() {
+  const {
+    language, t, organization, branches, students, admissions, invoices, staff, leaves,
+    purchaseOrders, auditLogs, selectedBranchId, setActiveSection, advanceAdmissionStage,
+    updateLeaveStatus, approvePurchaseOrder,
+  } = useErp();
+
+  const kpis = React.useMemo(() => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }), [admissions, invoices, selectedBranchId, staff, students]);
+  const scopedBranches = React.useMemo(() => (selectedBranchId === 'all' ? branches : branches.filter((b) => b.id === selectedBranchId)), [branches, selectedBranchId]);
+  const pendingLeaves = React.useMemo(() => filterByBranch(leaves, selectedBranchId).filter((l) => l.status === 'pending'), [leaves, selectedBranchId]);
+  const pendingAdmissions = React.useMemo(() => filterByBranch(admissions, selectedBranchId).filter((a) => a.stage === 'approved'), [admissions, selectedBranchId]);
+  const pendingPos = React.useMemo(() => filterByBranch(purchaseOrders, selectedBranchId).filter((p) => p.status === 'pending'), [purchaseOrders, selectedBranchId]);
+
+  const chartData = React.useMemo(() => MONTHLY_ANALYTICS.map((row) => ({ month: language === 'ar' ? row.monthAr : row.monthEn, collected: Math.round(row.collected / 1000), billed: Math.round(row.billed / 1000) })), [language]);
+  const branchSummary = React.useMemo(() => scopedBranches.map((branch) => ({ branch, ...computeExecutiveKpis({ students, admissions, invoices, staff, branchId: branch.id }) })), [admissions, invoices, scopedBranches, staff, students]);
+
+  return (
+    <div className="space-y-6">
+      <div className="relative overflow-hidden rounded-lg border border-border bg-card">
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          <div className="lg:col-span-8 p-5 sm:p-6 flex flex-col justify-between gap-4">
+            <div>
+              <div className="text-xs font-medium text-muted-foreground tabular-nums">
+                {language === 'ar' ? organization.currentTermAr : organization.currentTermEn} · <span dir="ltr">{organization.academicYear}</span>
+              </div>
+              <h1 className="mt-1.5 text-xl sm:text-2xl font-semibold tracking-tight text-foreground">{t.dashboard.title}</h1>
+              <p className="mt-1 text-sm text-muted-foreground max-w-2xl">{t.dashboard.subtitle}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 no-print">
+              <Button size="sm" onClick={() => setActiveSection('students')}><Plus className="h-3.5 w-3.5" /><span>{t.dashboard.addStudent}</span></Button>
+              <Button variant="outline" size="sm" onClick={() => setActiveSection('finance')}><Receipt className="h-3.5 w-3.5" /><span>{t.dashboard.newInvoice}</span></Button>
+              <Button variant="outline" size="sm" onClick={() => setActiveSection('attendance')}><CalendarCheck2 className="h-3.5 w-3.5" /><span>{t.dashboard.takeAttendance}</span></Button>
+              <Button variant="ghost" size="sm" onClick={() => setActiveSection('communication')}><Megaphone className="h-3.5 w-3.5" /><span>{t.dashboard.newAnnouncement}</span></Button>
+            </div>
+          </div>
+          <div className="relative hidden lg:block lg:col-span-4 min-h-[168px] overflow-hidden border-s border-border">
+            <img src="/images/campus-riyadh.jpg" alt="Manara Riyadh Main Campus" className="h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent flex items-end p-4">
+              <div className="text-white">
+                <div className="text-xs opacity-85">{language === 'ar' ? organization.nameAr : organization.nameEn}</div>
+                <div className="text-sm font-semibold tabular-nums">{formatNumber(branches.length, language)} {language === 'ar' ? 'فروع نشطة' : 'Active Branches'}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+        <KpiTile label={t.dashboard.kpiStudents} value={formatNumber(kpis.totalStudents, language)} meta={`${t.dashboard.avgGpa}: ${formatNumber(kpis.avgGpa, language, 2)}`} icon={GraduationCap} />
+        <KpiTile label={t.dashboard.kpiAttendance} value={`${formatNumber(kpis.avgAttendance, language, 1)}%`} meta={`${formatNumber(kpis.activeStudents, language)} ${language === 'ar' ? 'طالب منتظم' : 'active students'}`} icon={CalendarCheck2} tone="success" />
+        <KpiTile label={t.dashboard.kpiCollected} value={formatCurrency(kpis.totalCollected, organization.currency, language)} meta={`${t.dashboard.collectionRate}: ${formatNumber(kpis.collectionRate, language, 1)}%`} icon={Wallet} tone="success" />
+        <KpiTile label={t.dashboard.kpiOutstanding} value={formatCurrency(kpis.totalOutstanding, organization.currency, language)} meta={language === 'ar' ? 'مستحق التحصيل هذا الفصل' : 'Receivables due this term'} icon={Receipt} tone={kpis.totalOutstanding > 0 ? 'warning' : 'success'} />
+        <KpiTile label={t.dashboard.kpiAdmissions} value={formatNumber(kpis.openAdmissions, language)} meta={language === 'ar' ? 'طلبات قيد المتابعة والاعتماد' : 'Applicants in active pipeline'} icon={UserPlus} />
+        <KpiTile label={t.dashboard.kpiStaff} value={formatNumber(kpis.staffCount, language)} meta={`${formatNumber(pendingLeaves.length, language)} ${language === 'ar' ? 'طلبات إجازة معلقة' : 'pending leaves'}`} icon={Users} />
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <Card className="xl:col-span-7">
+          <CardHeader className="flex-row items-center justify-between">
+            <div>
+              <CardTitle>{t.dashboard.trendTitle}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">{t.dashboard.trendSub} ({language === 'ar' ? 'بآلاف الريالات' : 'SAR thousands'})</p>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setActiveSection('reports')}><span>{t.nav.reports}</span><ArrowUpRight className="h-3.5 w-3.5" /></Button>
+          </CardHeader>
+          <CardContent className="h-[260px]" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} barGap={6} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis dataKey="month" tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} width={48} />
+                <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.45 }} contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '6px', fontSize: '12px', color: 'var(--foreground)' }} />
+                <Bar dataKey="billed" name={language === 'ar' ? 'المفوتر' : 'Billed'} fill="var(--border)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="collected" name={language === 'ar' ? 'المحصل' : 'Collected'} fill="var(--primary)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="xl:col-span-5">
+          <CardHeader><CardTitle>{t.dashboard.approvalsTitle}</CardTitle></CardHeader>
+          <CardContent className="p-0 divide-y divide-border">
+            {pendingLeaves.length === 0 && pendingAdmissions.length === 0 && pendingPos.length === 0 ? (
+              <div className="p-6 text-center text-sm text-muted-foreground">{language === 'ar' ? 'لا توجد اعتمادات معلقة حالياً' : 'All approvals are up to date.'}</div>
+            ) : (
+              <>
+                {pendingLeaves.map((lv) => (
+                  <div key={lv.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-foreground truncate">{language === 'ar' ? lv.staffNameAr : lv.staffNameEn}</div>
+                      <div className="text-xs text-muted-foreground tabular-nums">{language === 'ar' ? `طلب إجازة · ${formatNumber(lv.days, language)} أيام` : `Leave · ${lv.days} days`} · <span dir="ltr">{lv.startDate}</span></div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateLeaveStatus(lv.id, 'approved')} aria-label={t.approve}><Check className="h-3.5 w-3.5 text-[var(--success)]" /></Button>
+                      <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateLeaveStatus(lv.id, 'rejected')} aria-label={t.reject}><X className="h-3.5 w-3.5 text-[var(--danger)]" /></Button>
+                    </div>
+                  </div>
+                ))}
+                {pendingAdmissions.map((adm) => (
+                  <div key={adm.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-foreground truncate">{language === 'ar' ? adm.nameAr : adm.nameEn}</div>
+                      <div className="text-xs text-muted-foreground">{language === 'ar' ? 'قبول جاهز للقيد' : 'Approved applicant'} · <span dir="ltr">{adm.targetGrade}</span></div>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => void advanceAdmissionStage(adm.id, 'enrolled')}>{t.approve}</Button>
+                  </div>
+                ))}
+                {pendingPos.map((po) => (
+                  <div key={po.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                    <div className="min-w-0">
+                      <div className="text-sm font-medium text-foreground truncate"><span dir="ltr">{po.poNo}</span> · {language === 'ar' ? po.vendorAr : po.vendorEn}</div>
+                      <div className="text-xs text-muted-foreground tabular-nums">{formatCurrency(po.amount, organization.currency, language)}</div>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => approvePurchaseOrder(po.id)}>{t.approve}</Button>
+                  </div>
+                ))}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <Card className="xl:col-span-7 overflow-hidden">
+          <CardHeader><CardTitle>{t.dashboard.branchCompareTitle}</CardTitle></CardHeader>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
+                  <th className="px-5 py-2.5 text-start font-medium">{t.branch}</th>
+                  <th className="px-4 py-2.5 text-end font-medium">{t.nav.students}</th>
+                  <th className="px-4 py-2.5 text-end font-medium">{t.dashboard.collectionRate}</th>
+                  <th className="px-4 py-2.5 text-end font-medium">{t.dashboard.kpiAttendance}</th>
+                  <th className="px-5 py-2.5 text-start font-medium">{t.status}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {branchSummary.map(({ branch, totalStudents, collectionRate, avgAttendance }) => (
+                  <tr key={branch.id} className="hover:bg-muted/35 transition-colors">
+                    <td className="px-5 py-3">
+                      <div className="font-medium text-foreground">{language === 'ar' ? branch.nameAr : branch.nameEn}</div>
+                      <div dir="ltr" className="text-xs text-muted-foreground font-mono text-start">{branch.code}</div>
+                    </td>
+                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(totalStudents, language)}</td>
+                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(collectionRate, language, 1)}%</td>
+                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(avgAttendance, language, 1)}%</td>
+                    <td className="px-5 py-3">
+                      <StatusText tone={branch.status === 'active' ? 'success' : 'neutral'} label={branch.status === 'active' ? (language === 'ar' ? 'نشط' : 'Active') : (language === 'ar' ? 'موقوف' : 'Inactive')} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        <Card className="xl:col-span-5">
+          <CardHeader><CardTitle>{t.dashboard.auditTitle}</CardTitle></CardHeader>
+          <CardContent className="p-0 divide-y divide-border">
+            {auditLogs.slice(0, 5).map((entry) => (
+              <div key={entry.id} className="px-5 py-3 space-y-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-primary">{entry.module}</span>
+                  <span dir="ltr" className="text-[11px] font-mono text-muted-foreground tabular-nums">{entry.timestamp}</span>
+                </div>
+                <p className="text-xs text-foreground">{language === 'ar' && entry.summaryAr ? entry.summaryAr : entry.summary}</p>
+                <div className="text-[11px] text-muted-foreground">{entry.actorName}</div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

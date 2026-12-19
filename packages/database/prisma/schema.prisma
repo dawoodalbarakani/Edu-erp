@@ -1,0 +1,1289 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// 1. ORGANIZATION & MULTI-BRANCH (Single Institution Model)
+// ============================================================
+
+model Organization {
+  id                  String                @id @default(cuid())
+  code                String                @unique
+  nameEn              String
+  nameAr              String
+  taxNumber           String                @default("")
+  email               String                @default("")
+  phone               String                @default("")
+  website             String                @default("")
+  defaultLanguage     String                @default("ar")
+  defaultCurrency     String                @default("SAR")
+  defaultWorkWeek     String[]              @default(["Sun", "Mon", "Tue", "Wed", "Thu"])
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  settings            OrganizationSettings?
+  branches            Branch[]
+  departments         Department[]
+  academicYears       AcademicYear[]
+  fiscalYears         FiscalYear[]
+  accounts            Account[]
+  subjects            Subject[]
+  gradingScales       GradingScale[]
+  navigationItems     NavigationItem[]
+  approvalWorkflows   ApprovalWorkflow[]
+  configurations      Configuration[]
+  sequences           Sequence[]
+  notificationTpls    NotificationTemplate[]
+  documents           Document[]
+}
+
+model OrganizationSettings {
+  id              String       @id @default(cuid())
+  organizationId  String       @unique
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  themePreset     String       @default("deep-sapphire")
+  radiusPreset    String       @default("balanced")
+  defaultDensity  String       @default("comfortable")
+  logoUrl         String?
+  calendarType    String       @default("gregorian")
+  attendanceMin   Decimal      @default(90.00) @db.Decimal(5, 2)
+  updatedAt       DateTime     @updatedAt
+}
+
+model Branch {
+  id                String              @id @default(cuid())
+  organizationId    String
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code              String              @unique
+  nameEn            String
+  nameAr            String
+  cityEn            String
+  cityAr            String
+  address           String              @default("")
+  phone             String              @default("")
+  capacity          Int                 @default(600)
+  currency          String              @default("SAR")
+  defaultLanguage   String              @default("ar")
+  workWeek          String[]            @default(["Sun", "Mon", "Tue", "Wed", "Thu"])
+  status            String              @default("active")
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  settings          BranchSettings?
+  userBranches      UserBranch[]
+  students          Student[]
+  admissions        Admission[]
+  enrollments       Enrollment[]
+  transfersFrom     StudentTransfer[]   @relation("TransferFromBranch")
+  transfersTo       StudentTransfer[]   @relation("TransferToBranch")
+  sections          Section[]
+  timetables        Timetable[]
+  attendance        Attendance[]
+  examinations      Examination[]
+  feeStructures     FeeStructure[]
+  invoices          StudentInvoice[]
+  payments          Payment[]
+  journalLines      JournalLine[]
+  costCenters       CostCenter[]
+  employees         Employee[]
+  payrolls          Payroll[]
+  bookCopies        BookCopy[]
+  vehicles          Vehicle[]
+  routes            TransportRoute[]
+  warehouses        Warehouse[]
+  purchaseOrders    PurchaseOrder[]
+  facilities        Facility[]
+  maintenanceReqs   MaintenanceRequest[]
+  announcements     Announcement[]
+  documents         Document[]
+  auditLogs         AuditLog[]
+
+  @@index([organizationId, status])
+}
+
+model BranchSettings {
+  id              String   @id @default(cuid())
+  branchId        String   @unique
+  branch          Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  logoUrl         String?
+  accentColor     String?
+  periodsPerDay   Int      @default(7)
+  dayStartTime    String   @default("07:30")
+  periodMinutes   Int      @default(45)
+  updatedAt       DateTime @updatedAt
+}
+
+// ============================================================
+// 2. SECURITY, AUTH, RBAC, SESSIONS, NAVIGATION & AUDIT
+// ============================================================
+
+model User {
+  id                 String       @id @default(cuid())
+  email              String       @unique
+  passwordHash       String
+  displayName        String
+  preferredLanguage  String       @default("ar")
+  mfaEnabled         Boolean      @default(false)
+  mfaSecretEncrypted String?
+  isActive           Boolean      @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  roles              UserRole[]
+  branches           UserBranch[]
+  sessions           Session[]
+  auditLogs          AuditLog[]
+  notifications      Notification[]
+}
+
+model Role {
+  id              String           @id @default(cuid())
+  code            String           @unique
+  nameEn          String
+  nameAr          String
+  isSystem        Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  permissions     RolePermission[]
+  users           UserRole[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  module      String
+  description String
+  roles       RolePermission[]
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserBranch {
+  userId    String
+  branchId  String
+  isDefault Boolean  @default(false)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([userId, branchId])
+}
+
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  replacedById     String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, expiresAt])
+}
+
+model NavigationItem {
+  id                 String           @id @default(cuid())
+  organizationId     String
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parentId           String?
+  parent             NavigationItem?  @relation("NavTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children           NavigationItem[] @relation("NavTree")
+  groupKey           String
+  code               String
+  labelEn            String
+  labelAr            String
+  icon               String
+  route              String
+  requiredPermission String?
+  sortOrder          Int              @default(0)
+  version            Int              @default(1)
+  isActive           Boolean          @default(true)
+
+  @@unique([organizationId, code])
+  @@index([organizationId, groupKey, sortOrder])
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actorUserId   String?
+  actorUser     User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  branchId      String?
+  branch        Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  action        String
+  module        String
+  entityType    String
+  entityId      String
+  correlationId String?
+  beforeJson    Json?
+  afterJson     Json?
+  ipAddress     String?
+  createdAt     DateTime @default(now())
+
+  @@index([module, createdAt])
+  @@index([branchId, createdAt])
+  @@index([entityType, entityId])
+}
+
+// ============================================================
+// 3. ACADEMICS, CURRICULUM & TIMETABLES
+// ============================================================
+
+model AcademicYear {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code           String
+  nameEn         String
+  nameAr         String
+  startDate      DateTime
+  endDate        DateTime
+  isCurrent      Boolean        @default(false)
+  terms          AcademicTerm[]
+  enrollments    Enrollment[]
+  feeStructures  FeeStructure[]
+  examinations   Examination[]
+  reportCards    ReportCard[]
+
+  @@unique([organizationId, code])
+}
+
+model AcademicTerm {
+  id             String        @id @default(cuid())
+  academicYearId String
+  academicYear   AcademicYear  @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  code           String
+  nameEn         String
+  nameAr         String
+  startDate      DateTime
+  endDate        DateTime
+  isCurrent      Boolean       @default(false)
+  examinations   Examination[]
+  reportCards    ReportCard[]
+  timetables     Timetable[]
+
+  @@unique([academicYearId, code])
+}
+
+model EducationStage {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  nameEn      String
+  nameAr      String
+  sortOrder   Int          @default(0)
+  gradeLevels GradeLevel[]
+}
+
+model GradeLevel {
+  id             String         @id @default(cuid())
+  stageId        String
+  stage          EducationStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  code           String         @unique
+  nameEn         String
+  nameAr         String
+  sequenceOrder  Int
+  nextGradeCode  String?
+  sections       Section[]
+  curricula      Curriculum[]
+  feeStructures  FeeStructure[]
+  admissions     Admission[]
+  examinations   Examination[]
+}
+
+model ClassRoom {
+  id         String      @id @default(cuid())
+  branchId   String
+  code       String
+  name       String
+  capacity   Int         @default(30)
+  sections   Section[]
+  timetables Timetable[]
+
+  @@unique([branchId, code])
+}
+
+model Section {
+  id                String       @id @default(cuid())
+  branchId          String
+  branch            Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  gradeLevelId      String
+  gradeLevel        GradeLevel   @relation(fields: [gradeLevelId], references: [id], onDelete: Restrict)
+  classRoomId       String?
+  classRoom         ClassRoom?   @relation(fields: [classRoomId], references: [id], onDelete: SetNull)
+  homeroomTeacherId String?
+  homeroomTeacher   Teacher?     @relation(fields: [homeroomTeacherId], references: [id], onDelete: SetNull)
+  code              String
+  capacity          Int          @default(30)
+  enrollments       Enrollment[]
+  timetables        Timetable[]
+  attendance        Attendance[]
+
+  @@unique([branchId, code])
+}
+
+model Subject {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code           String       @unique
+  nameEn         String
+  nameAr         String
+  departmentName String       @default("General")
+  creditHours    Decimal      @default(3.0) @db.Decimal(4, 1)
+  weeklyPeriods  Int          @default(4)
+  curricula      Curriculum[]
+  timetables     Timetable[]
+  assessments    Assessment[]
+  grades         Grade[]
+}
+
+model Curriculum {
+  id            String     @id @default(cuid())
+  gradeLevelId  String
+  gradeLevel    GradeLevel @relation(fields: [gradeLevelId], references: [id], onDelete: Cascade)
+  subjectId     String
+  subject       Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  weeklyPeriods Int        @default(4)
+  isMandatory   Boolean    @default(true)
+
+  @@unique([gradeLevelId, subjectId])
+}
+
+model Timetable {
+  id          String       @id @default(cuid())
+  branchId    String
+  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  termId      String
+  term        AcademicTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+  sectionId   String
+  section     Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  subjectId   String
+  subject     Subject      @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  teacherId   String
+  teacher     Teacher      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  classRoomId String
+  classRoom   ClassRoom    @relation(fields: [classRoomId], references: [id], onDelete: Restrict)
+  dayOfWeek   String
+  period      Int
+  startTime   String
+  endTime     String
+  status      String       @default("published")
+  revision    Int          @default(1)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([branchId, termId, dayOfWeek, period, sectionId])
+  @@unique([branchId, termId, dayOfWeek, period, teacherId])
+  @@unique([branchId, termId, dayOfWeek, period, classRoomId])
+}
+
+// ============================================================
+// 4. STUDENTS, GUARDIANS, ADMISSIONS & ENROLLMENT
+// ============================================================
+
+model Student {
+  id                 String                @id @default(cuid())
+  studentNo          String                @unique
+  branchId           String
+  branch             Branch                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  firstNameEn        String
+  lastNameEn         String
+  fullNameAr         String
+  gender             String
+  dateOfBirth        DateTime
+  enrolledDate       DateTime
+  medicalNotesEnc    String?
+  status             String                @default("active")
+  photoUrl           String?
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  guardians          StudentGuardian[]
+  enrollments        Enrollment[]
+  transfers          StudentTransfer[]
+  documents          StudentDocument[]
+  attendance         Attendance[]
+  grades             Grade[]
+  reportCards        ReportCard[]
+  transcripts        Transcript[]
+  invoices           StudentInvoice[]
+  payments           Payment[]
+  scholarships       StudentScholarship[]
+  borrowings         Borrowing[]
+  transportAssigns   TransportAssignment[]
+
+  @@index([branchId, status])
+}
+
+model Guardian {
+  id            String            @id @default(cuid())
+  fullNameEn    String
+  fullNameAr    String
+  phone         String
+  email         String?
+  nationalId    String?
+  emergencyFlag Boolean           @default(false)
+  students      StudentGuardian[]
+  createdAt     DateTime          @default(now())
+}
+
+model StudentGuardian {
+  studentId    String
+  guardianId   String
+  relationship String
+  isPrimary    Boolean  @default(false)
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian     Guardian @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, guardianId])
+}
+
+model Admission {
+  id              String     @id @default(cuid())
+  applicantNo     String     @unique
+  branchId        String
+  branch          Branch     @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  targetGradeId   String
+  targetGrade     GradeLevel @relation(fields: [targetGradeId], references: [id], onDelete: Restrict)
+  studentNameEn   String
+  studentNameAr   String
+  guardianNameEn  String
+  guardianNameAr  String
+  guardianPhone   String
+  assessmentScore Decimal?   @db.Decimal(5, 2)
+  applicationFee  Decimal    @default(0) @db.Decimal(14, 2)
+  stage           String     @default("inquiry")
+  notes           String     @default("")
+  submittedAt     DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@index([branchId, stage])
+}
+
+model Enrollment {
+  id             String       @id @default(cuid())
+  studentId      String
+  student        Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId       String
+  branch         Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  sectionId      String
+  section        Section      @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  status         String       @default("enrolled")
+  enrolledAt     DateTime     @default(now())
+
+  @@unique([studentId, academicYearId])
+}
+
+model StudentTransfer {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  fromBranchId String
+  fromBranch   Branch   @relation("TransferFromBranch", fields: [fromBranchId], references: [id], onDelete: Restrict)
+  toBranchId   String
+  toBranch     Branch   @relation("TransferToBranch", fields: [toBranchId], references: [id], onDelete: Restrict)
+  reason       String   @default("")
+  status       String   @default("approved")
+  transferDate DateTime @default(now())
+}
+
+model StudentDocument {
+  id         String   @id @default(cuid())
+  studentId  String
+  student    Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title      String
+  category   String
+  storageKey String
+  restricted Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+// ============================================================
+// 5. ATTENDANCE, EXAMS, GRADING & REPORT CARDS
+// ============================================================
+
+model Attendance {
+  id          String                 @id @default(cuid())
+  studentId   String
+  student     Student                @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  branchId    String
+  branch      Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  sectionId   String
+  section     Section                @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  date        DateTime
+  period      Int?
+  status      String
+  note        String?
+  recordedAt  DateTime               @default(now())
+  corrections AttendanceCorrection[]
+
+  @@unique([studentId, date, period])
+  @@index([branchId, date])
+}
+
+model AttendanceCorrection {
+  id            String     @id @default(cuid())
+  attendanceId  String
+  attendance    Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  requestedFrom String
+  requestedTo   String
+  reason        String
+  status        String     @default("pending")
+  createdAt     DateTime   @default(now())
+}
+
+model GradingScale {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  bandsJson      Json
+  isDefault      Boolean      @default(false)
+}
+
+model Examination {
+  id             String       @id @default(cuid())
+  branchId       String
+  branch         Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  termId         String
+  term           AcademicTerm @relation(fields: [termId], references: [id], onDelete: Restrict)
+  gradeLevelId   String
+  gradeLevel     GradeLevel   @relation(fields: [gradeLevelId], references: [id], onDelete: Restrict)
+  code           String       @unique
+  examType       String       @default("final")
+  examDate       DateTime
+  status         String       @default("scheduled")
+  assessments    Assessment[]
+}
+
+model Assessment {
+  id            String      @id @default(cuid())
+  examinationId String
+  examination   Examination @relation(fields: [examinationId], references: [id], onDelete: Cascade)
+  subjectId     String
+  subject       Subject     @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  maxScore      Decimal     @default(100.00) @db.Decimal(5, 2)
+  weightPercent Decimal     @default(100.00) @db.Decimal(5, 2)
+  grades        Grade[]
+}
+
+model Grade {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subjectId    String
+  subject      Subject    @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  midterm      Decimal    @default(0) @db.Decimal(5, 2)
+  coursework   Decimal    @default(0) @db.Decimal(5, 2)
+  finalExam    Decimal    @default(0) @db.Decimal(5, 2)
+  totalScore   Decimal    @default(0) @db.Decimal(5, 2)
+  letterGrade  String?
+  status       String     @default("draft")
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([assessmentId, studentId])
+}
+
+model ReportCard {
+  id             String       @id @default(cuid())
+  studentId      String
+  student        Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  termId         String
+  term           AcademicTerm @relation(fields: [termId], references: [id], onDelete: Restrict)
+  gpa            Decimal      @db.Decimal(3, 2)
+  attendanceRate Decimal      @db.Decimal(5, 2)
+  decision       String       @default("pending")
+  comments       String       @default("")
+  publishedAt    DateTime?
+
+  @@unique([studentId, termId])
+}
+
+model Transcript {
+  id          String   @id @default(cuid())
+  studentId   String
+  student     Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  documentNo  String   @unique
+  summaryJson Json
+  issuedAt    DateTime @default(now())
+}
+
+// ============================================================
+// 6. FEES, SCHOLARSHIPS, PAYMENTS & DOUBLE-ENTRY ACCOUNTING
+// ============================================================
+
+model FeeStructure {
+  id             String       @id @default(cuid())
+  branchId       String
+  branch         Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  academicYearId String
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  gradeLevelId   String
+  gradeLevel     GradeLevel   @relation(fields: [gradeLevelId], references: [id], onDelete: Restrict)
+  category       String
+  nameEn         String
+  nameAr         String
+  amount         Decimal      @db.Decimal(14, 2)
+  installments   Int          @default(1)
+}
+
+model Scholarship {
+  id              String               @id @default(cuid())
+  code            String               @unique
+  nameEn          String
+  nameAr          String
+  discountType    String               @default("percent")
+  discountValue   Decimal              @db.Decimal(14, 2)
+  isSiblingPolicy Boolean              @default(false)
+  assignments     StudentScholarship[]
+}
+
+model StudentScholarship {
+  studentId     String
+  scholarshipId String
+  student       Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  scholarship   Scholarship @relation(fields: [scholarshipId], references: [id], onDelete: Cascade)
+  grantedAt     DateTime    @default(now())
+
+  @@id([studentId, scholarshipId])
+}
+
+model StudentInvoice {
+  id          String              @id @default(cuid())
+  invoiceNo   String              @unique
+  branchId    String
+  branch      Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  studentId   String
+  student     Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  dueDate     DateTime
+  subtotal    Decimal             @db.Decimal(14, 2)
+  discount    Decimal             @default(0) @db.Decimal(14, 2)
+  totalAmount Decimal             @db.Decimal(14, 2)
+  paidAmount  Decimal             @default(0) @db.Decimal(14, 2)
+  status      String              @default("unpaid")
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  lines       InvoiceLine[]
+  allocations PaymentAllocation[]
+  refunds     Refund[]
+
+  @@index([branchId, status, dueDate])
+}
+
+model InvoiceLine {
+  id          String         @id @default(cuid())
+  invoiceId   String
+  invoice     StudentInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  category    String
+  description String
+  quantity    Int            @default(1)
+  unitPrice   Decimal        @db.Decimal(14, 2)
+  lineTotal   Decimal        @db.Decimal(14, 2)
+}
+
+model Payment {
+  id             String              @id @default(cuid())
+  paymentNo      String              @unique
+  idempotencyKey String?             @unique
+  branchId       String
+  branch         Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  studentId      String
+  student        Student             @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  amount         Decimal             @db.Decimal(14, 2)
+  method         String
+  reference      String              @default("")
+  paidAt         DateTime            @default(now())
+  allocations    PaymentAllocation[]
+  receipt        Receipt?
+}
+
+model PaymentAllocation {
+  id        String         @id @default(cuid())
+  paymentId String
+  payment   Payment        @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoiceId String
+  invoice   StudentInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    Decimal        @db.Decimal(14, 2)
+}
+
+model Receipt {
+  id        String   @id @default(cuid())
+  receiptNo String   @unique
+  paymentId String   @unique
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  issuedAt  DateTime @default(now())
+}
+
+model Refund {
+  id        String         @id @default(cuid())
+  refundNo  String         @unique
+  invoiceId String
+  invoice   StudentInvoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  amount    Decimal        @db.Decimal(14, 2)
+  reason    String
+  status    String         @default("pending")
+  createdAt DateTime       @default(now())
+}
+
+model Account {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code           String        @unique
+  nameEn         String
+  nameAr         String
+  type           String
+  isControl      Boolean       @default(false)
+  journalLines   JournalLine[]
+}
+
+model FiscalYear {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code           String            @unique
+  startDate      DateTime
+  endDate        DateTime
+  isClosed       Boolean           @default(false)
+  periods        FinancialPeriod[]
+}
+
+model FinancialPeriod {
+  id           String         @id @default(cuid())
+  fiscalYearId String
+  fiscalYear   FiscalYear     @relation(fields: [fiscalYearId], references: [id], onDelete: Cascade)
+  code         String
+  startDate    DateTime
+  endDate      DateTime
+  isClosed     Boolean        @default(false)
+  entries      JournalEntry[]
+
+  @@unique([fiscalYearId, code])
+}
+
+model CostCenter {
+  id       String        @id @default(cuid())
+  branchId String
+  branch   Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  code     String        @unique
+  nameEn   String
+  nameAr   String
+  lines    JournalLine[]
+}
+
+model JournalEntry {
+  id             String           @id @default(cuid())
+  entryNo        String           @unique
+  periodId       String?
+  period         FinancialPeriod? @relation(fields: [periodId], references: [id], onDelete: SetNull)
+  reference      String
+  sourceModule   String
+  descriptionEn  String
+  descriptionAr  String
+  entryDate      DateTime
+  isReversed     Boolean          @default(false)
+  reversalOfId   String?
+  createdAt      DateTime         @default(now())
+  lines          JournalLine[]
+}
+
+model JournalLine {
+  id           String       @id @default(cuid())
+  entryId      String
+  entry        JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId    String
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  branchId     String
+  branch       Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  costCenterId String?
+  costCenter   CostCenter?  @relation(fields: [costCenterId], references: [id], onDelete: SetNull)
+  debit        Decimal      @default(0) @db.Decimal(14, 2)
+  credit       Decimal      @default(0) @db.Decimal(14, 2)
+  memo         String       @default("")
+
+  @@index([accountId, branchId])
+}
+
+// ============================================================
+// 7. HR, TEACHERS & PAYROLL
+// ============================================================
+
+model Department {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  code           String       @unique
+  nameEn         String
+  nameAr         String
+  positions      Position[]
+  employees      Employee[]
+}
+
+model Position {
+  id           String     @id @default(cuid())
+  departmentId String
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  titleEn      String
+  titleAr      String
+  employees    Employee[]
+}
+
+model Employee {
+  id             String               @id @default(cuid())
+  employeeNo     String               @unique
+  branchId       String
+  branch         Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  departmentId   String
+  department     Department           @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  positionId     String
+  position       Position             @relation(fields: [positionId], references: [id], onDelete: Restrict)
+  fullNameEn     String
+  fullNameAr     String
+  email          String               @unique
+  phone          String
+  hireDate       DateTime
+  status         String               @default("active")
+  teacherProfile Teacher?
+  contracts      EmploymentContract[]
+  attendance     EmployeeAttendance[]
+  leaves         LeaveRequest[]
+  salaryStruct   SalaryStructure?
+  payrollLines   PayrollLine[]
+  loans          EmployeeLoan[]
+  payslips       Payslip[]
+}
+
+model Teacher {
+  id             String      @id @default(cuid())
+  employeeId     String      @unique
+  employee       Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  qualification  String      @default("")
+  maxWeeklyLoad  Int         @default(24)
+  sections       Section[]
+  timetables     Timetable[]
+}
+
+model EmploymentContract {
+  id         String    @id @default(cuid())
+  employeeId String
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate  DateTime
+  endDate    DateTime?
+  baseSalary Decimal   @db.Decimal(14, 2)
+  status     String    @default("active")
+}
+
+model EmployeeAttendance {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime
+  status     String
+
+  @@unique([employeeId, date])
+}
+
+model LeaveRequest {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveType  String
+  startDate  DateTime
+  endDate    DateTime
+  days       Int
+  reason     String   @default("")
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+}
+
+model SalaryStructure {
+  id         String            @id @default(cuid())
+  employeeId String            @unique
+  employee   Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  baseSalary Decimal           @db.Decimal(14, 2)
+  currency   String            @default("SAR")
+  components SalaryComponent[]
+}
+
+model SalaryComponent {
+  id          String          @id @default(cuid())
+  structureId String
+  structure   SalaryStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  name        String
+  kind        String
+  amount      Decimal         @db.Decimal(14, 2)
+}
+
+model Payroll {
+  id          String        @id @default(cuid())
+  branchId    String
+  branch      Branch        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  monthKey    String
+  totalGross  Decimal       @default(0) @db.Decimal(14, 2)
+  totalDeduct Decimal       @default(0) @db.Decimal(14, 2)
+  totalNet    Decimal       @default(0) @db.Decimal(14, 2)
+  status      String        @default("draft")
+  approvedAt  DateTime?
+  lines       PayrollLine[]
+
+  @@unique([branchId, monthKey])
+}
+
+model PayrollLine {
+  id          String   @id @default(cuid())
+  payrollId   String
+  payroll     Payroll  @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  baseSalary  Decimal  @db.Decimal(14, 2)
+  allowances  Decimal  @default(0) @db.Decimal(14, 2)
+  deductions  Decimal  @default(0) @db.Decimal(14, 2)
+  absenceDays Int      @default(0)
+  netSalary   Decimal  @db.Decimal(14, 2)
+  payslip     Payslip?
+}
+
+model EmployeeLoan {
+  id          String   @id @default(cuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(14, 2)
+  remaining   Decimal  @db.Decimal(14, 2)
+  monthlyInst Decimal  @db.Decimal(14, 2)
+  status      String   @default("active")
+}
+
+model Payslip {
+  id            String      @id @default(cuid())
+  payrollLineId String      @unique
+  payrollLine   PayrollLine @relation(fields: [payrollLineId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee    @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  slipNo        String      @unique
+  issuedAt      DateTime    @default(now())
+}
+
+// ============================================================
+// 8. LIBRARY, TRANSPORT, INVENTORY, PROCUREMENT & FACILITIES
+// ============================================================
+
+model LibraryBook {
+  id        String     @id @default(cuid())
+  isbn      String     @unique
+  titleEn   String
+  titleAr   String
+  author    String
+  publisher String     @default("")
+  category  String
+  copies    BookCopy[]
+}
+
+model BookCopy {
+  id         String      @id @default(cuid())
+  bookId     String
+  book       LibraryBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  branchId   String
+  branch     Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  barcode    String      @unique
+  shelf      String
+  status     String      @default("available")
+  borrowings Borrowing[]
+}
+
+model Borrowing {
+  id         String    @id @default(cuid())
+  copyId     String
+  copy       BookCopy  @relation(fields: [copyId], references: [id], onDelete: Restrict)
+  studentId  String
+  student    Student   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  borrowedAt DateTime  @default(now())
+  dueDate    DateTime
+  returnedAt DateTime?
+  fineAmount Decimal   @default(0) @db.Decimal(14, 2)
+}
+
+model Vehicle {
+  id         String           @id @default(cuid())
+  branchId   String
+  branch     Branch           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  plateNo    String           @unique
+  driverName String
+  capacity   Int
+  status     String           @default("active")
+  routes     TransportRoute[]
+}
+
+model TransportRoute {
+  id          String                @id @default(cuid())
+  branchId    String
+  branch      Branch                @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  vehicleId   String?
+  vehicle     Vehicle?              @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  code        String                @unique
+  nameEn      String
+  nameAr      String
+  departure   String
+  feeAmount   Decimal               @default(0) @db.Decimal(14, 2)
+  stops       RouteStop[]
+  assignments TransportAssignment[]
+}
+
+model RouteStop {
+  id      String         @id @default(cuid())
+  routeId String
+  route   TransportRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  name    String
+  time    String
+  order   Int
+}
+
+model TransportAssignment {
+  id        String         @id @default(cuid())
+  routeId   String
+  route     TransportRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  studentId String
+  student   Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([routeId, studentId])
+}
+
+model Warehouse {
+  id        String          @id @default(cuid())
+  branchId  String
+  branch    Branch          @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  code      String          @unique
+  name      String
+  movements StockMovement[]
+}
+
+model InventoryItem {
+  id           String          @id @default(cuid())
+  sku          String          @unique
+  nameEn       String
+  nameAr       String
+  category     String
+  unit         String
+  reorderLevel Int             @default(10)
+  unitCost     Decimal         @default(0) @db.Decimal(14, 2)
+  quantity     Int             @default(0)
+  movements    StockMovement[]
+}
+
+model StockMovement {
+  id          String        @id @default(cuid())
+  warehouseId String
+  warehouse   Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  itemId      String
+  item        InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  kind        String
+  quantity    Int
+  reference   String        @default("")
+  createdAt   DateTime      @default(now())
+}
+
+model Supplier {
+  id      String          @id @default(cuid())
+  code    String          @unique
+  nameEn  String
+  nameAr  String
+  email   String          @default("")
+  phone   String          @default("")
+  orders  PurchaseOrder[]
+}
+
+model PurchaseOrder {
+  id          String            @id @default(cuid())
+  poNo        String            @unique
+  branchId    String
+  branch      Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  supplierId  String
+  supplier    Supplier          @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  category    String
+  totalAmount Decimal           @db.Decimal(14, 2)
+  status      String            @default("draft")
+  requestedAt DateTime          @default(now())
+  receipts    PurchaseReceipt[]
+}
+
+model PurchaseReceipt {
+  id         String        @id @default(cuid())
+  orderId    String
+  order      PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  receivedAt DateTime      @default(now())
+  notes      String        @default("")
+}
+
+model Facility {
+  id          String               @id @default(cuid())
+  branchId    String
+  branch      Branch               @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  code        String               @unique
+  nameEn      String
+  nameAr      String
+  kind        String
+  capacity    Int                  @default(30)
+  bookings    FacilityBooking[]
+  maintenance MaintenanceRequest[]
+}
+
+model FacilityBooking {
+  id         String   @id @default(cuid())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  title      String
+  startAt    DateTime
+  endAt      DateTime
+  status     String   @default("confirmed")
+}
+
+model MaintenanceRequest {
+  id         String    @id @default(cuid())
+  ticketNo   String    @unique
+  branchId   String
+  branch     Branch    @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  facilityId String?
+  facility   Facility? @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  titleEn    String
+  titleAr    String
+  priority   String    @default("medium")
+  status     String    @default("open")
+  reportedAt DateTime  @default(now())
+}
+
+// ============================================================
+// 9. COMMUNICATION, DOCUMENTS, WORKFLOWS & PLATFORM CONFIG
+// ============================================================
+
+model Announcement {
+  id          String   @id @default(cuid())
+  branchId    String?
+  branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  titleEn     String
+  titleAr     String
+  bodyEn      String
+  bodyAr      String
+  audience    String   @default("all")
+  publishedAt DateTime @default(now())
+}
+
+model NotificationTemplate {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code           String       @unique
+  channel        String
+  subjectEn      String
+  subjectAr      String
+  bodyEn         String
+  bodyAr         String
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel   String    @default("in_app")
+  titleEn   String
+  titleAr   String
+  body      String
+  status    String    @default("queued")
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model Document {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branchId       String?
+  branch         Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  code           String       @unique
+  titleEn        String
+  titleAr        String
+  category       String
+  mimeType       String
+  sizeBytes      Int
+  storageKey     String
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now())
+  attachments    Attachment[]
+}
+
+model Attachment {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  entityType String
+  entityId   String
+}
+
+model ApprovalWorkflow {
+  id             String            @id @default(cuid())
+  organizationId String
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code           String            @unique
+  module         String
+  stepsJson      Json
+  requests       ApprovalRequest[]
+}
+
+model ApprovalRequest {
+  id         String           @id @default(cuid())
+  workflowId String
+  workflow   ApprovalWorkflow @relation(fields: [workflowId], references: [id], onDelete: Restrict)
+  entityType String
+  entityId   String
+  status     String           @default("pending")
+  payload    Json?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+}
+
+model Sequence {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String
+  prefix         String
+  currentValue   Int          @default(0)
+
+  @@unique([organizationId, key])
+}
+
+model Configuration {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  key            String
+  valueJson      Json
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, key])
+}

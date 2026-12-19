@@ -7,10 +7,15 @@ import {
   calculateLetterGrade,
   calculateNetSalary,
   calculateWeightedGpa,
+  canAccessSection,
   computeExecutiveKpis,
   computeInvoiceStatus,
+  detectTimetableConflict,
   escapeCsvCell,
   filterByBranch,
+  generateSystemAlerts,
+  getNextGradeLevel,
+  hasModulePermission,
   isSafeUrl,
   sanitizeCodeId,
   validateDoubleEntryBalance,
@@ -19,8 +24,10 @@ import {
   INITIAL_ADMISSIONS,
   INITIAL_INVOICES,
   INITIAL_JOURNAL,
+  INITIAL_ROLE_MATRIX,
   INITIAL_STAFF,
   INITIAL_STUDENTS,
+  INITIAL_TIMETABLE,
 } from './seed-data';
 
 test('grade total and letter grade boundaries evaluate accurately', () => {
@@ -95,4 +102,78 @@ test('CSV export prevents formula injection and URL/code sanitizers block unsafe
   assert.equal(isSafeUrl('/images/logo.jpg'), true);
   assert.equal(isSafeUrl('javascript:alert(1)'), false);
   assert.equal(sanitizeCodeId('MNR 26/1001!'), 'MNR-26-1001');
+});
+
+test('timetable conflict detection catches teacher, room, and class collisions', () => {
+  const existing = INITIAL_TIMETABLE[0];
+  const sameRoom = detectTimetableConflict(INITIAL_TIMETABLE, {
+    ...existing,
+    id: 'new-1',
+    classLabel: '9-B',
+    teacherEn: 'Other Teacher',
+    teacherAr: 'معلم آخر',
+  });
+  assert.equal(sameRoom.hasConflict, true);
+  assert.ok(sameRoom.reasons.includes('room'));
+
+  const sameTeacher = detectTimetableConflict(INITIAL_TIMETABLE, {
+    ...existing,
+    id: 'new-2',
+    classLabel: '9-B',
+    room: 'Z-999',
+  });
+  assert.equal(sameTeacher.hasConflict, true);
+  assert.ok(sameTeacher.reasons.includes('teacher'));
+
+  const selfUpdate = detectTimetableConflict(INITIAL_TIMETABLE, existing, existing.id);
+  assert.equal(selfUpdate.hasConflict, false);
+
+  const openSlot = detectTimetableConflict(INITIAL_TIMETABLE, {
+    ...existing,
+    id: 'new-3',
+    day: 'Thu',
+    period: 5,
+    room: 'R-404',
+  });
+  assert.equal(openSlot.hasConflict, false);
+});
+
+test('grade promotion advances KG and numbered grades up to graduation', () => {
+  assert.equal(getNextGradeLevel('KG 1'), 'KG 2');
+  assert.equal(getNextGradeLevel('KG 2'), 'Grade 1');
+  assert.equal(getNextGradeLevel('Grade 10'), 'Grade 11');
+  assert.equal(getNextGradeLevel('Grade 12'), 'graduated');
+});
+
+test('RBAC role matrix gates navigation sections and module actions accurately', () => {
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'super_admin', 'settings'), true);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'accountant', 'finance'), true);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'accountant', 'hr'), true);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'accountant', 'academics'), false);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'accountant', 'settings'), false);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'accountant', 'dashboard'), true);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'teacher', 'exams'), true);
+  assert.equal(canAccessSection(INITIAL_ROLE_MATRIX, 'teacher', 'finance'), false);
+  assert.equal(hasModulePermission(INITIAL_ROLE_MATRIX, 'hr_manager', 'hr'), true);
+  assert.equal(hasModulePermission(INITIAL_ROLE_MATRIX, 'hr_manager', 'finance'), false);
+});
+
+test('automated alert generator surfaces overdue fees, low attendance, and low stock', () => {
+  const alerts = generateSystemAlerts({
+    students: [
+      { ...INITIAL_STUDENTS[0], attendanceRate: 84, status: 'active' },
+    ],
+    invoices: [
+      { ...INITIAL_INVOICES[0], status: 'overdue', paidAmount: 0, amount: 12000, discount: 0 },
+    ],
+    inventory: [
+      { id: 'inv-1', sku: 'SKU-1', nameEn: 'Markers', nameAr: 'أقلام', category: 'Supply', branchId: 'br-riyadh', quantity: 2, reorderLevel: 10, unitCost: 15, unit: 'box' },
+    ],
+    leaves: [],
+    tickets: [],
+    branchId: 'all',
+  });
+  assert.ok(alerts.some((a) => a.category === 'overdue_fee'));
+  assert.ok(alerts.some((a) => a.category === 'low_attendance'));
+  assert.ok(alerts.some((a) => a.category === 'low_stock'));
 });

@@ -1,29 +1,27 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
-    "allowJs": true,
-    "skipLibCheck": true,
-    "strict": true,
+    "jsx": "react-jsx",
     "noEmit": true,
-    "esModuleInterop": true,
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "jsx": "preserve",
-    "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"]
+      "@manara/ui": ["./packages/ui/src/index.ts"],
+      "@manara/domain": ["./packages/domain/src/index.ts"],
+      "@manara/contracts": ["./packages/contracts/src/index.ts"],
+      "@manara/api-client": ["./packages/api-client/src/index.ts"],
+      "@/components/ui/primitives": ["./packages/ui/src/components/primitives.tsx"],
+      "@/lib/utils": ["./packages/ui/src/utils.ts"],
+      "@/lib/erp/*": ["./packages/domain/src/*"],
+      "@/*": ["./apps/web/src/*"]
     }
   },
-  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules"]
+  "include": [
+    "apps/web/src/**/*.ts",
+    "apps/web/src/**/*.tsx",
+    "packages/ui/src/**/*.ts",
+    "packages/ui/src/**/*.tsx",
+    "packages/domain/src/**/*.ts",
+    "packages/contracts/src/**/*.ts",
+    "packages/api-client/src/**/*.ts"
+  ],
+  "exclude": ["node_modules", "apps/web/dist", "apps/api", "apps/worker", "apps/scheduler", "packages/database"]
 }

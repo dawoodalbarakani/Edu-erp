@@ -1,0 +1,20 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+COPY packages ./packages
+COPY apps/api ./apps/api
+RUN pnpm install --no-frozen-lockfile
+RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/api build
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+RUN addgroup -S erp && adduser -S erp -G erp
+COPY --from=builder --chown=erp:erp /app/node_modules ./node_modules
+COPY --from=builder --chown=erp:erp /app/packages ./packages
+COPY --from=builder --chown=erp:erp /app/apps/api/dist ./apps/api/dist
+USER erp
+EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null http://localhost:4000/api/v1/health || exit 1
+CMD ["node", "apps/api/dist/main.js"]
