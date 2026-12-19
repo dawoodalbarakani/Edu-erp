@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { useCore } from '@/modules/core/hooks/use-core-store';
 import { useErp } from './store';
+import { useAuth } from '@/modules/auth/auth-provider';
 
 type NavGroupKey = 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'core' | 'portals';
 
@@ -56,6 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   } = useErp();
 
   const { navigation, isModuleEnabled, getTranslationOverride, approvalRequests } = useCore();
+  const { user, isAuthenticated, logout } = useAuth();
 
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const mobileMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
@@ -317,10 +319,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <PopoverPrimitive.Portal>
                   <PopoverPrimitive.Content align="end" sideOffset={6} className="z-50 w-72 rounded-lg border border-border bg-popover p-3.5 text-popover-foreground shadow-lg space-y-3">
                     <div className="border-b border-border pb-2.5">
-                      <div className="text-sm font-semibold truncate">{language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor'}</div>
+                      <div className="text-sm font-semibold truncate">{user?.displayName ?? (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor')}</div>
                       <div className="text-xs text-muted-foreground truncate">{activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : 'Super Admin'}</div>
                     </div>
-                    <div>
+                    {!isAuthenticated ? (<div>
                       <Label className="text-[11px] text-muted-foreground">{language === 'ar' ? 'الدور الفعّال (تطبيق الصلاحيات)' : 'Active Role (RBAC Enforced)'}</Label>
                       <NativeSelect
                         value={activeRole}
@@ -332,7 +334,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <option key={item.role} value={item.role}>{language === 'ar' ? item.labelAr : item.labelEn}</option>
                         ))}
                       </NativeSelect>
-                    </div>
+                    </div>) : null}
+                    {isAuthenticated ? <Button variant="outline" size="sm" className="w-full" onClick={() => void logout()}>{language === 'ar' ? 'تسجيل الخروج' : 'Sign out'}</Button> : null}
                     <div className="space-y-1.5 pt-1 border-t border-border">
                       <Button variant="outline" size="sm" className="w-full justify-start" onClick={exportDataJson}>
                         <Download className="h-3.5 w-3.5" />
