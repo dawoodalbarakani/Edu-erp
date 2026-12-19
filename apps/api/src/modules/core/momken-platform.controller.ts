@@ -70,6 +70,11 @@ export class MomkenPlatformController {
   constructor(private readonly prisma: PrismaService) {
     this.kernel = new ErpKernel();
     const manifests: ErpModuleManifest[] = [
+      {
+        code: 'core.kernel', version: '1.0.0', nameEn: 'ERP Core Kernel', nameAr: 'نواة النظام',
+        descriptionEn: 'Core module lifecycle and metadata runtime.', descriptionAr: 'إدارة دورة حياة الوحدات وبياناتها الوصفية.',
+        category: 'kernel', isCoreLocked: true, dependencies: [], models: [],
+      },
       baseModuleManifest,
       partyModuleManifest,
       schoolModuleManifest,
@@ -84,6 +89,24 @@ export class MomkenPlatformController {
       throw new Error('SECRETS_MASTER_KEY must be configured with at least 32 characters in production.');
     }
     this.vault = new SecretsVault(configuredMasterKey || 'momken-dev-master-key-change-in-prod-32');
+  }
+
+  private async hydrateTenantModules(tenantId: string): Promise<void> {
+    const installed = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId, status: 'installed' } });
+    const installedCodes = new Set(installed.map((item) => item.moduleCode));
+    for (const manifest of this.kernel.listManifests()) {
+      if (installedCodes.has(manifest.code)) this.kernel.installForTenant(tenantId, manifest.code);
+    }
+  }
+
+  private async assertModuleInstalled(tenantId: string, modelCode: string): Promise<void> {
+    const model = this.models.getModel(modelCode);
+    if (!model) throw new NotFoundException('Requested metadata model was not found.');
+    const installation = await this.prisma.tenantModuleInstallation.findFirst({
+      where: { tenantId, moduleCode: model.moduleCode, status: 'installed' },
+      select: { id: true },
+    });
+    if (!installation) throw new ForbiddenException('The requested module is not installed for this tenant.');
   }
 
   private resolveTenantId(req: ScopedRequest): string {
@@ -111,6 +134,7 @@ export class MomkenPlatformController {
   async installModule(@Param('code') code: string, @Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     try {
+      await this.hydrateTenantModules(tenantId);
       const state = this.kernel.installForTenant(tenantId, code);
       const manifest = this.kernel.getManifest(code);
       if (manifest) {
@@ -136,6 +160,7 @@ export class MomkenPlatformController {
   async disableModule(@Param('code') code: string, @Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
     try {
+      await this.hydrateTenantModules(tenantId);
       const state = this.kernel.disableForTenant(tenantId, code);
       {
         await this.prisma.tenantModuleInstallation.updateMany({
@@ -152,9 +177,12 @@ export class MomkenPlatformController {
   @Get('metadata/models')
   @RequirePermissions('settings.read')
   async listModels(@Req() req: ScopedRequest) {
+    const tenantId = this.resolveTenantId(req);
+    const installed = await this.prisma.tenantModuleInstallation.findMany({ where: { tenantId, status: 'installed' }, select: { moduleCode: true } });
+    const activeCodes = new Set(installed.map((item) => item.moduleCode));
     return {
       success: true,
-      data: this.models.listModels(),
+      data: this.models.listModels().filter((model) => activeCodes.has(model.moduleCode)),
       correlationId: req.correlationId,
     };
   }
@@ -225,10 +253,9 @@ export class MomkenPlatformController {
   @Get('records/:modelCode')
   @RequirePermissions('settings.read')
   async listDynamicRecords(@Param('modelCode') modelCode: string, @Req() req: ScopedRequest) {
-    const model = this.models.getModel(modelCode);
-    if (!model) throw new NotFoundException(`Model "${modelCode}" not found.`);
-
     const tenantId = this.resolveTenantId(req);
+    await this.assertModuleInstalled(tenantId, modelCode);
+    const model = this.models.getModel(modelCode)!;
     const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
     const allowedFields = new Set(['tenantId', 'branchId', 'state', ...model.fields.map((f) => f.name)]);
 
@@ -285,9 +312,9 @@ export class MomkenPlatformController {
     @Body() body: { data: Record<string, unknown>; branchId?: string },
     @Req() req: ScopedRequest
   ) {
-    const model = this.models.getModel(modelCode);
-    if (!model) throw new NotFoundException(`Model "${modelCode}" not found.`);
     const tenantId = this.resolveTenantId(req);
+    await this.assertModuleInstalled(tenantId, modelCode);
+    const model = this.models.getModel(modelCode)!;
     const { fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
 
     const securityContext = {
