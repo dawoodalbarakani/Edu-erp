@@ -1422,6 +1422,8 @@ model NotificationTemplate {
 
 model Notification {
   id        String    @id @default(cuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   channel   String    @default("in_app")
@@ -1431,6 +1433,7 @@ model Notification {
   status    String    @default("queued")
   readAt    DateTime?
   createdAt DateTime  @default(now())
+  @@index([tenantId, userId, createdAt])
 }
 
 model Document {
@@ -1683,6 +1686,7 @@ model Tenant {
   updatedAt           DateTime                  @updatedAt
   organizations       Organization[]
   guardians           Guardian[]
+  notifications       Notification[]
   memberships         TenantMembership[]
   moduleInstallations TenantModuleInstallation[]
   models              IrModel[]
