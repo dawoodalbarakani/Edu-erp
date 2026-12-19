@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
         </button>
-        <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label="Close menu">
+        <button type="button" onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={language === 'ar' ? 'إغلاق القائمة' : 'Close menu'}>
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -169,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="hidden lg:flex items-center justify-between border-t border-sidebar-border px-3 py-2.5 shrink-0">
         {!collapsed ? <span className="text-[11px] text-muted-foreground truncate">{activeBranch ? (language === 'ar' ? activeBranch.nameAr : activeBranch.nameEn) : t.allBranches}</span> : null}
         {allowCollapseToggle ? (
-          <button type="button" onClick={() => updateTheme({ sidebarCollapsed: !theme.sidebarCollapsed })} className="rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer" aria-label="Toggle sidebar">
+          <button type="button" onClick={() => updateTheme({ sidebarCollapsed: !theme.sidebarCollapsed })} className="rounded-md p-1.5 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer" aria-label={language === 'ar' ? 'طي القائمة الجانبية' : 'Toggle sidebar'}>
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
         ) : null}
@@ -196,7 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       {mobileMenuOpen ? (
-        <div id="mobile-navigation" className="fixed inset-0 z-50 lg:hidden flex no-print">
+        <div id="mobile-navigation" aria-hidden={!mobileMenuOpen} className={cn('fixed inset-0 z-50 lg:hidden no-print', mobileMenuOpen ? 'flex' : 'hidden')}>
           <div className="w-72 max-w-[85vw] h-full border-e border-sidebar-border shadow-xl">{renderSidebarNav(false, false)}</div>
           <div className="flex-1 bg-slate-950/45" onClick={() => setMobileMenuOpen(false)} aria-hidden="true" />
         </div>
@@ -232,7 +232,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t.searchPlaceholder}</span>
               </button>
-              <Button variant="ghost" size="icon" className="xl:hidden h-8 w-8" onClick={() => setCommandOpen(true)} aria-label="Search"><Search className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" className="xl:hidden h-8 w-8" onClick={() => setCommandOpen(true)} aria-label={language === 'ar' ? 'بحث' : 'Search'}><Search className="h-4 w-4" /></Button>
               <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')} data-testid="lang-switch">
                 <Globe className="h-3.5 w-3.5" />
                 <span>{t.languageSwitch}</span>
@@ -384,7 +384,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center border-b border-border px-3">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
                 <Command.Input autoFocus placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
-                <button type="button" onClick={() => setCommandOpen(false)} className="rounded p-1 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setCommandOpen(false)} aria-label={language === 'ar' ? 'إغلاق البحث' : 'Close search'} className="rounded p-1 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
               <Command.List className="max-h-80 overflow-y-auto p-2">
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">{t.commandEmpty}</Command.Empty>
