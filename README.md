@@ -37,3 +37,5 @@ For production deployment with Nginx, Worker, Scheduler, PostgreSQL, and Redis, 
 ## Database migrations
 
 See [the database migration guide](docs/database/migrations.md) for fresh installations and for safely adopting migrations on an existing Prisma database.
+
+See [outbox and worker operations](docs/operations/outbox-and-workers.md) for supported asynchronous dispatch, retries, and currently unconfigured processors.
