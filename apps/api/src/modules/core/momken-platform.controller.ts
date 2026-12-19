@@ -587,7 +587,7 @@ export class MomkenPlatformController {
     if (!existing) throw new NotFoundException('Outbox event not found.');
     const updated = await this.prisma.outboxEvent.update({
       where: { id: existing.id },
-      data: { status: 'pending', nextRetryAt: new Date(), lastError: null },
+      data: { status: 'pending', nextRetryAt: new Date(), lastError: null, processedAt: null },
     });
     return { success: true, data: updated, correlationId: req.correlationId };
   }
