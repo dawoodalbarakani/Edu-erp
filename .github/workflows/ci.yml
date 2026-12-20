@@ -40,8 +40,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
-      - name: Generate Prisma client
-        run: pnpm --filter @manara/database db:generate
+      - name: Generate and build Prisma database package
+        run: pnpm --filter @manara/database db:generate && pnpm --filter @manara/database build
       - name: Validate Prisma schema
         run: pnpm --filter @manara/database exec prisma validate --schema prisma/schema.prisma
         env:
