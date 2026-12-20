@@ -1,0 +1,1098 @@
+2026-Dec-20 03:21:29 Docker 29.10.2 with BuildKit and Buildx detected on deployment server (Development server, localhost).
+2026-Dec-20 03:21:29 Starting deployment of edu-erp-development to Development server, localhost.
+2026-Dec-20 03:21:29 Preparing container with helper image: docker.io/coollabsio/coolify-helper:1.0.19
+2026-Dec-20 03:21:29 [DEBUG] [CMD]: bash -c 'if command -v timeout >/dev/null 2>&1; then output=$(timeout -k 10s 60s docker rm -f '\''roeixsayaroqfgmil3wmd24u'\'' 2>&1); exit_code=$?; else output='\'''\''; exit_code=124; fi; if [ "$exit_code" -eq 124 ]; then echo '\''__COOLIFY_CONTAINER_REMOVE_TIMEOUT__'\''; elif [ "$exit_code" -ne 0 ] && printf '\''%s'\'' "$output" | grep -q '\''No such container:'\''; then exit 0; elif [ "$exit_code" -ne 0 ]; then printf '\''%s\n'\'' "$output" >&2; else printf '\''%s\n'\'' "$output"; fi; exit $exit_code'
+2026-Dec-20 03:21:29 [DEBUG] 
+2026-Dec-20 03:21:30 [DEBUG] [CMD]: docker run -d --network 'coolify' --name roeixsayaroqfgmil3wmd24u  --rm -v /root/.docker/buildx:/root/.docker/buildx --mount type=bind,source=/etc/ssl/certs/ca-certificates.crt,target=/etc/ssl/certs/coolify-host-ca-certificates.crt,readonly -v /var/run/docker.sock:/var/run/docker.sock  docker.io/coollabsio/coolify-helper:1.0.19
+2026-Dec-20 03:21:30 [DEBUG] affba2c5f139610ca45de071911cddfbd5da2e27f68f54ea4dee66263a82aefa
+2026-Dec-20 03:21:32 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'GIT_SSH_COMMAND="ssh -F /root/.ssh/coolify_git_roeixsayaroqfgmil3wmd24u.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -p 22 -o Port=22 -o LogLevel=ERROR" git ls-remote -- '\''https://github.com/dawoodalbarakani/Edu-erp'\'' '\''refs/heads/deploy/coolify-development'\'''
+2026-Dec-20 03:21:32 [DEBUG] 55ac63b72915e388b7751a8a60586f502a9bfd2a	refs/heads/deploy/coolify-development
+2026-Dec-20 03:21:32 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cat /root/.ssh/coolify_git_roeixsayaroqfgmil3wmd24u.known_hosts'
+2026-Dec-20 03:21:32 [DEBUG] github.com,ssh.github.com,[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+2026-Dec-20 03:21:32 [DEBUG] github.com,ssh.github.com,[ssh.github.com]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+2026-Dec-20 03:21:32 [DEBUG] github.com,ssh.github.com,[ssh.github.com]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+2026-Dec-20 03:21:32 [DEBUG] gitlab.com,[altssh.gitlab.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf
+2026-Dec-20 03:21:32 [DEBUG] gitlab.com,[altssh.gitlab.com]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFSMqzJeV9rUzU4kWitGjeR4PWSa29SPqJ1fVkhtj3Hw9xjLVXVYrU9QlYWrOLXBpQ6KWjbjTDTdDkoohFzgbEY=
+2026-Dec-20 03:21:32 [DEBUG] gitlab.com,[altssh.gitlab.com]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCsj2bNKTBSpIYDEGk9KxsGh3mySTRgMtXL583qmBpzeQ+jqCMRgBqB98u3z++J1sKlXHWfM9dyhSevkMwSbhoR8XIq/U0tCNyokEi/ueaBMCvbcTHhO7FcwzY92WK4Yt0aGROY5qX2UKSeOvuP4D6TPqKF1onrSzH9bx9XUf2lEdWT/ia1NEKjunUqu1xOB/StKDHMoX4/OKyIzuS0q/T1zOATthvasJFoPrAjkohTyaDUz2LN5JoH839hViyEG82yB+MjcFV5MU3N1l1QL3cVUCh93xSaua1N85qivl+siMkPGbO5xR/En4iEY6K2XPASUEMaieWVNTRCtJ4S8H+9
+2026-Dec-20 03:21:32 [DEBUG] bitbucket.org,[altssh.bitbucket.org]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIazEu89wgQZ4bqs3d63QSMzYVa0MuJ2e2gKTKqu+UUO
+2026-Dec-20 03:21:32 [DEBUG] bitbucket.org,[altssh.bitbucket.org]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPIQmuzMBuKdWeF4+a2sjSSpBK0iqitSQ+5BM9KhpexuGt20JpTVM7u5BDZngncgrqDMbWdxMWWOGtZ9UgbqgZE=
+2026-Dec-20 03:21:32 [DEBUG] bitbucket.org,[altssh.bitbucket.org]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDQeJzhupRu0u0cdegZIa8e86EG2qOCsIsD1Xw0xSeiPDlCr7kq97NLmMbpKTX6Esc30NuoqEEHCuc7yWtwp8dI76EEEB1VqY9QJq6vk+aySyboD5QF61I/1WeTwu+deCbgKMGbUijeXhtfbxSxm6JwGrXrhBdofTsbKRUsrN1WoNgUa8uqN1Vx6WAJw1JHPhglEGGHea6QICwJOAr/6mrui/oB7pkaWKHj3z7d1IC4KWLtY47elvjbaTlkN04Kc/5LFEirorGYVbt15kAUlqGM65pk6ZBxtaO3+30LVlORZkxOh+LKL/BvbZ/iRNhItLqNyieoQj/uh/7Iv4uyH/cV/0b4WDSd3DptigWq84lJubb9t/DnZlrJazxyDCulTmKdOR7vs9gMTo+uoIrPSb8ScTtvw65+odKAlBj59dhnVp9zd7QUojOpXlL62Aw56U4oO+FALuevvMjiWeavKhJqlR7i5n9srYcrNV7ttmDw7kf/97P5zauIhxcjX+xHv4M=
+2026-Dec-20 03:21:32 ----------------------------------------
+2026-Dec-20 03:21:32 Importing dawoodalbarakani/Edu-erp:deploy/coolify-development (commit sha 55ac63b72915e388b7751a8a60586f502a9bfd2a) to /artifacts/roeixsayaroqfgmil3wmd24u.
+2026-Dec-20 03:21:33 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'git clone --depth=1 --recurse-submodules --shallow-submodules -b '\''deploy/coolify-development'\'' -- '\''https://github.com/dawoodalbarakani/Edu-erp'\'' '\''/artifacts/roeixsayaroqfgmil3wmd24u'\'' && cd '\''/artifacts/roeixsayaroqfgmil3wmd24u'\'' && echo '\''Fetching the commit.'\'' && GIT_SSH_COMMAND="ssh -F /root/.ssh/coolify_git_roeixsayaroqfgmil3wmd24u.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR" git fetch --depth=1 origin '\''55ac63b72915e388b7751a8a60586f502a9bfd2a'\'' && git -c advice.detachedHead=false checkout '\''55ac63b72915e388b7751a8a60586f502a9bfd2a'\'' >/dev/null 2>&1 && cd '\''/artifacts/roeixsayaroqfgmil3wmd24u'\'' && if [ -f .gitmodules ]; then sed -i "s#[A-Za-z0-9._-]*@\(.*\):#https://\1/#g" '\''/artifacts/roeixsayaroqfgmil3wmd24u'\''/.gitmodules || true && echo '\''Updating submodules.'\'' && git submodule sync && GIT_SSH_COMMAND="ssh -F /root/.ssh/coolify_git_roeixsayaroqfgmil3wmd24u.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR" git submodule update --init --recursive --depth=1; fi && cd '\''/artifacts/roeixsayaroqfgmil3wmd24u'\'' && if git lfs ls-files -n | grep -q .; then echo '\''Downloading Git LFS objects.'\'' && GIT_SSH_COMMAND="ssh -F /root/.ssh/coolify_git_roeixsayaroqfgmil3wmd24u.config -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o LogLevel=ERROR" git lfs pull; fi'
+2026-Dec-20 03:21:33 [DEBUG] Cloning into '/artifacts/roeixsayaroqfgmil3wmd24u'...
+2026-Dec-20 03:21:35 [DEBUG] Fetching the commit.
+2026-Dec-20 03:21:35 [DEBUG] From https://github.com/dawoodalbarakani/Edu-erp
+2026-Dec-20 03:21:35 [DEBUG] * branch            55ac63b72915e388b7751a8a60586f502a9bfd2a -> FETCH_HEAD
+2026-Dec-20 03:21:36 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cat /root/.ssh/coolify_git_roeixsayaroqfgmil3wmd24u.known_hosts'
+2026-Dec-20 03:21:36 [DEBUG] github.com,ssh.github.com,[ssh.github.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+2026-Dec-20 03:21:36 [DEBUG] github.com,ssh.github.com,[ssh.github.com]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg=
+2026-Dec-20 03:21:36 [DEBUG] github.com,ssh.github.com,[ssh.github.com]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCj7ndNxQowgcQnjshcLrqPEiiphnt+VTTvDP6mHBL9j1aNUkY4Ue1gvwnGLVlOhGeYrnZaMgRK6+PKCUXaDbC7qtbW8gIkhL7aGCsOr/C56SJMy/BCZfxd1nWzAOxSDPgVsmerOBYfNqltV9/hWCqBywINIR+5dIg6JTJ72pcEpEjcYgXkE2YEFXV1JHnsKgbLWNlhScqb2UmyRkQyytRLtL+38TGxkxCflmO+5Z8CSSNY7GidjMIZ7Q4zMjA2n1nGrlTDkzwDCsw+wqFPGQA179cnfGWOWRVruj16z6XyvxvjJwbz0wQZ75XK5tKSb7FNyeIEs4TT4jk+S4dhPeAUC5y+bDYirYgM4GC7uEnztnZyaVWQ7B381AK4Qdrwt51ZqExKbQpTUNn+EjqoTwvqNj4kqx5QUCI0ThS/YkOxJCXmPUWZbhjpCg56i+2aB6CmK2JGhn57K5mj0MNdBXA4/WnwH6XoPWJzK5Nyu2zB3nAZp+S5hpQs+p1vN1/wsjk=
+2026-Dec-20 03:21:36 [DEBUG] gitlab.com,[altssh.gitlab.com]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf
+2026-Dec-20 03:21:36 [DEBUG] gitlab.com,[altssh.gitlab.com]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBFSMqzJeV9rUzU4kWitGjeR4PWSa29SPqJ1fVkhtj3Hw9xjLVXVYrU9QlYWrOLXBpQ6KWjbjTDTdDkoohFzgbEY=
+2026-Dec-20 03:21:36 [DEBUG] gitlab.com,[altssh.gitlab.com]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCsj2bNKTBSpIYDEGk9KxsGh3mySTRgMtXL583qmBpzeQ+jqCMRgBqB98u3z++J1sKlXHWfM9dyhSevkMwSbhoR8XIq/U0tCNyokEi/ueaBMCvbcTHhO7FcwzY92WK4Yt0aGROY5qX2UKSeOvuP4D6TPqKF1onrSzH9bx9XUf2lEdWT/ia1NEKjunUqu1xOB/StKDHMoX4/OKyIzuS0q/T1zOATthvasJFoPrAjkohTyaDUz2LN5JoH839hViyEG82yB+MjcFV5MU3N1l1QL3cVUCh93xSaua1N85qivl+siMkPGbO5xR/En4iEY6K2XPASUEMaieWVNTRCtJ4S8H+9
+2026-Dec-20 03:21:36 [DEBUG] bitbucket.org,[altssh.bitbucket.org]:443 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIazEu89wgQZ4bqs3d63QSMzYVa0MuJ2e2gKTKqu+UUO
+2026-Dec-20 03:21:36 [DEBUG] bitbucket.org,[altssh.bitbucket.org]:443 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBPIQmuzMBuKdWeF4+a2sjSSpBK0iqitSQ+5BM9KhpexuGt20JpTVM7u5BDZngncgrqDMbWdxMWWOGtZ9UgbqgZE=
+2026-Dec-20 03:21:36 [DEBUG] bitbucket.org,[altssh.bitbucket.org]:443 ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDQeJzhupRu0u0cdegZIa8e86EG2qOCsIsD1Xw0xSeiPDlCr7kq97NLmMbpKTX6Esc30NuoqEEHCuc7yWtwp8dI76EEEB1VqY9QJq6vk+aySyboD5QF61I/1WeTwu+deCbgKMGbUijeXhtfbxSxm6JwGrXrhBdofTsbKRUsrN1WoNgUa8uqN1Vx6WAJw1JHPhglEGGHea6QICwJOAr/6mrui/oB7pkaWKHj3z7d1IC4KWLtY47elvjbaTlkN04Kc/5LFEirorGYVbt15kAUlqGM65pk6ZBxtaO3+30LVlORZkxOh+LKL/BvbZ/iRNhItLqNyieoQj/uh/7Iv4uyH/cV/0b4WDSd3DptigWq84lJubb9t/DnZlrJazxyDCulTmKdOR7vs9gMTo+uoIrPSb8ScTtvw65+odKAlBj59dhnVp9zd7QUojOpXlL62Aw56U4oO+FALuevvMjiWeavKhJqlR7i5n9srYcrNV7ttmDw7kf/97P5zauIhxcjX+xHv4M=
+2026-Dec-20 03:21:37 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cd /artifacts/roeixsayaroqfgmil3wmd24u && git log -1 '\''55ac63b72915e388b7751a8a60586f502a9bfd2a'\'' --pretty=%B'
+2026-Dec-20 03:21:37 [DEBUG] fix(docker): run compiled services without tsx loader
+2026-Dec-20 03:21:37 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'file='\''/artifacts/roeixsayaroqfgmil3wmd24u/docker-compose.prod.yml'\''; root='\''/artifacts/roeixsayaroqfgmil3wmd24u'\''; if [ -L "$file" ]; then echo __COOLIFY_COMPOSE_SYMLINK__; elif [ ! -f "$file" ]; then echo __COOLIFY_COMPOSE_NOT_FOUND__; else case "$(realpath "$file")" in "$root"/*) if [ "$(stat -c %s "$file")" -gt 5242880 ]; then echo __COOLIFY_COMPOSE_TOO_LARGE__; else cat "$file"; fi ;; *) echo __COOLIFY_COMPOSE_SYMLINK__ ;; esac; fi'
+2026-Dec-20 03:21:37 [DEBUG] services:
+2026-Dec-20 03:21:37 [DEBUG] nginx:
+2026-Dec-20 03:21:37 [DEBUG] image: nginx:1.27-alpine
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] volumes:
+2026-Dec-20 03:21:37 [DEBUG] - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+2026-Dec-20 03:21:37 [DEBUG] - ./infrastructure/nginx/sites/school-erp.conf:/etc/nginx/conf.d/default.conf:ro
+2026-Dec-20 03:21:37 [DEBUG] depends_on:
+2026-Dec-20 03:21:37 [DEBUG] web:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] api:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - edge
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] web:
+2026-Dec-20 03:21:37 [DEBUG] build:
+2026-Dec-20 03:21:37 [DEBUG] context: .
+2026-Dec-20 03:21:37 [DEBUG] dockerfile: infrastructure/docker/web.Dockerfile
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] api:
+2026-Dec-20 03:21:37 [DEBUG] build:
+2026-Dec-20 03:21:37 [DEBUG] context: .
+2026-Dec-20 03:21:37 [DEBUG] dockerfile: infrastructure/docker/api.Dockerfile
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] environment:
+2026-Dec-20 03:21:37 [DEBUG] NODE_ENV: production
+2026-Dec-20 03:21:37 [DEBUG] API_PORT: 4000
+2026-Dec-20 03:21:37 [DEBUG] DATABASE_URL: <REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] REDIS_URL: redis://redis:6379
+2026-Dec-20 03:21:37 [DEBUG] JWT_ACCESS_SECRET: <REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY}
+2026-Dec-20 03:21:37 [DEBUG] S3_ENDPOINT: http://minio:9000
+2026-Dec-20 03:21:37 [DEBUG] S3_BUCKET: ${S3_BUCKET:-<REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+2026-Dec-20 03:21:37 [DEBUG] S3_SECRET_ACCESS_KEY: <REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] CORS_ORIGINS: ${APP_URL}
+2026-Dec-20 03:21:37 [DEBUG] volumes:
+2026-Dec-20 03:21:37 [DEBUG] - manara_docs:/app/uploads
+2026-Dec-20 03:21:37 [DEBUG] depends_on:
+2026-Dec-20 03:21:37 [DEBUG] postgres:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] redis:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] minio:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] worker:
+2026-Dec-20 03:21:37 [DEBUG] build:
+2026-Dec-20 03:21:37 [DEBUG] context: .
+2026-Dec-20 03:21:37 [DEBUG] dockerfile: infrastructure/docker/worker.Dockerfile
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] environment:
+2026-Dec-20 03:21:37 [DEBUG] NODE_ENV: production
+2026-Dec-20 03:21:37 [DEBUG] DATABASE_URL: <REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] REDIS_URL: redis://redis:6379
+2026-Dec-20 03:21:37 [DEBUG] depends_on:
+2026-Dec-20 03:21:37 [DEBUG] postgres:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] redis:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] scheduler:
+2026-Dec-20 03:21:37 [DEBUG] build:
+2026-Dec-20 03:21:37 [DEBUG] context: .
+2026-Dec-20 03:21:37 [DEBUG] dockerfile: infrastructure/docker/scheduler.Dockerfile
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] environment:
+2026-Dec-20 03:21:37 [DEBUG] NODE_ENV: production
+2026-Dec-20 03:21:37 [DEBUG] REDIS_URL: redis://redis:6379
+2026-Dec-20 03:21:37 [DEBUG] depends_on:
+2026-Dec-20 03:21:37 [DEBUG] redis:
+2026-Dec-20 03:21:37 [DEBUG] condition: service_healthy
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] postgres:
+2026-Dec-20 03:21:37 [DEBUG] image: postgres:16-alpine
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] environment:
+2026-Dec-20 03:21:37 [DEBUG] POSTGRES_DB: ${POSTGRES_DB:-<REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] POSTGRES_USER: ${POSTGRES_USER:-<REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] POSTGRES_PASSWORD: <REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] volumes:
+2026-Dec-20 03:21:37 [DEBUG] - manara_pgdata:/var/lib/postgresql/data
+2026-Dec-20 03:21:37 [DEBUG] healthcheck:
+2026-Dec-20 03:21:37 [DEBUG] test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-<REDACTED>} -d ${POSTGRES_DB:-<REDACTED>}"]
+2026-Dec-20 03:21:37 [DEBUG] interval: 10s
+2026-Dec-20 03:21:37 [DEBUG] timeout: 5s
+2026-Dec-20 03:21:37 [DEBUG] retries: 10
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] redis:
+2026-Dec-20 03:21:37 [DEBUG] image: redis:7-alpine
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] command: ["redis-server", "--appendonly", "yes"]
+2026-Dec-20 03:21:37 [DEBUG] volumes:
+2026-Dec-20 03:21:37 [DEBUG] - manara_redisdata:/data
+2026-Dec-20 03:21:37 [DEBUG] healthcheck:
+2026-Dec-20 03:21:37 [DEBUG] test: ["CMD", "redis-cli", "ping"]
+2026-Dec-20 03:21:37 [DEBUG] interval: 10s
+2026-Dec-20 03:21:37 [DEBUG] timeout: 5s
+2026-Dec-20 03:21:37 [DEBUG] retries: 10
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] minio:
+2026-Dec-20 03:21:37 [DEBUG] image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
+2026-Dec-20 03:21:37 [DEBUG] restart: unless-stopped
+2026-Dec-20 03:21:37 [DEBUG] command: server /data --console-address ":9001"
+2026-Dec-20 03:21:37 [DEBUG] environment:
+2026-Dec-20 03:21:37 [DEBUG] MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+2026-Dec-20 03:21:37 [DEBUG] MINIO_ROOT_PASSWORD: <REDACTED>}
+2026-Dec-20 03:21:37 [DEBUG] volumes:
+2026-Dec-20 03:21:37 [DEBUG] - momken_miniodata:/data
+2026-Dec-20 03:21:37 [DEBUG] healthcheck:
+2026-Dec-20 03:21:37 [DEBUG] test: ["CMD", "mc", "ready", "local"]
+2026-Dec-20 03:21:37 [DEBUG] interval: 10s
+2026-Dec-20 03:21:37 [DEBUG] timeout: 5s
+2026-Dec-20 03:21:37 [DEBUG] retries: 10
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] - internal
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] networks:
+2026-Dec-20 03:21:37 [DEBUG] edge:
+2026-Dec-20 03:21:37 [DEBUG] internal:
+2026-Dec-20 03:21:37 [DEBUG] internal: true
+2026-Dec-20 03:21:37 [DEBUG] 
+2026-Dec-20 03:21:37 [DEBUG] volumes:
+2026-Dec-20 03:21:37 [DEBUG] manara_pgdata:
+2026-Dec-20 03:21:37 [DEBUG] manara_redisdata:
+2026-Dec-20 03:21:37 [DEBUG] manara_docs:
+2026-Dec-20 03:21:37 [DEBUG] momken_miniodata:
+2026-Dec-20 03:21:37 Some environment variable values are hidden in this log. To show values that are not locked, go to Environment Variables > Environment values in logs and select "Hide locked values only".
+2026-Dec-20 03:21:39 [DEBUG] [CMD]: docker image inspect --format '{{ index .Config.Labels "coolify.build-fingerprint" }}' 'ltqrcelxtliiyjjcblmn6tt9_web:55ac63b72915e388b7751a8a60586f502a9bfd2a' 'ltqrcelxtliiyjjcblmn6tt9_api:55ac63b72915e388b7751a8a60586f502a9bfd2a' 'ltqrcelxtliiyjjcblmn6tt9_worker:55ac63b72915e388b7751a8a60586f502a9bfd2a' 'ltqrcelxtliiyjjcblmn6tt9_scheduler:55ac63b72915e388b7751a8a60586f502a9bfd2a' 2>/dev/null
+2026-Dec-20 03:21:39 [DEBUG] 
+2026-Dec-20 03:21:40 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'resolved_path=$(realpath '\''/artifacts/roeixsayaroqfgmil3wmd24u/./infrastructure/docker/web.Dockerfile'\'' 2>/dev/null) && test -f "$resolved_path" && printf '\''%s'\'' "$resolved_path" || true'
+2026-Dec-20 03:21:40 [DEBUG] /artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/web.Dockerfile
+2026-Dec-20 03:21:40 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cat '\''/artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/web.Dockerfile'\'''
+2026-Dec-20 03:21:40 [DEBUG] FROM node:22-alpine AS builder
+2026-Dec-20 03:21:40 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:40 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:40 [DEBUG] COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+2026-Dec-20 03:21:40 [DEBUG] COPY packages ./packages
+2026-Dec-20 03:21:40 [DEBUG] COPY apps/web ./apps/web
+2026-Dec-20 03:21:40 [DEBUG] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:40 [DEBUG] RUN pnpm --filter @manara/web build
+2026-Dec-20 03:21:40 [DEBUG] 
+2026-Dec-20 03:21:40 [DEBUG] FROM nginx:1.27-alpine AS runner
+2026-Dec-20 03:21:40 [DEBUG] RUN addgroup -S erp && adduser -S erp -G erp
+2026-Dec-20 03:21:40 [DEBUG] COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+2026-Dec-20 03:21:40 [DEBUG] EXPOSE 80
+2026-Dec-20 03:21:40 [DEBUG] HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://localhost/ || exit 1
+2026-Dec-20 03:21:40 [DEBUG] CMD ["nginx", "-g", "daemon off;"]
+2026-Dec-20 03:21:40 Added 20 ARG declarations to Dockerfile for service web (multi-stage build, added to 2 stages).
+2026-Dec-20 03:21:40 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'resolved_path=$(realpath '\''/artifacts/roeixsayaroqfgmil3wmd24u/./infrastructure/docker/api.Dockerfile'\'' 2>/dev/null) && test -f "$resolved_path" && printf '\''%s'\'' "$resolved_path" || true'
+2026-Dec-20 03:21:40 [DEBUG] /artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/api.Dockerfile
+2026-Dec-20 03:21:41 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cat '\''/artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/api.Dockerfile'\'''
+2026-Dec-20 03:21:41 [DEBUG] FROM node:22-alpine AS builder
+2026-Dec-20 03:21:41 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:41 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:41 [DEBUG] COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+2026-Dec-20 03:21:41 [DEBUG] COPY packages ./packages
+2026-Dec-20 03:21:41 [DEBUG] COPY modules ./modules
+2026-Dec-20 03:21:41 [DEBUG] COPY apps/api ./apps/api
+2026-Dec-20 03:21:41 [DEBUG] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:41 [DEBUG] RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/api build
+2026-Dec-20 03:21:41 [DEBUG] 
+2026-Dec-20 03:21:41 [DEBUG] FROM node:22-alpine AS runner
+2026-Dec-20 03:21:41 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:41 [DEBUG] ENV NODE_ENV=production
+2026-Dec-20 03:21:41 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:41 [DEBUG] RUN addgroup -S erp && adduser -S erp -G erp
+2026-Dec-20 03:21:41 [DEBUG] COPY --from=builder /app/pnpm-workspace.yaml /app/package.json ./
+2026-Dec-20 03:21:41 [DEBUG] COPY --from=builder /app/packages ./packages
+2026-Dec-20 03:21:41 [DEBUG] COPY --from=builder /app/modules ./modules
+2026-Dec-20 03:21:41 [DEBUG] COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+2026-Dec-20 03:21:41 [DEBUG] RUN pnpm install --prod --no-frozen-lockfile --filter @manara/api...
+2026-Dec-20 03:21:41 [DEBUG] COPY --from=builder /app/apps/api/dist ./apps/api/dist
+2026-Dec-20 03:21:41 [DEBUG] RUN chown -R erp:erp /app
+2026-Dec-20 03:21:41 [DEBUG] USER erp
+2026-Dec-20 03:21:41 [DEBUG] EXPOSE 4000
+2026-Dec-20 03:21:41 [DEBUG] HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null http://localhost:4000/api/v1/health || exit 1
+2026-Dec-20 03:21:41 [DEBUG] CMD ["node", "apps/api/dist/apps/api/src/main.js"]
+2026-Dec-20 03:21:41 Added 20 ARG declarations to Dockerfile for service api (multi-stage build, added to 2 stages).
+2026-Dec-20 03:21:41 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'resolved_path=$(realpath '\''/artifacts/roeixsayaroqfgmil3wmd24u/./infrastructure/docker/worker.Dockerfile'\'' 2>/dev/null) && test -f "$resolved_path" && printf '\''%s'\'' "$resolved_path" || true'
+2026-Dec-20 03:21:41 [DEBUG] /artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/worker.Dockerfile
+2026-Dec-20 03:21:42 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cat '\''/artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/worker.Dockerfile'\'''
+2026-Dec-20 03:21:42 [DEBUG] FROM node:22-alpine AS builder
+2026-Dec-20 03:21:42 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:42 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:42 [DEBUG] COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+2026-Dec-20 03:21:42 [DEBUG] COPY packages ./packages
+2026-Dec-20 03:21:42 [DEBUG] COPY apps/worker ./apps/worker
+2026-Dec-20 03:21:42 [DEBUG] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:42 [DEBUG] RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/worker build
+2026-Dec-20 03:21:42 [DEBUG] 
+2026-Dec-20 03:21:42 [DEBUG] FROM node:22-alpine AS runner
+2026-Dec-20 03:21:42 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:42 [DEBUG] ENV NODE_ENV=production
+2026-Dec-20 03:21:42 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:42 [DEBUG] RUN addgroup -S erp && adduser -S erp -G erp
+2026-Dec-20 03:21:42 [DEBUG] COPY --from=builder /app/pnpm-workspace.yaml /app/package.json ./
+2026-Dec-20 03:21:42 [DEBUG] COPY --from=builder /app/packages ./packages
+2026-Dec-20 03:21:42 [DEBUG] COPY --from=builder /app/apps/worker/package.json ./apps/worker/package.json
+2026-Dec-20 03:21:42 [DEBUG] RUN pnpm install --prod --no-frozen-lockfile --filter @manara/worker...
+2026-Dec-20 03:21:42 [DEBUG] COPY --from=builder /app/apps/worker/dist ./apps/worker/dist
+2026-Dec-20 03:21:42 [DEBUG] RUN chown -R erp:erp /app
+2026-Dec-20 03:21:42 [DEBUG] USER erp
+2026-Dec-20 03:21:42 [DEBUG] CMD ["node", "apps/worker/dist/apps/worker/src/main.js"]
+2026-Dec-20 03:21:42 Added 20 ARG declarations to Dockerfile for service worker (multi-stage build, added to 2 stages).
+2026-Dec-20 03:21:42 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'resolved_path=$(realpath '\''/artifacts/roeixsayaroqfgmil3wmd24u/./infrastructure/docker/scheduler.Dockerfile'\'' 2>/dev/null) && test -f "$resolved_path" && printf '\''%s'\'' "$resolved_path" || true'
+2026-Dec-20 03:21:42 [DEBUG] /artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/scheduler.Dockerfile
+2026-Dec-20 03:21:43 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'cat '\''/artifacts/roeixsayaroqfgmil3wmd24u/infrastructure/docker/scheduler.Dockerfile'\'''
+2026-Dec-20 03:21:43 [DEBUG] FROM node:22-alpine AS builder
+2026-Dec-20 03:21:43 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:43 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:43 [DEBUG] COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+2026-Dec-20 03:21:43 [DEBUG] COPY packages ./packages
+2026-Dec-20 03:21:43 [DEBUG] COPY apps/scheduler ./apps/scheduler
+2026-Dec-20 03:21:43 [DEBUG] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:43 [DEBUG] RUN pnpm --filter @manara/scheduler build
+2026-Dec-20 03:21:43 [DEBUG] 
+2026-Dec-20 03:21:43 [DEBUG] FROM node:22-alpine AS runner
+2026-Dec-20 03:21:43 [DEBUG] WORKDIR /app
+2026-Dec-20 03:21:43 [DEBUG] ENV NODE_ENV=production
+2026-Dec-20 03:21:43 [DEBUG] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:43 [DEBUG] RUN addgroup -S erp && adduser -S erp -G erp
+2026-Dec-20 03:21:43 [DEBUG] COPY --from=builder /app/pnpm-workspace.yaml /app/package.json ./
+2026-Dec-20 03:21:43 [DEBUG] COPY --from=builder /app/apps/scheduler/package.json ./apps/scheduler/package.json
+2026-Dec-20 03:21:43 [DEBUG] RUN pnpm install --prod --no-frozen-lockfile --filter @manara/scheduler...
+2026-Dec-20 03:21:43 [DEBUG] COPY --from=builder /app/apps/scheduler/dist ./apps/scheduler/dist
+2026-Dec-20 03:21:43 [DEBUG] RUN chown -R erp:erp /app
+2026-Dec-20 03:21:43 [DEBUG] USER erp
+2026-Dec-20 03:21:43 [DEBUG] CMD ["node", "apps/scheduler/dist/main.js"]
+2026-Dec-20 03:21:43 Added 20 ARG declarations to Dockerfile for service scheduler (multi-stage build, added to 2 stages).
+2026-Dec-20 03:21:43 Pulling & building required images.
+2026-Dec-20 03:21:43 [DEBUG] Creating build-time .env file in /artifacts (outside Docker context).
+2026-Dec-20 03:21:43 Adding build arguments to Docker Compose build command.
+2026-Dec-20 03:21:44 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'DOCKER_BUILDKIT=1 COOLIFY_BRANCH='\''deploy/coolify-development'\'' COOLIFY_RESOURCE_UUID='\''ltqrcelxtliiyjjcblmn6tt9'\''  docker compose --env-file /artifacts/build-time.env --project-name ltqrcelxtliiyjjcblmn6tt9 --project-directory /artifacts/roeixsayaroqfgmil3wmd24u -f /artifacts/roeixsayaroqfgmil3wmd24u/docker-compose.prod.yml build --pull --build-arg '\''JWT_ACCESS_SECRET'\'' --build-arg '\''SECRETS_MASTER_KEY'\'' --build-arg '\''S3_BUCKET'\'' --build-arg '\''S3_ACCESS_KEY_ID'\'' --build-arg '\''S3_SECRET_ACCESS_KEY'\'' --build-arg '\''APP_URL'\'' --build-arg '\''POSTGRES_DB'\'' --build-arg '\''POSTGRES_USER'\'' --build-arg '\''POSTGRES_PASSWORD'\'' --build-arg '\''DATABASE_URL'\'' --build-arg '\''COOLIFY_BUILD_SECRETS_HASH=<REDACTED>'\'''
+2026-Dec-20 03:21:44 [DEBUG] Image ltqrcelxtliiyjjcblmn6tt9_web:55ac63b72915e388b7751a8a60586f502a9bfd2a Building
+2026-Dec-20 03:21:44 [DEBUG] Image ltqrcelxtliiyjjcblmn6tt9_scheduler:55ac63b72915e388b7751a8a60586f502a9bfd2a Building
+2026-Dec-20 03:21:44 [DEBUG] Image ltqrcelxtliiyjjcblmn6tt9_api:55ac63b72915e388b7751a8a60586f502a9bfd2a Building
+2026-Dec-20 03:21:44 [DEBUG] Image ltqrcelxtliiyjjcblmn6tt9_worker:55ac63b72915e388b7751a8a60586f502a9bfd2a Building
+2026-Dec-20 03:21:44 [DEBUG] #1 [internal] load local bake definitions
+2026-Dec-20 03:21:45 [DEBUG] #1 reading from stdin 5.94kB done
+2026-Dec-20 03:21:45 [DEBUG] #1 DONE 0.0s
+2026-Dec-20 03:21:45 [DEBUG] #2 [api internal] load build definition from api.Dockerfile
+2026-Dec-20 03:21:45 [DEBUG] #2 transferring dockerfile: 1.53kB 0.0s done
+2026-Dec-20 03:21:45 [DEBUG] #2 DONE 0.1s
+2026-Dec-20 03:21:45 [DEBUG] 
+2026-Dec-20 03:21:45 [DEBUG] #3 [web internal] load build definition from web.Dockerfile
+2026-Dec-20 03:21:45 [DEBUG] #3 transferring dockerfile: 1.00kB done
+2026-Dec-20 03:21:45 [DEBUG] #3 DONE 0.1s
+2026-Dec-20 03:21:45 [DEBUG] 
+2026-Dec-20 03:21:45 [DEBUG] #4 [scheduler internal] load build definition from scheduler.Dockerfile
+2026-Dec-20 03:21:45 [DEBUG] #4 transferring dockerfile: 1.28kB done
+2026-Dec-20 03:21:45 [DEBUG] #4 DONE 0.2s
+2026-Dec-20 03:21:45 [DEBUG] 
+2026-Dec-20 03:21:45 [DEBUG] #5 [worker internal] load build definition from worker.Dockerfile
+2026-Dec-20 03:21:45 [DEBUG] #5 transferring dockerfile: 1.36kB 0.0s done
+2026-Dec-20 03:21:45 [DEBUG] #5 DONE 0.2s
+2026-Dec-20 03:21:45 [DEBUG] 
+2026-Dec-20 03:21:45 [DEBUG] #6 [scheduler internal] load metadata for docker.io/library/node:22-alpine
+2026-Dec-20 03:21:46 [DEBUG] #6 DONE 0.5s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #7 [scheduler internal] load .dockerignore
+2026-Dec-20 03:21:46 [DEBUG] #7 transferring context: 138B 0.0s done
+2026-Dec-20 03:21:46 [DEBUG] #7 DONE 0.1s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #8 [web internal] load metadata for docker.io/library/nginx:1.27-alpine
+2026-Dec-20 03:21:46 [DEBUG] #8 ...
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #9 [worker internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #9 DONE 0.0s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #10 [scheduler internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #10 DONE 0.0s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #11 [worker builder 1/9] FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+2026-Dec-20 03:21:46 [DEBUG] #11 resolve docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 0.1s done
+2026-Dec-20 03:21:46 [DEBUG] #11 DONE 0.1s
+2026-Dec-20 03:21:46 [DEBUG] #7 [web internal] load .dockerignore
+2026-Dec-20 03:21:46 [DEBUG] #7 transferring context: 138B 0.0s done
+2026-Dec-20 03:21:46 [DEBUG] #7 DONE 0.1s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #8 [web internal] load metadata for docker.io/library/nginx:1.27-alpine
+2026-Dec-20 03:21:46 [DEBUG] #8 DONE 0.8s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #10 [scheduler internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #10 ...
+2026-Dec-20 03:21:46 [DEBUG] #11 [web builder 1/9] FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+2026-Dec-20 03:21:46 [DEBUG] #11 resolve docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 0.1s done
+2026-Dec-20 03:21:46 [DEBUG] #11 DONE 0.1s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #10 [scheduler internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #10 transferring context: 845.37kB 0.2s done
+2026-Dec-20 03:21:46 [DEBUG] #10 DONE 0.4s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #12 [web runner 1/3] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+2026-Dec-20 03:21:46 [DEBUG] #12 resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 0.2s done
+2026-Dec-20 03:21:46 [DEBUG] #12 DONE 0.2s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #13 [api internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #13 transferring context: 1.02MB 0.2s done
+2026-Dec-20 03:21:46 [DEBUG] #13 DONE 0.4s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #9 [worker internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #9 transferring context: 852.01kB 0.3s done
+2026-Dec-20 03:21:46 [DEBUG] #9 DONE 0.4s
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #14 [web internal] load build context
+2026-Dec-20 03:21:46 [DEBUG] #14 transferring context: 5.01MB 0.3s done
+2026-Dec-20 03:21:46 [DEBUG] #14 DONE 0.4s
+2026-Dec-20 03:21:46 [DEBUG] #15 [worker builder 2/9] WORKDIR /app
+2026-Dec-20 03:21:46 [DEBUG] #15 CACHED
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #16 [worker builder 3/9] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:46 [DEBUG] #16 CACHED
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #17 [worker builder 4/8] COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+2026-Dec-20 03:21:46 [DEBUG] #17 CACHED
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #18 [worker builder 5/8] COPY packages ./packages
+2026-Dec-20 03:21:46 [DEBUG] #18 CACHED
+2026-Dec-20 03:21:46 [DEBUG] 
+2026-Dec-20 03:21:46 [DEBUG] #19 [worker builder 6/8] COPY apps/worker ./apps/worker
+2026-Dec-20 03:21:47 [DEBUG] #19 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #20 [scheduler builder 4/8] COPY pnpm-workspace.yaml package.json tsconfig.base.json ./
+2026-Dec-20 03:21:47 [DEBUG] #20 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #21 [scheduler builder 5/8] COPY packages ./packages
+2026-Dec-20 03:21:47 [DEBUG] #21 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #22 [web builder 4/8] COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+2026-Dec-20 03:21:47 [DEBUG] #22 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #23 [web builder 5/8] COPY packages ./packages
+2026-Dec-20 03:21:47 [DEBUG] #23 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #24 [api builder 5/9] COPY packages ./packages
+2026-Dec-20 03:21:47 [DEBUG] #24 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #15 [api builder 2/9] WORKDIR /app
+2026-Dec-20 03:21:47 [DEBUG] #15 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #25 [api builder 4/9] COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+2026-Dec-20 03:21:47 [DEBUG] #25 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #26 [api builder 6/9] COPY modules ./modules
+2026-Dec-20 03:21:47 [DEBUG] #26 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #16 [api builder 3/9] RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
+2026-Dec-20 03:21:47 [DEBUG] #16 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #27 [web builder 6/8] COPY apps/web ./apps/web
+2026-Dec-20 03:21:47 [DEBUG] #27 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #28 [scheduler builder 6/8] COPY apps/scheduler ./apps/scheduler
+2026-Dec-20 03:21:47 [DEBUG] #28 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #29 [api builder 7/9] COPY apps/api ./apps/api
+2026-Dec-20 03:21:47 [DEBUG] #29 CACHED
+2026-Dec-20 03:21:47 [DEBUG] 
+2026-Dec-20 03:21:47 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:50 [DEBUG] #30 3.289 Scope: all 28 workspace projects
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    ╭───────────────────────────────────────────────────────────────────╮
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    │                                                                   │
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    │                Update available! 10.0.0 → 12.30.1.                │
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    │   Changelog: https://github.com/pnpm/pnpm/releases/tag/v12.30.1   │
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    │         Run "corepack install -g pnpm@12.30.1" to update.         │
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    │                                                                   │
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884    ╰───────────────────────────────────────────────────────────────────╯
+2026-Dec-20 03:21:50 [DEBUG] #30 3.884
+2026-Dec-20 03:21:51 [DEBUG] #30 3.965 Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-Dec-20 03:21:51 [DEBUG] #30 4.971 Progress: resolved 6, reused 0, downloaded 4, added 0
+2026-Dec-20 03:21:52 [DEBUG] #30 5.994 Progress: resolved 14, reused 0, downloaded 11, added 0
+2026-Dec-20 03:21:53 [DEBUG] #30 ...
+2026-Dec-20 03:21:53 [DEBUG] 
+2026-Dec-20 03:21:53 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:53 [DEBUG] #31 3.093 Scope: all 24 workspace projects
+2026-Dec-20 03:21:53 [DEBUG] #31 3.715 Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    ╭───────────────────────────────────────────────────────────────────╮
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    │                                                                   │
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    │                Update available! 10.0.0 → 12.30.1.                │
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    │   Changelog: https://github.com/pnpm/pnpm/releases/tag/v12.30.1   │
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    │         Run "corepack install -g pnpm@12.30.1" to update.         │
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    │                                                                   │
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591    ╰───────────────────────────────────────────────────────────────────╯
+2026-Dec-20 03:21:53 [DEBUG] #31 4.591
+2026-Dec-20 03:21:53 [DEBUG] #31 4.746 Progress: resolved 9, reused 0, downloaded 2, added 0
+2026-Dec-20 03:21:53 [DEBUG] #31 5.781 Progress: resolved 14, reused 0, downloaded 10, added 0
+2026-Dec-20 03:21:53 [DEBUG] #31 6.832 Progress: resolved 28, reused 0, downloaded 23, added 0
+2026-Dec-20 03:21:53 [DEBUG] #31 6.874  WARN  deprecated eslint@9.39.1: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+2026-Dec-20 03:21:53 [DEBUG] #31 ...
+2026-Dec-20 03:21:53 [DEBUG] 
+2026-Dec-20 03:21:53 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:53 [DEBUG] #30 7.038 Progress: resolved 25, reused 0, downloaded 18, added 0
+2026-Dec-20 03:21:55 [DEBUG] #30 8.077 Progress: resolved 31, reused 0, downloaded 26, added 0
+2026-Dec-20 03:21:55 [DEBUG] #30 8.693  WARN  deprecated eslint@9.39.1: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+2026-Dec-20 03:21:56 [DEBUG] #30 9.085 Progress: resolved 35, reused 0, downloaded 29, added 0
+2026-Dec-20 03:21:56 [DEBUG] #30 ...
+2026-Dec-20 03:21:56 [DEBUG] 
+2026-Dec-20 03:21:56 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:56 [DEBUG] #32 3.241 Scope: all 24 workspace projects
+2026-Dec-20 03:21:56 [DEBUG] #32 3.812 Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    ╭───────────────────────────────────────────────────────────────────╮
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    │                                                                   │
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    │                Update available! 10.0.0 → 12.30.1.                │
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    │   Changelog: https://github.com/pnpm/pnpm/releases/tag/v12.30.1   │
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    │         Run "corepack install -g pnpm@12.30.1" to update.         │
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    │                                                                   │
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546    ╰───────────────────────────────────────────────────────────────────╯
+2026-Dec-20 03:21:56 [DEBUG] #32 4.546
+2026-Dec-20 03:21:56 [DEBUG] #32 4.833 Progress: resolved 7, reused 0, downloaded 5, added 0
+2026-Dec-20 03:21:56 [DEBUG] #32 5.841 Progress: resolved 15, reused 0, downloaded 12, added 0
+2026-Dec-20 03:21:56 [DEBUG] #32 6.927 Progress: resolved 24, reused 0, downloaded 18, added 0
+2026-Dec-20 03:21:56 [DEBUG] #32 7.769  WARN  deprecated eslint@9.39.1: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+2026-Dec-20 03:21:56 [DEBUG] #32 7.968 Progress: resolved 35, reused 0, downloaded 29, added 0
+2026-Dec-20 03:21:56 [DEBUG] #32 9.098 Progress: resolved 40, reused 0, downloaded 34, added 0
+2026-Dec-20 03:21:57 [DEBUG] #32 10.09 Progress: resolved 43, reused 0, downloaded 36, added 0
+2026-Dec-20 03:21:57 [DEBUG] #32 ...
+2026-Dec-20 03:21:57 [DEBUG] 
+2026-Dec-20 03:21:57 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:57 [DEBUG] #33 3.154 Scope: all 24 workspace projects
+2026-Dec-20 03:21:57 [DEBUG] #33 3.779 Progress: resolved 1, reused 0, downloaded 0, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    ╭───────────────────────────────────────────────────────────────────╮
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    │                                                                   │
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    │                Update available! 10.0.0 → 12.30.1.                │
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    │   Changelog: https://github.com/pnpm/pnpm/releases/tag/v12.30.1   │
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    │         Run "corepack install -g pnpm@12.30.1" to update.         │
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    │                                                                   │
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940    ╰───────────────────────────────────────────────────────────────────╯
+2026-Dec-20 03:21:57 [DEBUG] #33 3.940
+2026-Dec-20 03:21:57 [DEBUG] #33 4.802 Progress: resolved 8, reused 0, downloaded 6, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 5.881 Progress: resolved 14, reused 0, downloaded 10, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 6.901 Progress: resolved 26, reused 0, downloaded 21, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 7.938 Progress: resolved 33, reused 0, downloaded 28, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 8.211  WARN  deprecated eslint@9.39.1: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+2026-Dec-20 03:21:57 [DEBUG] #33 8.954 Progress: resolved 37, reused 0, downloaded 30, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 9.977 Progress: resolved 39, reused 0, downloaded 33, added 0
+2026-Dec-20 03:21:57 [DEBUG] #33 ...
+2026-Dec-20 03:21:57 [DEBUG] 
+2026-Dec-20 03:21:57 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:21:57 [DEBUG] #30 10.17 Progress: resolved 38, reused 0, downloaded 31, added 0
+2026-Dec-20 03:21:58 [DEBUG] #30 11.19 Progress: resolved 41, reused 0, downloaded 35, added 0
+2026-Dec-20 03:21:59 [DEBUG] #30 12.40 Progress: resolved 42, reused 0, downloaded 36, added 0
+2026-Dec-20 03:22:00 [DEBUG] #30 13.69 Progress: resolved 46, reused 0, downloaded 39, added 0
+2026-Dec-20 03:22:02 [DEBUG] #30 15.42 Progress: resolved 47, reused 0, downloaded 39, added 0
+2026-Dec-20 03:22:03 [DEBUG] #30 16.66 Progress: resolved 51, reused 0, downloaded 39, added 0
+2026-Dec-20 03:22:04 [DEBUG] #30 ...
+2026-Dec-20 03:22:04 [DEBUG] 
+2026-Dec-20 03:22:04 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:04 [DEBUG] #31 7.846 Progress: resolved 35, reused 0, downloaded 31, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 8.858 Progress: resolved 40, reused 0, downloaded 33, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 9.861 Progress: resolved 44, reused 0, downloaded 35, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 11.07 Progress: resolved 47, reused 0, downloaded 38, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 12.78 Progress: resolved 50, reused 0, downloaded 40, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 15.25 Progress: resolved 51, reused 0, downloaded 40, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 16.89 Progress: resolved 53, reused 0, downloaded 43, added 0
+2026-Dec-20 03:22:04 [DEBUG] #31 17.87 Progress: resolved 54, reused 0, downloaded 47, added 0
+2026-Dec-20 03:22:05 [DEBUG] #31 ...
+2026-Dec-20 03:22:05 [DEBUG] 
+2026-Dec-20 03:22:05 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:05 [DEBUG] #30 17.93 Progress: resolved 53, reused 0, downloaded 41, added 0
+2026-Dec-20 03:22:06 [DEBUG] #30 19.28 Progress: resolved 55, reused 0, downloaded 41, added 0
+2026-Dec-20 03:22:07 [DEBUG] #30 20.95 Progress: resolved 56, reused 0, downloaded 44, added 0
+2026-Dec-20 03:22:08 [DEBUG] #30 ...
+2026-Dec-20 03:22:08 [DEBUG] 
+2026-Dec-20 03:22:08 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:08 [DEBUG] #32 11.10 Progress: resolved 47, reused 0, downloaded 37, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 12.40 Progress: resolved 49, reused 0, downloaded 38, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 16.79 Progress: resolved 53, reused 0, downloaded 43, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 17.98 Progress: resolved 53, reused 0, downloaded 45, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 18.99 Progress: resolved 54, reused 0, downloaded 48, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 20.21 Progress: resolved 55, reused 0, downloaded 50, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 21.23 Progress: resolved 55, reused 0, downloaded 52, added 0
+2026-Dec-20 03:22:08 [DEBUG] #32 ...
+2026-Dec-20 03:22:08 [DEBUG] 
+2026-Dec-20 03:22:08 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:08 [DEBUG] #33 10.97 Progress: resolved 42, reused 0, downloaded 35, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 12.04 Progress: resolved 44, reused 0, downloaded 36, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 13.19 Progress: resolved 46, reused 0, downloaded 38, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 15.84 Progress: resolved 47, reused 0, downloaded 38, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 17.62 Progress: resolved 49, reused 0, downloaded 41, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 18.82 Progress: resolved 52, reused 0, downloaded 46, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 20.09 Progress: resolved 54, reused 0, downloaded 49, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 21.09 Progress: resolved 54, reused 0, downloaded 50, added 0
+2026-Dec-20 03:22:08 [DEBUG] #33 ...
+2026-Dec-20 03:22:08 [DEBUG] 
+2026-Dec-20 03:22:08 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:08 [DEBUG] #30 21.98 Progress: resolved 58, reused 0, downloaded 50, added 0
+2026-Dec-20 03:22:10 [DEBUG] #30 23.14 Progress: resolved 59, reused 0, downloaded 52, added 0
+2026-Dec-20 03:22:11 [DEBUG] #30 24.25 Progress: resolved 62, reused 0, downloaded 54, added 0
+2026-Dec-20 03:22:12 [DEBUG] #30 25.83 Progress: resolved 66, reused 0, downloaded 59, added 0
+2026-Dec-20 03:22:13 [DEBUG] #30 26.89 Progress: resolved 68, reused 0, downloaded 61, added 0
+2026-Dec-20 03:22:14 [DEBUG] #30 27.90 Progress: resolved 71, reused 0, downloaded 63, added 0
+2026-Dec-20 03:22:15 [DEBUG] #30 28.93 Progress: resolved 72, reused 0, downloaded 66, added 0
+2026-Dec-20 03:22:16 [DEBUG] #30 ...
+2026-Dec-20 03:22:16 [DEBUG] 
+2026-Dec-20 03:22:16 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:16 [DEBUG] #31 19.90 Progress: resolved 55, reused 0, downloaded 50, added 0
+2026-Dec-20 03:22:16 [DEBUG] #31 22.54 Progress: resolved 55, reused 0, downloaded 51, added 0
+2026-Dec-20 03:22:16 [DEBUG] #31 23.63 Progress: resolved 55, reused 0, downloaded 52, added 0
+2026-Dec-20 03:22:16 [DEBUG] #31 24.63 Progress: resolved 55, reused 0, downloaded 53, added 0
+2026-Dec-20 03:22:16 [DEBUG] #31 28.59 Progress: resolved 56, reused 0, downloaded 55, added 0
+2026-Dec-20 03:22:17 [DEBUG] #31 ...
+2026-Dec-20 03:22:17 [DEBUG] 
+2026-Dec-20 03:22:17 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:17 [DEBUG] #32 22.83 Progress: resolved 56, reused 0, downloaded 53, added 0
+2026-Dec-20 03:22:17 [DEBUG] #32 23.88 Progress: resolved 56, reused 0, downloaded 54, added 0
+2026-Dec-20 03:22:17 [DEBUG] #32 25.85 Progress: resolved 56, reused 0, downloaded 55, added 0
+2026-Dec-20 03:22:17 [DEBUG] #32 29.09 Progress: resolved 57, reused 0, downloaded 56, added 0
+2026-Dec-20 03:22:17 [DEBUG] #32 ...
+2026-Dec-20 03:22:17 [DEBUG] 
+2026-Dec-20 03:22:17 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:17 [DEBUG] #31 30.41 Progress: resolved 57, reused 0, downloaded 55, added 0
+2026-Dec-20 03:22:20 [DEBUG] #31 33.31 Progress: resolved 58, reused 0, downloaded 55, added 0
+2026-Dec-20 03:22:20 [DEBUG] #31 ...
+2026-Dec-20 03:22:20 [DEBUG] 
+2026-Dec-20 03:22:20 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:20 [DEBUG] #33 23.55 Progress: resolved 55, reused 0, downloaded 51, added 0
+2026-Dec-20 03:22:20 [DEBUG] #33 24.55 Progress: resolved 55, reused 0, downloaded 52, added 0
+2026-Dec-20 03:22:20 [DEBUG] #33 29.34 Progress: resolved 56, reused 0, downloaded 52, added 0
+2026-Dec-20 03:22:20 [DEBUG] #33 31.48 Progress: resolved 57, reused 0, downloaded 55, added 0
+2026-Dec-20 03:22:20 [DEBUG] #33 ...
+2026-Dec-20 03:22:20 [DEBUG] 
+2026-Dec-20 03:22:20 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:20 [DEBUG] #32 30.97 Progress: resolved 58, reused 0, downloaded 56, added 0
+2026-Dec-20 03:22:20 [DEBUG] #32 33.73 Progress: resolved 59, reused 0, downloaded 56, added 0
+2026-Dec-20 03:22:21 [DEBUG] #32 35.05 Progress: resolved 65, reused 0, downloaded 59, added 0
+2026-Dec-20 03:22:23 [DEBUG] #32 36.06 Progress: resolved 90, reused 0, downloaded 78, added 0
+2026-Dec-20 03:22:23 [DEBUG] #32 37.08 Progress: resolved 108, reused 0, downloaded 94, added 0
+2026-Dec-20 03:22:24 [DEBUG] #32 ...
+2026-Dec-20 03:22:24 [DEBUG] 
+2026-Dec-20 03:22:24 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:24 [DEBUG] #31 34.36 Progress: resolved 64, reused 0, downloaded 59, added 0
+2026-Dec-20 03:22:24 [DEBUG] #31 35.37 Progress: resolved 86, reused 0, downloaded 72, added 0
+2026-Dec-20 03:22:24 [DEBUG] #31 36.57 Progress: resolved 97, reused 0, downloaded 88, added 0
+2026-Dec-20 03:22:24 [DEBUG] #31 37.99 Progress: resolved 106, reused 0, downloaded 94, added 0
+2026-Dec-20 03:22:26 [DEBUG] #31 39.17 Progress: resolved 106, reused 0, downloaded 96, added 0
+2026-Dec-20 03:22:27 [DEBUG] #31 40.27 Progress: resolved 111, reused 0, downloaded 101, added 0
+2026-Dec-20 03:22:27 [DEBUG] #31 ...
+2026-Dec-20 03:22:27 [DEBUG] 
+2026-Dec-20 03:22:27 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:27 [DEBUG] #30 30.44 Progress: resolved 73, reused 0, downloaded 71, added 0
+2026-Dec-20 03:22:27 [DEBUG] #30 31.51 Progress: resolved 73, reused 0, downloaded 72, added 0
+2026-Dec-20 03:22:27 [DEBUG] #30 34.68 Progress: resolved 74, reused 0, downloaded 72, added 0
+2026-Dec-20 03:22:27 [DEBUG] #30 36.30 Progress: resolved 75, reused 0, downloaded 73, added 0
+2026-Dec-20 03:22:27 [DEBUG] #30 40.12 Progress: resolved 76, reused 0, downloaded 73, added 0
+2026-Dec-20 03:22:27 [DEBUG] #30 ...
+2026-Dec-20 03:22:27 [DEBUG] 
+2026-Dec-20 03:22:27 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:27 [DEBUG] #32 38.09 Progress: resolved 110, reused 0, downloaded 103, added 0
+2026-Dec-20 03:22:27 [DEBUG] #32 39.12 Progress: resolved 120, reused 0, downloaded 109, added 0
+2026-Dec-20 03:22:27 [DEBUG] #32 40.71 Progress: resolved 123, reused 0, downloaded 113, added 0
+2026-Dec-20 03:22:28 [DEBUG] #32 41.78 Progress: resolved 127, reused 0, downloaded 116, added 0
+2026-Dec-20 03:22:29 [DEBUG] #32 42.86 Progress: resolved 131, reused 0, downloaded 119, added 0
+2026-Dec-20 03:22:30 [DEBUG] #32 43.87 Progress: resolved 139, reused 0, downloaded 125, added 0
+2026-Dec-20 03:22:31 [DEBUG] #32 ...
+2026-Dec-20 03:22:31 [DEBUG] 
+2026-Dec-20 03:22:31 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:31 [DEBUG] #33 34.28 Progress: resolved 58, reused 0, downloaded 55, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 35.99 Progress: resolved 61, reused 0, downloaded 56, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 37.06 Progress: resolved 67, reused 0, downloaded 59, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 38.06 Progress: resolved 78, reused 0, downloaded 73, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 39.07 Progress: resolved 89, reused 0, downloaded 76, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 40.10 Progress: resolved 94, reused 0, downloaded 87, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 41.11 Progress: resolved 105, reused 0, downloaded 95, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 42.12 Progress: resolved 110, reused 0, downloaded 97, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 43.25 Progress: resolved 114, reused 0, downloaded 104, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 44.26 Progress: resolved 120, reused 0, downloaded 111, added 0
+2026-Dec-20 03:22:31 [DEBUG] #33 ...
+2026-Dec-20 03:22:31 [DEBUG] 
+2026-Dec-20 03:22:31 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:31 [DEBUG] #30 41.26 Progress: resolved 77, reused 0, downloaded 73, added 0
+2026-Dec-20 03:22:31 [DEBUG] #30 42.40 Progress: resolved 81, reused 0, downloaded 76, added 0
+2026-Dec-20 03:22:31 [DEBUG] #30 43.47 Progress: resolved 84, reused 0, downloaded 78, added 0
+2026-Dec-20 03:22:31 [DEBUG] #30 44.48 Progress: resolved 98, reused 0, downloaded 89, added 0
+2026-Dec-20 03:22:32 [DEBUG] #30 45.54 Progress: resolved 113, reused 0, downloaded 102, added 0
+2026-Dec-20 03:22:33 [DEBUG] #30 46.68 Progress: resolved 121, reused 0, downloaded 110, added 0
+2026-Dec-20 03:22:34 [DEBUG] #30 ...
+2026-Dec-20 03:22:34 [DEBUG] 
+2026-Dec-20 03:22:34 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:34 [DEBUG] #33 45.28 Progress: resolved 127, reused 0, downloaded 115, added 0
+2026-Dec-20 03:22:34 [DEBUG] #33 46.47 Progress: resolved 136, reused 0, downloaded 122, added 0
+2026-Dec-20 03:22:34 [DEBUG] #33 47.53 Progress: resolved 139, reused 0, downloaded 127, added 0
+2026-Dec-20 03:22:35 [DEBUG] #33 48.76 Progress: resolved 143, reused 0, downloaded 130, added 0
+2026-Dec-20 03:22:37 [DEBUG] #33 49.98 Progress: resolved 148, reused 0, downloaded 136, added 0
+2026-Dec-20 03:22:38 [DEBUG] #33 51.07 Progress: resolved 158, reused 0, downloaded 143, added 0
+2026-Dec-20 03:22:38 [DEBUG] #33 ...
+2026-Dec-20 03:22:38 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:38 [DEBUG] #31 41.29 Progress: resolved 120, reused 0, downloaded 109, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 42.46 Progress: resolved 127, reused 0, downloaded 115, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 43.51 Progress: resolved 135, reused 0, downloaded 121, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 44.57 Progress: resolved 138, reused 0, downloaded 127, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 45.64 Progress: resolved 149, reused 0, downloaded 135, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 46.64 Progress: resolved 166, reused 0, downloaded 144, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 47.70 Progress: resolved 167, reused 0, downloaded 155, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 48.93 Progress: resolved 170, reused 0, downloaded 157, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 49.96 Progress: resolved 170, reused 0, downloaded 158, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 51.17 Progress: resolved 171, reused 0, downloaded 160, added 0
+2026-Dec-20 03:22:38 [DEBUG] #31 ...
+2026-Dec-20 03:22:38 [DEBUG] 
+2026-Dec-20 03:22:38 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:38 [DEBUG] #32 45.01 Progress: resolved 144, reused 0, downloaded 130, added 0
+2026-Dec-20 03:22:38 [DEBUG] #32 46.01 Progress: resolved 155, reused 0, downloaded 135, added 0
+2026-Dec-20 03:22:38 [DEBUG] #32 47.05 Progress: resolved 166, reused 0, downloaded 135, added 0
+2026-Dec-20 03:22:38 [DEBUG] #32 48.20 Progress: resolved 168, reused 0, downloaded 136, added 0
+2026-Dec-20 03:22:38 [DEBUG] #32 49.46 Progress: resolved 169, reused 0, downloaded 144, added 0
+2026-Dec-20 03:22:38 [DEBUG] #32 50.52 Progress: resolved 170, reused 0, downloaded 146, added 0
+2026-Dec-20 03:22:38 [DEBUG] #32 51.52 Progress: resolved 171, reused 0, downloaded 158, added 0
+2026-Dec-20 03:22:39 [DEBUG] #32 ...
+2026-Dec-20 03:22:39 [DEBUG] 
+2026-Dec-20 03:22:39 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:39 [DEBUG] #33 52.16 Progress: resolved 165, reused 0, downloaded 152, added 0
+2026-Dec-20 03:22:40 [DEBUG] #33 53.50 Progress: resolved 166, reused 0, downloaded 155, added 0
+2026-Dec-20 03:22:41 [DEBUG] #33 54.52 Progress: resolved 169, reused 0, downloaded 156, added 0
+2026-Dec-20 03:22:42 [DEBUG] #33 55.58 Progress: resolved 171, reused 0, downloaded 160, added 0
+2026-Dec-20 03:22:43 [DEBUG] #33 56.60 Progress: resolved 176, reused 0, downloaded 163, added 0
+2026-Dec-20 03:22:44 [DEBUG] #33 57.80 Progress: resolved 179, reused 0, downloaded 167, added 0
+2026-Dec-20 03:22:44 [DEBUG] #33 ...
+2026-Dec-20 03:22:44 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:44 [DEBUG] #30 47.93 Progress: resolved 124, reused 0, downloaded 114, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 49.62 Progress: resolved 124, reused 0, downloaded 117, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 50.84 Progress: resolved 128, reused 0, downloaded 118, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 51.85 Progress: resolved 134, reused 0, downloaded 123, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 52.85 Progress: resolved 137, reused 0, downloaded 127, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 53.94 Progress: resolved 139, reused 0, downloaded 132, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 55.09 Progress: resolved 145, reused 0, downloaded 137, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 56.37 Progress: resolved 153, reused 0, downloaded 142, added 0
+2026-Dec-20 03:22:44 [DEBUG] #30 57.44 Progress: resolved 166, reused 0, downloaded 151, added 0
+2026-Dec-20 03:22:45 [DEBUG] #30 ...
+2026-Dec-20 03:22:45 [DEBUG] 
+2026-Dec-20 03:22:45 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:45 [DEBUG] #32 52.54 Progress: resolved 172, reused 0, downloaded 159, added 0
+2026-Dec-20 03:22:45 [DEBUG] #32 53.56 Progress: resolved 174, reused 0, downloaded 162, added 0
+2026-Dec-20 03:22:45 [DEBUG] #32 54.57 Progress: resolved 177, reused 0, downloaded 165, added 0
+2026-Dec-20 03:22:45 [DEBUG] #32 55.71 Progress: resolved 177, reused 0, downloaded 167, added 0
+2026-Dec-20 03:22:45 [DEBUG] #32 56.79 Progress: resolved 179, reused 0, downloaded 167, added 0
+2026-Dec-20 03:22:45 [DEBUG] #32 57.81 Progress: resolved 187, reused 0, downloaded 169, added 0
+2026-Dec-20 03:22:45 [DEBUG] #32 ...
+2026-Dec-20 03:22:45 [DEBUG] 
+2026-Dec-20 03:22:45 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:45 [DEBUG] #30 58.51 Progress: resolved 175, reused 0, downloaded 157, added 0
+2026-Dec-20 03:22:46 [DEBUG] #30 59.67 Progress: resolved 183, reused 0, downloaded 173, added 0
+2026-Dec-20 03:22:47 [DEBUG] #30 60.68 Progress: resolved 187, reused 0, downloaded 175, added 0
+2026-Dec-20 03:22:48 [DEBUG] #30 61.69 Progress: resolved 190, reused 0, downloaded 178, added 0
+2026-Dec-20 03:22:49 [DEBUG] #30 ...
+2026-Dec-20 03:22:49 [DEBUG] 
+2026-Dec-20 03:22:49 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:49 [DEBUG] #31 52.19 Progress: resolved 174, reused 0, downloaded 161, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 53.24 Progress: resolved 176, reused 0, downloaded 164, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 54.38 Progress: resolved 178, reused 0, downloaded 166, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 55.39 Progress: resolved 182, reused 0, downloaded 168, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 56.54 Progress: resolved 186, reused 0, downloaded 171, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 57.70 Progress: resolved 196, reused 0, downloaded 173, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 58.80 Progress: resolved 199, reused 0, downloaded 175, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 59.91 Progress: resolved 203, reused 0, downloaded 181, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 61.05 Progress: resolved 209, reused 0, downloaded 185, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 62.16 Progress: resolved 211, reused 0, downloaded 189, added 0
+2026-Dec-20 03:22:49 [DEBUG] #31 ...
+2026-Dec-20 03:22:49 [DEBUG] 
+2026-Dec-20 03:22:49 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:49 [DEBUG] #33 59.88 Progress: resolved 185, reused 0, downloaded 167, added 0
+2026-Dec-20 03:22:49 [DEBUG] #33 61.02 Progress: resolved 191, reused 0, downloaded 172, added 0
+2026-Dec-20 03:22:49 [DEBUG] #33 62.06 Progress: resolved 198, reused 0, downloaded 179, added 0
+2026-Dec-20 03:22:50 [DEBUG] #33 63.11 Progress: resolved 210, reused 0, downloaded 187, added 0
+2026-Dec-20 03:22:51 [DEBUG] #33 64.14 Progress: resolved 221, reused 0, downloaded 198, added 0
+2026-Dec-20 03:22:52 [DEBUG] #33 65.15 Progress: resolved 243, reused 0, downloaded 216, added 0
+2026-Dec-20 03:22:53 [DEBUG] #33 66.40 Progress: resolved 245, reused 0, downloaded 221, added 0
+2026-Dec-20 03:22:53 [DEBUG] #33 ...
+2026-Dec-20 03:22:53 [DEBUG] 
+2026-Dec-20 03:22:53 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:53 [DEBUG] #31 63.25 Progress: resolved 226, reused 0, downloaded 199, added 0
+2026-Dec-20 03:22:53 [DEBUG] #31 64.44 Progress: resolved 239, reused 0, downloaded 215, added 0
+2026-Dec-20 03:22:53 [DEBUG] #31 65.45 Progress: resolved 248, reused 0, downloaded 222, added 0
+2026-Dec-20 03:22:53 [DEBUG] #31 66.51 Progress: resolved 262, reused 0, downloaded 234, added 0
+2026-Dec-20 03:22:55 [DEBUG] #31 68.35 Progress: resolved 263, reused 0, downloaded 239, added 0
+2026-Dec-20 03:22:55 [DEBUG] #31 ...
+2026-Dec-20 03:22:55 [DEBUG] 
+2026-Dec-20 03:22:55 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:55 [DEBUG] #32 58.86 Progress: resolved 189, reused 0, downloaded 173, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 60.73 Progress: resolved 192, reused 0, downloaded 174, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 61.80 Progress: resolved 199, reused 0, downloaded 178, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 64.22 Progress: resolved 206, reused 0, downloaded 187, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 65.55 Progress: resolved 213, reused 0, downloaded 191, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 66.67 Progress: resolved 218, reused 0, downloaded 195, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 67.74 Progress: resolved 223, reused 0, downloaded 200, added 0
+2026-Dec-20 03:22:55 [DEBUG] #32 68.73 Progress: resolved 234, reused 0, downloaded 207, added 0
+2026-Dec-20 03:22:56 [DEBUG] #32 ...
+2026-Dec-20 03:22:56 [DEBUG] 
+2026-Dec-20 03:22:56 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:22:56 [DEBUG] #33 67.42 Progress: resolved 262, reused 0, downloaded 236, added 0
+2026-Dec-20 03:22:56 [DEBUG] #33 68.45 Progress: resolved 272, reused 0, downloaded 237, added 0
+2026-Dec-20 03:22:56 [DEBUG] #33 69.52 Progress: resolved 281, reused 0, downloaded 239, added 0
+2026-Dec-20 03:22:57 [DEBUG] #33 70.53 Progress: resolved 296, reused 0, downloaded 241, added 0
+2026-Dec-20 03:22:58 [DEBUG] #33 71.90 Progress: resolved 303, reused 0, downloaded 253, added 0
+2026-Dec-20 03:23:00 [DEBUG] #33 ...
+2026-Dec-20 03:23:00 [DEBUG] 
+2026-Dec-20 03:23:00 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:00 [DEBUG] #30 63.10 Progress: resolved 195, reused 0, downloaded 182, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 64.15 Progress: resolved 197, reused 0, downloaded 184, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 65.30 Progress: resolved 202, reused 0, downloaded 185, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 67.67 Progress: resolved 210, reused 0, downloaded 188, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 68.77 Progress: resolved 214, reused 0, downloaded 194, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 70.86 Progress: resolved 223, reused 0, downloaded 201, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 71.93 Progress: resolved 224, reused 0, downloaded 205, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 73.02 Progress: resolved 231, reused 0, downloaded 209, added 0
+2026-Dec-20 03:23:00 [DEBUG] #30 ...
+2026-Dec-20 03:23:00 [DEBUG] 
+2026-Dec-20 03:23:00 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:00 [DEBUG] #31 69.62 Progress: resolved 264, reused 0, downloaded 240, added 0
+2026-Dec-20 03:23:00 [DEBUG] #31 71.10 Progress: resolved 269, reused 0, downloaded 242, added 0
+2026-Dec-20 03:23:00 [DEBUG] #31 72.11 Progress: resolved 275, reused 0, downloaded 243, added 0
+2026-Dec-20 03:23:00 [DEBUG] #31 73.23 Progress: resolved 279, reused 0, downloaded 247, added 0
+2026-Dec-20 03:23:01 [DEBUG] #31 74.76 Progress: resolved 289, reused 0, downloaded 251, added 0
+2026-Dec-20 03:23:02 [DEBUG] #31 75.86 Progress: resolved 296, reused 0, downloaded 253, added 0
+2026-Dec-20 03:23:02 [DEBUG] #31 ...
+2026-Dec-20 03:23:02 [DEBUG] 
+2026-Dec-20 03:23:02 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:02 [DEBUG] #30 74.72 Progress: resolved 240, reused 0, downloaded 214, added 0
+2026-Dec-20 03:23:02 [DEBUG] #30 75.95 Progress: resolved 242, reused 0, downloaded 221, added 0
+2026-Dec-20 03:23:04 [DEBUG] #30 76.91 Progress: resolved 244, reused 0, downloaded 224, added 0
+2026-Dec-20 03:23:05 [DEBUG] #30 77.97 Progress: resolved 252, reused 0, downloaded 228, added 0
+2026-Dec-20 03:23:05 [DEBUG] #30 79.02 Progress: resolved 266, reused 0, downloaded 235, added 0
+2026-Dec-20 03:23:06 [DEBUG] #30 ...
+2026-Dec-20 03:23:06 [DEBUG] 
+2026-Dec-20 03:23:06 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:06 [DEBUG] #32 69.75 Progress: resolved 244, reused 0, downloaded 216, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 70.78 Progress: resolved 249, reused 0, downloaded 222, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 72.72 Progress: resolved 259, reused 0, downloaded 234, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 73.89 Progress: resolved 270, reused 0, downloaded 236, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 74.92 Progress: resolved 273, reused 0, downloaded 238, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 75.97 Progress: resolved 281, reused 0, downloaded 239, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 76.96 Progress: resolved 289, reused 0, downloaded 241, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 77.97 Progress: resolved 292, reused 0, downloaded 243, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 78.99 Progress: resolved 295, reused 0, downloaded 245, added 0
+2026-Dec-20 03:23:06 [DEBUG] #32 ...
+2026-Dec-20 03:23:06 [DEBUG] 
+2026-Dec-20 03:23:06 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:06 [DEBUG] #33 73.35 Progress: resolved 303, reused 0, downloaded 254, added 0
+2026-Dec-20 03:23:06 [DEBUG] #33 74.64 Progress: resolved 312, reused 0, downloaded 256, added 0
+2026-Dec-20 03:23:06 [DEBUG] #33 75.69 Progress: resolved 318, reused 0, downloaded 258, added 0
+2026-Dec-20 03:23:06 [DEBUG] #33 76.74 Progress: resolved 322, reused 0, downloaded 260, added 0
+2026-Dec-20 03:23:06 [DEBUG] #33 77.82 Progress: resolved 331, reused 0, downloaded 268, added 0
+2026-Dec-20 03:23:06 [DEBUG] #33 78.86 Progress: resolved 348, reused 0, downloaded 278, added 0
+2026-Dec-20 03:23:06 [DEBUG] #33 79.91 Progress: resolved 365, reused 0, downloaded 294, added 0
+2026-Dec-20 03:23:07 [DEBUG] #33 ...
+2026-Dec-20 03:23:07 [DEBUG] 
+2026-Dec-20 03:23:07 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:07 [DEBUG] #32 80.20 Progress: resolved 310, reused 0, downloaded 250, added 0
+2026-Dec-20 03:23:08 [DEBUG] #32 81.64 Progress: resolved 317, reused 0, downloaded 255, added 0
+2026-Dec-20 03:23:09 [DEBUG] #32 82.66 Progress: resolved 331, reused 0, downloaded 270, added 0
+2026-Dec-20 03:23:10 [DEBUG] #32 83.65 Progress: resolved 352, reused 0, downloaded 287, added 0
+2026-Dec-20 03:23:11 [DEBUG] #32 84.67 Progress: resolved 377, reused 0, downloaded 303, added 0
+2026-Dec-20 03:23:12 [DEBUG] #32 85.69 Progress: resolved 391, reused 0, downloaded 317, added 0
+2026-Dec-20 03:23:13 [DEBUG] #32 86.70 Progress: resolved 398, reused 0, downloaded 319, added 0
+2026-Dec-20 03:23:13 [DEBUG] #32 ...
+2026-Dec-20 03:23:13 [DEBUG] 
+2026-Dec-20 03:23:13 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:13 [DEBUG] #31 76.85 Progress: resolved 310, reused 0, downloaded 255, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 77.90 Progress: resolved 324, reused 0, downloaded 258, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 78.92 Progress: resolved 339, reused 0, downloaded 269, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 79.95 Progress: resolved 356, reused 0, downloaded 282, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 80.96 Progress: resolved 376, reused 0, downloaded 296, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 81.96 Progress: resolved 385, reused 0, downloaded 313, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 83.02 Progress: resolved 400, reused 0, downloaded 322, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 85.18 Progress: resolved 406, reused 0, downloaded 323, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 86.24 Progress: resolved 418, reused 0, downloaded 327, added 0
+2026-Dec-20 03:23:13 [DEBUG] #31 ...
+2026-Dec-20 03:23:13 [DEBUG] 
+2026-Dec-20 03:23:13 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:13 [DEBUG] #30 81.44 Progress: resolved 271, reused 0, downloaded 239, added 0
+2026-Dec-20 03:23:13 [DEBUG] #30 82.65 Progress: resolved 273, reused 0, downloaded 246, added 0
+2026-Dec-20 03:23:13 [DEBUG] #30 83.83 Progress: resolved 283, reused 0, downloaded 256, added 0
+2026-Dec-20 03:23:13 [DEBUG] #30 84.91 Progress: resolved 294, reused 0, downloaded 261, added 0
+2026-Dec-20 03:23:13 [DEBUG] #30 85.94 Progress: resolved 302, reused 0, downloaded 267, added 0
+2026-Dec-20 03:23:13 [DEBUG] #30 86.95 Progress: resolved 324, reused 0, downloaded 294, added 0
+2026-Dec-20 03:23:14 [DEBUG] #30 ...
+2026-Dec-20 03:23:14 [DEBUG] 
+2026-Dec-20 03:23:14 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:14 [DEBUG] #31 87.28 Progress: resolved 451, reused 0, downloaded 332, added 0
+2026-Dec-20 03:23:16 [DEBUG] #31 89.29 Progress: resolved 473, reused 0, downloaded 349, added 0
+2026-Dec-20 03:23:17 [DEBUG] #31 90.32 Progress: resolved 495, reused 0, downloaded 364, added 0
+2026-Dec-20 03:23:18 [DEBUG] #31 ...
+2026-Dec-20 03:23:18 [DEBUG] 
+2026-Dec-20 03:23:18 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:18 [DEBUG] #33 81.01 Progress: resolved 377, reused 0, downloaded 306, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 82.02 Progress: resolved 391, reused 0, downloaded 317, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 83.04 Progress: resolved 419, reused 0, downloaded 324, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 84.79 Progress: resolved 428, reused 0, downloaded 328, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 85.82 Progress: resolved 436, reused 0, downloaded 330, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 86.85 Progress: resolved 464, reused 0, downloaded 343, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 87.86 Progress: resolved 480, reused 0, downloaded 356, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 89.62 Progress: resolved 498, reused 0, downloaded 366, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 90.77 Progress: resolved 512, reused 0, downloaded 375, added 0
+2026-Dec-20 03:23:18 [DEBUG] #33 ...
+2026-Dec-20 03:23:18 [DEBUG] 
+2026-Dec-20 03:23:18 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:18 [DEBUG] #30 88.00 Progress: resolved 334, reused 0, downloaded 307, added 0
+2026-Dec-20 03:23:18 [DEBUG] #30 89.05 Progress: resolved 349, reused 0, downloaded 310, added 0
+2026-Dec-20 03:23:18 [DEBUG] #30 90.05 Progress: resolved 364, reused 0, downloaded 314, added 0
+2026-Dec-20 03:23:18 [DEBUG] #30 91.07 Progress: resolved 373, reused 0, downloaded 320, added 0
+2026-Dec-20 03:23:19 [DEBUG] #30 92.25 Progress: resolved 386, reused 0, downloaded 324, added 0
+2026-Dec-20 03:23:20 [DEBUG] #30 93.27 Progress: resolved 396, reused 0, downloaded 330, added 0
+2026-Dec-20 03:23:21 [DEBUG] #30 94.36 Progress: resolved 426, reused 0, downloaded 349, added 0
+2026-Dec-20 03:23:21 [DEBUG] #30 ...
+2026-Dec-20 03:23:21 [DEBUG] 
+2026-Dec-20 03:23:21 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:21 [DEBUG] #31 91.34 Progress: resolved 516, reused 0, downloaded 385, added 0
+2026-Dec-20 03:23:21 [DEBUG] #31 92.56 Progress: resolved 542, reused 0, downloaded 403, added 0
+2026-Dec-20 03:23:21 [DEBUG] #31 93.59 Progress: resolved 571, reused 0, downloaded 420, added 0
+2026-Dec-20 03:23:21 [DEBUG] #31 94.59 Progress: resolved 600, reused 0, downloaded 440, added 0
+2026-Dec-20 03:23:22 [DEBUG] #31 95.65 Progress: resolved 633, reused 0, downloaded 472, added 0
+2026-Dec-20 03:23:23 [DEBUG] #31 96.76 Progress: resolved 656, reused 0, downloaded 495, added 0
+2026-Dec-20 03:23:24 [DEBUG] #31 ...
+2026-Dec-20 03:23:24 [DEBUG] 
+2026-Dec-20 03:23:24 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:24 [DEBUG] #32 87.72 Progress: resolved 432, reused 0, downloaded 327, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 89.14 Progress: resolved 446, reused 0, downloaded 330, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 90.32 Progress: resolved 447, reused 0, downloaded 330, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 91.35 Progress: resolved 493, reused 0, downloaded 347, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 92.39 Progress: resolved 512, reused 0, downloaded 350, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 93.42 Progress: resolved 536, reused 0, downloaded 363, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 94.43 Progress: resolved 559, reused 0, downloaded 376, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 95.46 Progress: resolved 588, reused 0, downloaded 399, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 96.47 Progress: resolved 608, reused 0, downloaded 410, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 97.46 Progress: resolved 628, reused 0, downloaded 423, added 0
+2026-Dec-20 03:23:24 [DEBUG] #32 ...
+2026-Dec-20 03:23:24 [DEBUG] 
+2026-Dec-20 03:23:24 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:24 [DEBUG] #31 97.76 Progress: resolved 681, reused 0, downloaded 518, added 0
+2026-Dec-20 03:23:26 [DEBUG] #31 100.0 Progress: resolved 694, reused 0, downloaded 532, added 0
+2026-Dec-20 03:23:27 [DEBUG] #31 101.0 Progress: resolved 697, reused 0, downloaded 549, added 0
+2026-Dec-20 03:23:28 [DEBUG] #31 ...
+2026-Dec-20 03:23:28 [DEBUG] 
+2026-Dec-20 03:23:28 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:28 [DEBUG] #33 91.83 Progress: resolved 544, reused 0, downloaded 392, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 92.86 Progress: resolved 562, reused 0, downloaded 410, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 93.96 Progress: resolved 580, reused 0, downloaded 427, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 94.99 Progress: resolved 602, reused 0, downloaded 446, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 96.15 Progress: resolved 654, reused 0, downloaded 490, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 97.12 Progress: resolved 661, reused 0, downloaded 497, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 98.14 Progress: resolved 684, reused 0, downloaded 518, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 99.63 Progress: resolved 693, reused 0, downloaded 562, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 101.5 Progress: resolved 693, reused 0, downloaded 563, added 0
+2026-Dec-20 03:23:28 [DEBUG] #33 ...
+2026-Dec-20 03:23:28 [DEBUG] 
+2026-Dec-20 03:23:28 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:28 [DEBUG] #30 95.37 Progress: resolved 447, reused 0, downloaded 371, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 96.38 Progress: resolved 462, reused 0, downloaded 387, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 97.41 Progress: resolved 477, reused 0, downloaded 391, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 98.74 Progress: resolved 478, reused 0, downloaded 394, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 99.75 Progress: resolved 483, reused 0, downloaded 394, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 100.8 Progress: resolved 498, reused 0, downloaded 397, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 101.8 Progress: resolved 511, reused 0, downloaded 397, added 0
+2026-Dec-20 03:23:28 [DEBUG] #30 ...
+2026-Dec-20 03:23:28 [DEBUG] 
+2026-Dec-20 03:23:28 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:28 [DEBUG] #31 102.1 Progress: resolved 707, reused 0, downloaded 570, added 0
+2026-Dec-20 03:23:30 [DEBUG] #31 103.2 Progress: resolved 711, reused 0, downloaded 578, added 0
+2026-Dec-20 03:23:31 [DEBUG] #31 104.8 Progress: resolved 721, reused 0, downloaded 590, added 0
+2026-Dec-20 03:23:33 [DEBUG] #31 106.6 Progress: resolved 723, reused 0, downloaded 592, added 0
+2026-Dec-20 03:23:34 [DEBUG] #31 107.7 Progress: resolved 724, reused 0, downloaded 592, added 0
+2026-Dec-20 03:23:35 [DEBUG] #31 ...
+2026-Dec-20 03:23:35 [DEBUG] 
+2026-Dec-20 03:23:35 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:35 [DEBUG] #32 98.47 Progress: resolved 639, reused 0, downloaded 437, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 101.3 Progress: resolved 653, reused 0, downloaded 451, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 102.3 Progress: resolved 666, reused 0, downloaded 463, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 103.3 Progress: resolved 681, reused 0, downloaded 476, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 104.3 Progress: resolved 702, reused 0, downloaded 496, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 105.4 Progress: resolved 710, reused 0, downloaded 503, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 106.6 Progress: resolved 727, reused 0, downloaded 517, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 107.6 Progress: resolved 734, reused 0, downloaded 524, added 0
+2026-Dec-20 03:23:35 [DEBUG] #32 ...
+2026-Dec-20 03:23:35 [DEBUG] 
+2026-Dec-20 03:23:35 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:35 [DEBUG] #30 102.9 Progress: resolved 533, reused 0, downloaded 406, added 0
+2026-Dec-20 03:23:35 [DEBUG] #30 103.9 Progress: resolved 546, reused 0, downloaded 423, added 0
+2026-Dec-20 03:23:35 [DEBUG] #30 105.0 Progress: resolved 562, reused 0, downloaded 440, added 0
+2026-Dec-20 03:23:35 [DEBUG] #30 106.2 Progress: resolved 563, reused 0, downloaded 440, added 0
+2026-Dec-20 03:23:35 [DEBUG] #30 107.2 Progress: resolved 571, reused 0, downloaded 447, added 0
+2026-Dec-20 03:23:35 [DEBUG] #30 108.2 Progress: resolved 578, reused 0, downloaded 454, added 0
+2026-Dec-20 03:23:35 [DEBUG] #30 ...
+2026-Dec-20 03:23:35 [DEBUG] 
+2026-Dec-20 03:23:35 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:35 [DEBUG] #31 108.7 Progress: resolved 726, reused 0, downloaded 594, added 0
+2026-Dec-20 03:23:36 [DEBUG] #31 109.9 Progress: resolved 728, reused 0, downloaded 598, added 0
+2026-Dec-20 03:23:37 [DEBUG] #31 110.9 Progress: resolved 729, reused 0, downloaded 600, added 0
+2026-Dec-20 03:23:39 [DEBUG] #31 ...
+2026-Dec-20 03:23:39 [DEBUG] 
+2026-Dec-20 03:23:39 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:39 [DEBUG] #33 102.5 Progress: resolved 703, reused 0, downloaded 568, added 0
+2026-Dec-20 03:23:39 [DEBUG] #33 103.5 Progress: resolved 717, reused 0, downloaded 585, added 0
+2026-Dec-20 03:23:39 [DEBUG] #33 106.9 Progress: resolved 719, reused 0, downloaded 587, added 0
+2026-Dec-20 03:23:39 [DEBUG] #33 109.3 Progress: resolved 721, reused 0, downloaded 591, added 0
+2026-Dec-20 03:23:39 [DEBUG] #33 110.4 Progress: resolved 723, reused 0, downloaded 592, added 0
+2026-Dec-20 03:23:39 [DEBUG] #33 111.6 Progress: resolved 724, reused 0, downloaded 593, added 0
+2026-Dec-20 03:23:39 [DEBUG] #33 ...
+2026-Dec-20 03:23:39 [DEBUG] 
+2026-Dec-20 03:23:39 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:39 [DEBUG] #30 109.2 Progress: resolved 600, reused 0, downloaded 469, added 0
+2026-Dec-20 03:23:39 [DEBUG] #30 110.2 Progress: resolved 635, reused 0, downloaded 503, added 0
+2026-Dec-20 03:23:39 [DEBUG] #30 111.3 Progress: resolved 660, reused 0, downloaded 526, added 0
+2026-Dec-20 03:23:39 [DEBUG] #30 112.3 Progress: resolved 677, reused 0, downloaded 542, added 0
+2026-Dec-20 03:23:40 [DEBUG] #30 113.3 Progress: resolved 698, reused 0, downloaded 561, added 0
+2026-Dec-20 03:23:41 [DEBUG] #30 114.3 Progress: resolved 732, reused 0, downloaded 582, added 0
+2026-Dec-20 03:23:42 [DEBUG] #30 ...
+2026-Dec-20 03:23:42 [DEBUG] 
+2026-Dec-20 03:23:42 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:42 [DEBUG] #32 108.7 Progress: resolved 749, reused 0, downloaded 536, added 0
+2026-Dec-20 03:23:42 [DEBUG] #32 109.7 Progress: resolved 763, reused 0, downloaded 553, added 0
+2026-Dec-20 03:23:42 [DEBUG] #32 111.4 Progress: resolved 767, reused 0, downloaded 566, added 0
+2026-Dec-20 03:23:42 [DEBUG] #32 112.6 Progress: resolved 769, reused 0, downloaded 594, added 0
+2026-Dec-20 03:23:42 [DEBUG] #32 113.1  WARN  GET https://registry.npmjs.org/playwright-core error (ECONNRESET). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:42 [DEBUG] #32 113.7 Progress: resolved 773, reused 0, downloaded 596, added 0
+2026-Dec-20 03:23:42 [DEBUG] #32 114.9 Progress: resolved 774, reused 0, downloaded 600, added 0
+2026-Dec-20 03:23:42 [DEBUG] #32 115.9 Progress: resolved 774, reused 0, downloaded 602, added 0
+2026-Dec-20 03:23:43 [DEBUG] #32 ...
+2026-Dec-20 03:23:43 [DEBUG] 
+2026-Dec-20 03:23:43 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:43 [DEBUG] #31 112.9 Progress: resolved 730, reused 0, downloaded 600, added 0
+2026-Dec-20 03:23:43 [DEBUG] #31 113.9 Progress: resolved 732, reused 0, downloaded 601, added 0
+2026-Dec-20 03:23:43 [DEBUG] #31 115.0 Progress: resolved 736, reused 0, downloaded 606, added 0
+2026-Dec-20 03:23:43 [DEBUG] #31 116.0 Progress: resolved 737, reused 0, downloaded 608, added 0
+2026-Dec-20 03:23:43 [DEBUG] #31 117.0 Progress: resolved 737, reused 0, downloaded 609, added 0
+2026-Dec-20 03:23:45 [DEBUG] #31 118.2 Progress: resolved 738, reused 0, downloaded 609, added 0
+2026-Dec-20 03:23:46 [DEBUG] #31 ...
+2026-Dec-20 03:23:46 [DEBUG] 
+2026-Dec-20 03:23:46 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:46 [DEBUG] #30 116.5 Progress: resolved 758, reused 0, downloaded 593, added 0
+2026-Dec-20 03:23:46 [DEBUG] #30 117.9 Progress: resolved 760, reused 0, downloaded 599, added 0
+2026-Dec-20 03:23:46 [DEBUG] #30 118.9 Progress: resolved 782, reused 0, downloaded 618, added 0
+2026-Dec-20 03:23:47 [DEBUG] #30 120.2 Progress: resolved 789, reused 0, downloaded 624, added 0
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8  WARN  GET https://registry.npmjs.org/@babel/types/-/types-7.29.20.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8  WARN  GET https://registry.npmjs.org/rxjs/-/rxjs-7.8.1.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8  WARN  GET https://registry.npmjs.org/@typescript-eslint/typescript-estree/-/typescript-estree-8.76.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8  WARN  GET https://registry.npmjs.org/effect/-/effect-3.21.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8 Progress: resolved 791, reused 0, downloaded 625, added 0
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8  WARN  GET https://registry.npmjs.org/gensync/-/gensync-1.0.0-beta.2.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:48 [DEBUG] #30 121.8  WARN  GET https://registry.npmjs.org/@typescript-eslint/parser/-/parser-8.76.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:49 [DEBUG] #30 ...
+2026-Dec-20 03:23:49 [DEBUG] 
+2026-Dec-20 03:23:49 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:49 [DEBUG] #33 112.8 Progress: resolved 724, reused 0, downloaded 594, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 114.5 Progress: resolved 729, reused 0, downloaded 598, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 116.1 Progress: resolved 730, reused 0, downloaded 600, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 117.1 Progress: resolved 732, reused 0, downloaded 602, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 118.9 Progress: resolved 736, reused 0, downloaded 606, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 119.9 Progress: resolved 737, reused 0, downloaded 607, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 122.8  WARN  GET https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.76.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:49 [DEBUG] #33 122.8 Progress: resolved 738, reused 0, downloaded 608, added 0
+2026-Dec-20 03:23:49 [DEBUG] #33 ...
+2026-Dec-20 03:23:49 [DEBUG] 
+2026-Dec-20 03:23:49 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:49 [DEBUG] #32 117.3 Progress: resolved 775, reused 0, downloaded 602, added 0
+2026-Dec-20 03:23:49 [DEBUG] #32 118.5 Progress: resolved 777, reused 0, downloaded 604, added 0
+2026-Dec-20 03:23:49 [DEBUG] #32 121.2 Progress: resolved 778, reused 0, downloaded 604, added 0
+2026-Dec-20 03:23:49 [DEBUG] #32 121.2  WARN  GET https://registry.npmjs.org/@typescript-eslint/scope-manager/-/scope-manager-8.76.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:49 [DEBUG] #32 121.3  WARN  GET https://registry.npmjs.org/@typescript-eslint/visitor-keys/-/visitor-keys-8.76.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:49 [DEBUG] #32 122.2 Progress: resolved 782, reused 0, downloaded 608, added 0
+2026-Dec-20 03:23:49 [DEBUG] #32 ...
+2026-Dec-20 03:23:49 [DEBUG] 
+2026-Dec-20 03:23:49 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:23:49 [DEBUG] #30 122.9 Progress: resolved 798, reused 0, downloaded 626, added 0
+2026-Dec-20 03:23:51 [DEBUG] #30 124.5 Progress: resolved 800, reused 0, downloaded 631, added 0
+2026-Dec-20 03:23:52 [DEBUG] #30 125.3  WARN  GET https://registry.npmjs.org/@prisma/engines-version/-/engines-version-7.1.1-3.c2990dca591cba766e3b7ef5d9e8a84796e47ab7.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:23:52 [DEBUG] #30 125.3  WARN  GET https://registry.npmjs.org/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.76.0.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:24:51 [DEBUG] [CMD]: docker exec roeixsayaroqfgmil3wmd24u bash -c 'DOCKER_BUILDKIT=1 COOLIFY_BRANCH='\''deploy/coolify-development'\'' COOLIFY_RESOURCE_UUID='\''ltqrcelxtliiyjjcblmn6tt9'\''  docker compose --env-file /artifacts/build-time.env --project-name ltqrcelxtliiyjjcblmn6tt9 --project-directory /artifacts/roeixsayaroqfgmil3wmd24u -f /artifacts/roeixsayaroqfgmil3wmd24u/docker-compose.prod.yml build --pull --build-arg '\''JWT_ACCESS_SECRET'\'' --build-arg '\''SECRETS_MASTER_KEY'\'' --build-arg '\''S3_BUCKET'\'' --build-arg '\''S3_ACCESS_KEY_ID'\'' --build-arg '\''S3_SECRET_ACCESS_KEY'\'' --build-arg '\''APP_URL'\'' --build-arg '\''POSTGRES_DB'\'' --build-arg '\''POSTGRES_USER'\'' --build-arg '\''POSTGRES_PASSWORD'\'' --build-arg '\''DATABASE_URL'\'' --build-arg '\''COOLIFY_BUILD_SECRETS_HASH=<REDACTED>'\'''
+2026-Dec-20 03:24:51 [DEBUG] #30 125.9 Progress: resolved 805, reused 0, downloaded 632, added 0
+2026-Dec-20 03:24:51 [DEBUG] #30 ...
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] #31 [worker builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:24:51 [DEBUG] #31 119.8 Progress: resolved 739, reused 0, downloaded 610, added 0
+2026-Dec-20 03:24:51 [DEBUG] #31 120.7  WARN  GET https://registry.npmjs.org/@prisma/get-platform/-/get-platform-6.19.3.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:24:51 [DEBUG] #31 122.7 Progress: resolved 740, reused 0, downloaded 610, added 0
+2026-Dec-20 03:24:51 [DEBUG] #31 123.7 Progress: resolved 748, reused 0, downloaded 615, added 0
+2026-Dec-20 03:24:51 [DEBUG] #31 124.4  WARN  2 deprecated subdependencies found: cron-parser@4.9.0, node-abort-controller@3.1.1
+2026-Dec-20 03:24:51 [DEBUG] #31 124.5 Packages: +620
+2026-Dec-20 03:24:51 [DEBUG] #31 124.5 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+2026-Dec-20 03:24:51 [DEBUG] #31 124.7 Progress: resolved 750, reused 0, downloaded 621, added 0
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0  ENOSPC  ENOSPC: no space left on device, mkdir '/app/node_modules/.pnpm/@reduxjs+toolkit@2.16.0_@types+react@19.3.4_react-redux@9.3.2_@types+react@19.3.4_react@19.3.1_redux@5.0.1__react@19.3.1'
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0 pnpm: ENOSPC: no space left on device, mkdir '/app/node_modules/.pnpm/@reduxjs+toolkit@2.16.0_@types+react@19.3.4_react-redux@9.3.2_@types+react@19.3.4_react@19.3.1_redux@5.0.1__react@19.3.1'
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async Object.mkdir (node:internal/fs/promises:858:10)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async Promise.all (index 546)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async linkNewPackages (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:191013:7)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async linkPackages (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:190847:38)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async _installInContext (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:192051:25)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async installInContext (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:192394:16)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async _install (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:191851:25)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async mutateModules (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:191555:23)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async recursive (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:192835:50)
+2026-Dec-20 03:24:51 [DEBUG] #31 125.0     at async recursiveInstallThenUpdateWorkspaceState (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:193387:31)
+2026-Dec-20 03:24:51 [DEBUG] #31 ERROR: process "/bin/sh -c pnpm install --no-frozen-lockfile" did not complete successfully: exit code: 228
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] #30 [api builder 8/9] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:24:51 [DEBUG] #30 126.1  WARN  GET https://registry.npmjs.org/internmap/-/internmap-2.0.3.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:24:51 [DEBUG] #30 126.2  WARN  GET https://registry.npmjs.org/@img/sharp-wasm32/-/sharp-wasm32-0.35.6.tgz error (ERR_PNPM_ENOSPC). Will retry in 10 seconds. 2 retries left.
+2026-Dec-20 03:24:51 [DEBUG] #30 CANCELED
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:24:51 [DEBUG] #33 124.3 Progress: resolved 739, reused 0, downloaded 609, added 0
+2026-Dec-20 03:24:51 [DEBUG] #33 125.7 Progress: resolved 740, reused 0, downloaded 610, added 0
+2026-Dec-20 03:24:51 [DEBUG] #33 ...
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] #32 [web builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:24:51 [DEBUG] #32 123.8 Progress: resolved 783, reused 0, downloaded 608, added 0
+2026-Dec-20 03:24:51 [DEBUG] #32 125.7 Progress: resolved 784, reused 0, downloaded 609, added 0
+2026-Dec-20 03:24:51 [DEBUG] #32 CANCELED
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] #33 [scheduler builder 7/8] RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:24:51 [DEBUG] #33 CANCELED
+2026-Dec-20 03:24:51 [DEBUG] ------
+2026-Dec-20 03:24:51 [DEBUG] > [worker builder 7/8] RUN pnpm install --no-frozen-lockfile:
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async Object.mkdir (node:internal/fs/promises:858:10)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async Promise.all (index 546)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async linkNewPackages (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:191013:7)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async linkPackages (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:190847:38)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async _installInContext (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:192051:25)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async installInContext (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:192394:16)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async _install (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:191851:25)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async mutateModules (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:191555:23)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async recursive (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:192835:50)
+2026-Dec-20 03:24:51 [DEBUG] 125.0     at async recursiveInstallThenUpdateWorkspaceState (/root/.cache/node/corepack/v1/pnpm/10.0.0/dist/pnpm.cjs:193387:31)
+2026-Dec-20 03:24:51 [DEBUG] ------
+2026-Dec-20 03:24:51 [DEBUG] worker.Dockerfile:17
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] --------------------
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] 15 |     COPY packages ./packages
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] 16 |     COPY apps/worker ./apps/worker
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] 17 | >>> RUN pnpm install --no-frozen-lockfile
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] 18 |     RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/worker build
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] 19 |
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] --------------------
+2026-Dec-20 03:24:51 [DEBUG] 
+2026-Dec-20 03:24:51 [DEBUG] target worker: failed to solve: process "/bin/sh -c pnpm install --no-frozen-lockfile" did not complete successfully: exit code: 228
