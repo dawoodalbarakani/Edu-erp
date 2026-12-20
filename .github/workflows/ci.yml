@@ -50,18 +50,6 @@ jobs:
         run: pnpm --filter @manara/database db:migrate
       - name: Seed PostgreSQL database
         run: pnpm --filter @manara/database db:seed
-      - name: Export Prisma schema drift migration
-        if: always()
-        run: |
-          pnpm --filter @manara/database exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script > /tmp/prisma-schema-drift.sql
-          gzip -c /tmp/prisma-schema-drift.sql | base64 -w0 > /tmp/prisma-schema-drift.sql.gz.b64
-      - name: Upload Prisma schema drift artifact
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: prisma-schema-drift
-          path: /tmp/prisma-schema-drift.sql.gz.b64
-          if-no-files-found: warn
       - name: Verify migrated database matches Prisma schema
         run: pnpm --filter @manara/database exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Typecheck workspace
