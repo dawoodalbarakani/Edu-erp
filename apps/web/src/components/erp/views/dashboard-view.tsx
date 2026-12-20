@@ -141,6 +141,7 @@ export function DashboardView() {
                           })
                         }
                         aria-label={t.approve}
+                        data-testid="leave-approval-trigger"
                       >
                         <Check className="h-3.5 w-3.5 text-[var(--success)]" />
                       </Button>
