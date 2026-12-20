@@ -7,7 +7,7 @@ COPY packages ./packages
 COPY modules ./modules
 COPY apps/api ./apps/api
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --no-frozen-lockfile
-RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/api build
+RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/database build && pnpm --filter @manara/database exec node -e "const { PrismaClient } = require('@prisma/client'); if (typeof PrismaClient !== 'function') throw new Error('Prisma Client generation verification failed')" && pnpm --filter @manara/api build
 
 FROM node:22-alpine AS runner
 WORKDIR /app
@@ -20,4 +20,4 @@ COPY --from=builder --chown=erp:erp /app/apps/api/dist ./apps/api/dist
 USER erp
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null http://localhost:4000/api/v1/health || exit 1
-CMD ["node", "--import", "tsx", "apps/api/dist/apps/api/src/main.js"]
+CMD ["node", "apps/api/dist/apps/api/src/main.js"]
