@@ -16,5 +16,8 @@
   "scripts": {
     "test": "tsx --test src/core.test.ts",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@manara/domain": "workspace:*"
   }
 }
