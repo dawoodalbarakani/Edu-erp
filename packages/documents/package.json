@@ -8,6 +8,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "dependencies": {
+    "@momken/shared": "workspace:*"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/documents.test.ts"
