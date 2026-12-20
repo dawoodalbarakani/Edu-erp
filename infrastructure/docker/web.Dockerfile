@@ -5,7 +5,7 @@ RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
 COPY packages ./packages
 COPY apps/web ./apps/web
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store NODE_OPTIONS=--max-old-space-size=512 pnpm install --no-frozen-lockfile --network-concurrency=2 --child-concurrency=1
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store NODE_OPTIONS=--max-old-space-size=1024 pnpm install --no-frozen-lockfile --network-concurrency=2
 RUN pnpm --filter @manara/web build
 
 FROM nginx:1.27-alpine AS runner
