@@ -22,7 +22,7 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     expect(mainText).not.toMatch(/[٠-٩]/);
 
     // Trigger pending approval confirmation and cancel safely
-    const approveBtn = page.getByRole('button', { name: 'اعتماد' }).first();
+    const approveBtn = page.getByTestId('leave-approval-trigger');
     const initialCount = await page.getByRole('button', { name: 'اعتماد' }).count();
     await approveBtn.click();
 
@@ -61,12 +61,13 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     await page.goto('/');
 
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await page.getByRole('button', { name: 'EN' }).click();
+    await page.getByTestId('lang-switch').click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
     await expect(page.locator('[data-direction="ltr"]')).toBeVisible();
 
-    await page.getByRole('button', { name: /العربية|AR/ }).click();
+    await expect(page.getByTestId('lang-switch')).toContainText('عربي');
+    await page.getByTestId('lang-switch').click();
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   });
