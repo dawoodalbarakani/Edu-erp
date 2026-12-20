@@ -9,10 +9,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@prisma/client": "^6.5.0"
+    "@prisma/client": "^6.5.0",
+    "prisma": "^6.5.0"
   },
   "devDependencies": {
-    "prisma": "^6.5.0",
     "tsx": "^4.19.3"
   },
   "scripts": {
@@ -21,6 +21,6 @@
     "db:migrate:dev": "prisma migrate dev --schema=prisma/schema.prisma",
     "db:seed": "tsx src/seed.ts",
     "typecheck": "tsc --noEmit",
-    "db:baseline:resolve": "prisma migrate resolve --applied 202612180000_initial --schema=prisma/schema.prisma"
+    "db:baseline:resolve": "prisma migrate resolve --applied 20261218000000_initial --schema=prisma/schema.prisma"
   }
 }
