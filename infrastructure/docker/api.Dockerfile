@@ -21,4 +21,4 @@ COPY --from=builder --chown=erp:erp /app/apps/api/dist ./apps/api/dist
 USER erp
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -q -O /dev/null http://localhost:4000/api/v1/health || exit 1
-CMD ["node", "apps/api/dist/apps/api/src/main.js"]
+CMD ["node", "--import", "tsx", "apps/api/dist/apps/api/src/main.js"]
