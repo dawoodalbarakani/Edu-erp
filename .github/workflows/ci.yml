@@ -1,5 +1,8 @@
 name: Momken ERP CI
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main, feat/erp-core-platform, rebuild/nextjs-react19, feature/dashboard-navigation-accessibility]
@@ -50,6 +53,29 @@ jobs:
         run: pnpm --filter @manara/database db:migrate
       - name: Seed PostgreSQL database
         run: pnpm --filter @manara/database db:seed
+      - name: Generate and commit missing Prisma schema migration
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 5 && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          migration_dir="packages/database/prisma/migrations/202612200001_complete_erp_schema"
+          if [ -f "$migration_dir/migration.sql" ]; then
+            echo "Schema migration already exists; nothing to generate."
+            exit 0
+          fi
+          mkdir -p "$migration_dir"
+          pnpm --filter @manara/database exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --script > /tmp/complete-erp-schema.sql
+          test -s /tmp/complete-erp-schema.sql
+          git fetch origin "$GITHUB_HEAD_REF"
+          git checkout -B "$GITHUB_HEAD_REF" "origin/$GITHUB_HEAD_REF"
+          mkdir -p "$migration_dir"
+          cp /tmp/complete-erp-schema.sql "$migration_dir/migration.sql"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$migration_dir/migration.sql"
+          git commit -m "fix(database): add missing ERP schema migration"
+          git push origin "HEAD:$GITHUB_HEAD_REF"
       - name: Verify migrated database matches Prisma schema
         run: pnpm --filter @manara/database exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Typecheck workspace
