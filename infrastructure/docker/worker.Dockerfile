@@ -15,7 +15,7 @@ RUN addgroup -S erp && adduser -S erp -G erp
 COPY --from=builder /app/pnpm-workspace.yaml /app/package.json ./
 COPY --from=builder /app/packages ./packages
 COPY --from=builder /app/apps/worker/package.json ./apps/worker/package.json
-RUN pnpm install --prod --no-frozen-lockfile --filter @manara/worker...
+RUN pnpm install --prod --no-frozen-lockfile --filter @manara/worker... && pnpm --filter @manara/database db:generate
 COPY --from=builder /app/apps/worker/dist ./apps/worker/dist
 RUN chown -R erp:erp /app
 USER erp
