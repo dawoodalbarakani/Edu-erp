@@ -22,7 +22,7 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     expect(mainText).not.toMatch(/[٠-٩]/);
 
     // Trigger pending approval confirmation and cancel safely
-    const approveBtn = page.getByTestId('leave-approval-trigger');
+    const approveBtn = page.getByTestId('leave-approval-trigger').first();
     const initialCount = await page.getByRole('button', { name: 'اعتماد' }).count();
     await approveBtn.click();
 
