@@ -6,7 +6,7 @@ COPY pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
 COPY packages ./packages
 COPY modules ./modules
 COPY apps/api ./apps/api
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --no-frozen-lockfile
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store NODE_OPTIONS=--max-old-space-size=1024 pnpm install --no-frozen-lockfile --network-concurrency=2
 RUN pnpm --filter @manara/database db:generate && pnpm --filter @manara/database build && pnpm --filter @manara/database exec node -e "const { PrismaClient } = require('@prisma/client'); if (typeof PrismaClient !== 'function') throw new Error('Prisma Client generation verification failed')" && pnpm --filter @manara/api build
 
 FROM node:22-alpine AS runner
