@@ -14,6 +14,7 @@ ENV NODE_ENV=production
 RUN addgroup -S erp && adduser -S erp -G erp
 COPY --from=builder --chown=erp:erp /app/node_modules ./node_modules
 COPY --from=builder --chown=erp:erp /app/packages ./packages
+COPY --from=builder --chown=erp:erp /app/apps/worker/node_modules ./apps/worker/node_modules
 COPY --from=builder --chown=erp:erp /app/apps/worker/dist ./apps/worker/dist
 USER erp
 CMD ["node", "apps/worker/dist/apps/worker/src/main.js"]
