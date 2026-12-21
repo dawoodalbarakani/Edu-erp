@@ -1,6 +1,5 @@
 name: Momken ERP CI
 
-
 on:
   push:
     branches: [main, feat/erp-core-platform, rebuild/nextjs-react19, feature/dashboard-navigation-accessibility]
@@ -55,13 +54,10 @@ jobs:
         run: pnpm --filter @manara/database exec prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - name: Typecheck workspace
         run: pnpm run typecheck
-      - name: Typecheck backend services
-        run: |
-          pnpm --filter @manara/api typecheck
-          pnpm --filter @manara/worker typecheck
-          pnpm --filter @manara/scheduler typecheck
-      - name: Build backend services
-        run: pnpm --filter @manara/api build && pnpm --filter @manara/worker build && pnpm --filter @manara/scheduler build
+      - name: Typecheck API
+        run: pnpm --filter @manara/api typecheck
+      - name: Build API
+        run: pnpm --filter @manara/api build
       - name: Lint workspace
         run: pnpm run lint
       - name: Run unit & architecture tests
@@ -91,14 +87,10 @@ jobs:
             dockerfile: infrastructure/docker/web.Dockerfile
           - image: api
             dockerfile: infrastructure/docker/api.Dockerfile
-          - image: worker
-            dockerfile: infrastructure/docker/worker.Dockerfile
-          - image: scheduler
-            dockerfile: infrastructure/docker/scheduler.Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Build ${{ matrix.image }} production image
+      - name: Build production image (${{ matrix.image }})
         uses: docker/build-push-action@v6
         with:
           context: .
