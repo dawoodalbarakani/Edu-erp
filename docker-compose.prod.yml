@@ -1,5 +1,5 @@
 services:
-  web:
+  nginx:
     build:
       context: .
       dockerfile: infrastructure/docker/web.Dockerfile
