@@ -1,108 +1,40 @@
 services:
   nginx:
-    image: nginx:1.27-alpine
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
     restart: unless-stopped
-    ports:
-      - "80:80"
-    volumes:
-      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./infrastructure/nginx/sites/school-erp.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      web:
-        condition: service_healthy
       api:
         condition: service_healthy
     networks:
       - edge
       - internal
 
-  web:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/web.Dockerfile
-    restart: unless-stopped
-    networks:
-      - internal
-
-  migrate:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/api.Dockerfile
-    restart: "no"
-    command:
-      - ./packages/database/node_modules/.bin/prisma
-      - migrate
-      - deploy
-      - --schema=packages/database/prisma/schema.prisma
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks:
-      - internal
-
   api:
     build:
       context: .
       dockerfile: infrastructure/docker/api.Dockerfile
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        ./packages/database/node_modules/.bin/prisma migrate deploy
+        --schema=packages/database/prisma/schema.prisma
+        &&
+        exec node --import tsx apps/api/dist/apps/api/src/main.js
     restart: unless-stopped
     environment:
       NODE_ENV: production
       API_PORT: 4000
       DATABASE_URL: ${DATABASE_URL}
-      REDIS_URL: redis://redis:6379
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY}
-      S3_ENDPOINT: http://minio:9000
-      S3_BUCKET: ${S3_BUCKET:-momken-erp-documents}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
       CORS_ORIGINS: ${APP_URL}
     volumes:
       - manara_docs:/app/uploads
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    networks:
-      - internal
-
-  worker:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/worker.Dockerfile
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    networks:
-      - internal
-
-  scheduler:
-    build:
-      context: .
-      dockerfile: infrastructure/docker/scheduler.Dockerfile
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      REDIS_URL: redis://redis:6379
-    depends_on:
-      redis:
         condition: service_healthy
     networks:
       - internal
@@ -124,37 +56,6 @@ services:
     networks:
       - internal
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
-    volumes:
-      - manara_redisdata:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks:
-      - internal
-
-  minio:
-    image: docker.io/pgsty/silo:RELEASE.2026-12-16T00-00-00Z
-    restart: unless-stopped
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
-    volumes:
-      - momken_miniodata:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-    networks:
-      - internal
-
 networks:
   edge:
   internal:
@@ -162,6 +63,4 @@ networks:
 
 volumes:
   manara_pgdata:
-  manara_redisdata:
   manara_docs:
-  momken_miniodata:
