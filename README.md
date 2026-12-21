@@ -8,9 +8,9 @@ Enterprise single-institution, multi-branch Education & School ERP platform buil
 - **Design System (`packages/ui`)**: shadcn/ui primitives on Radix UI, Tailwind CSS v4, Lucide React, semantic CSS tokens, 4 theme presets, Light/Dark/System modes
 - **API (`apps/api`)**: NestJS modular monolith (`/api/v1`), OpenAPI/Swagger (`/api/docs`), Argon2id passwords, JWT access tokens, SHA-256 rotated refresh tokens in HttpOnly cookies, RBAC + branch-scope guards
 - **Database (`packages/database`)**: Prisma ORM + PostgreSQL 16 covering all 20 business modules (`Decimal(14,2)` monetary columns, audit trail, ACID transactions)
-- **Async (`apps/worker`, `apps/scheduler`)**: Redis + BullMQ workers and Sun–Thu repeatable schedules
+- **Optional async source**: `apps/worker` and `apps/scheduler` remain in the repository for future use but are not part of the minimal production deployment.
 - **Shared Packages**: `@manara/domain`, `@manara/contracts`, `@manara/api-client`, `@manara/configuration`
-- **Deployment (`infrastructure/`)**: Multi-stage Dockerfiles, Docker Compose (dev + prod), Nginx reverse proxy, automated SHA-256 PostgreSQL backup/restore/verify scripts
+- **Production deployment**: Three Docker Compose services only — frontend (Nginx static hosting plus `/api` reverse proxy), NestJS API, and PostgreSQL. PostgreSQL and uploaded documents use persistent volumes.
 
 ## Quick Start (On-Premise / Docker)
 
@@ -24,7 +24,7 @@ pnpm db:seed
 pnpm turbo:dev
 ```
 
-For production deployment with Nginx, Worker, Scheduler, PostgreSQL, and Redis, see `docs/deployment/docker-production.md`.
+For the minimal production deployment, see [Deployment and Operations](docs/deployment/01-deployment-and-operations.md). It does not deploy Redis, workers, schedulers, MinIO/S3, or a separate reverse-proxy container.
 
 ## Scripts
 
@@ -32,7 +32,6 @@ For production deployment with Nginx, Worker, Scheduler, PostgreSQL, and Redis, 
 - `npm run build` — Production build of `apps/web`
 - `npm run test` — Runs domain unit tests (`packages/domain/src/domain.test.ts`)
 - `npm run lint` — Runs ESLint across web and shared packages
-
 
 ## Database migrations
 
