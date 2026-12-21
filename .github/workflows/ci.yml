@@ -38,6 +38,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Validate minimal production Compose stack
+        run: docker compose -f docker-compose.prod.yml config --quiet
+        env:
+          DATABASE_URL: postgresql://manara_admin:ci-password@postgres:5432/manara_erp
+          JWT_ACCESS_SECRET: ci-only-secret-at-least-32-characters
+          SECRETS_MASTER_KEY: ci-only-master-key-at-least-32-characters
+          APP_URL: https://example.invalid
+          POSTGRES_PASSWORD: ci-password
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
       - name: Generate and build Prisma database package
