@@ -9,8 +9,8 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store NODE_OPTIONS=--max-o
 RUN pnpm --filter @manara/web build
 
 FROM nginx:1.27-alpine AS runner
-RUN addgroup -S erp && adduser -S erp -G erp
 COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+COPY infrastructure/nginx/sites/web-api.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://localhost/ || exit 1
 CMD ["nginx", "-g", "daemon off;"]
