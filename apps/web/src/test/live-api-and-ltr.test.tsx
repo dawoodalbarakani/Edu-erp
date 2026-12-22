@@ -328,6 +328,19 @@ describe('Enterprise Application Shell accessibility', () => {
     expect(commandInput?.getAttribute('aria-label')).not.toBe('');
   });
 
+  it('exposes the workspace branch selector and updates the active branch', async () => {
+    const user = userEvent.setup();
+    renderWithErp(
+      <AppShell><main><h1>Workspace content</h1></main></AppShell>,
+      { language: 'en' }
+    );
+
+    const branchSelector = screen.getByRole('combobox', { name: 'Branch' });
+    expect(branchSelector).toHaveValue('all');
+    await user.selectOptions(branchSelector, 'br-jeddah');
+    expect(branchSelector).toHaveValue('br-jeddah');
+  });
+
 });
 
 describe('Core & SIS Modules — English LTR Parity', () => {
