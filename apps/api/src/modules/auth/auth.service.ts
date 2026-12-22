@@ -200,7 +200,7 @@ export class AuthService {
     const defaultCurrency = (input.defaultCurrency || 'SAR').trim().toUpperCase();
 
     const setupResult = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(741852963)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(741852963)`;
       const existing = await tx.user.count();
       if (existing > 0) throw new ConflictException('Initial administrator has already been configured.');
 
