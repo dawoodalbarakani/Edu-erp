@@ -31,6 +31,7 @@ export interface LovFieldProps {
   required?: boolean;
   dir?: 'rtl' | 'ltr';
   pageSize?: number;
+  minQueryLength?: number;
 }
 
 /** Oracle Forms-inspired List of Values: searchable record group with explicit return value. */
@@ -48,6 +49,7 @@ export function LovField({
   required = false,
   dir,
   pageSize = 50,
+  minQueryLength = 0,
 }: LovFieldProps) {
   const isAr = language === 'ar';
   const [open, setOpen] = React.useState(false);
@@ -70,6 +72,12 @@ export function LovField({
 
   React.useEffect(() => {
     if (!open || !loadOptions) return;
+    if (query.trim().length < minQueryLength) {
+      setRemoteOptions([]);
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true);
@@ -86,7 +94,7 @@ export function LovField({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [isAr, loadOptions, open, query]);
+  }, [isAr, loadOptions, minQueryLength, open, query]);
 
   const choose = (option: LovOption) => {
     onChange(option.value, option);
@@ -136,7 +144,7 @@ export function LovField({
               </div>
             </div>
             <div className="min-h-0 flex-1 overflow-auto">
-              {loading ? <div role="status" className="p-8 text-center text-sm text-muted-foreground">{isAr ? 'جارٍ تحميل القيم...' : 'Loading values...'}</div> : loadError ? <div role="alert" className="p-8 text-center text-sm text-destructive">{loadError}</div> : visibleOptions.length === 0 ? <div className="p-8 text-center text-sm text-muted-foreground">{emptyMessage || (isAr ? 'لا توجد قيم مطابقة.' : 'No matching values.')}</div> : (
+              {loading ? <div role="status" className="p-8 text-center text-sm text-muted-foreground">{isAr ? 'جارٍ تحميل القيم...' : 'Loading values...'}</div> : loadError ? <div role="alert" className="p-8 text-center text-sm text-destructive">{loadError}</div> : loadOptions && query.trim().length < minQueryLength ? <div className="p-8 text-center text-sm text-muted-foreground">{isAr ? `أدخل ${minQueryLength} أحرف على الأقل للبحث.` : `Enter at least ${minQueryLength} characters to search.`}</div> : visibleOptions.length === 0 ? <div className="p-8 text-center text-sm text-muted-foreground">{emptyMessage || (isAr ? 'لا توجد قيم مطابقة.' : 'No matching values.')}</div> : (
                 <table className="w-full border-collapse text-start text-sm">
                   <thead className="sticky top-0 bg-muted/90 text-[11px] text-muted-foreground backdrop-blur">
                     <tr><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الرمز' : 'Code'}</th><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الاسم' : 'Name'}</th><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الوصف' : 'Description'}</th><th scope="col" className="w-10 px-3 py-2"><span className="sr-only">{isAr ? 'الحالة' : 'Selection'}</span></th></tr>
