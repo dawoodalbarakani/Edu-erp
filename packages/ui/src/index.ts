@@ -11,3 +11,4 @@ export * from './analytical-list-page-state';
 export * from './components/analytical-list-page';
 export * from './components/enterprise-page-state';
 export * from './components/object-page-related-records';
+export * from './components/lov-field';
