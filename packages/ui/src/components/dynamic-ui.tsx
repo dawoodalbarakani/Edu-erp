@@ -33,6 +33,11 @@ export interface DynamicFormField {
   labelAr: string;
   type: 'text' | 'number' | 'email' | 'date' | 'select' | 'switch' | 'textarea' | 'lov';
   required?: boolean;
+  /** UI-level item state; the API must independently enforce write permissions. */
+  disabled?: boolean;
+  readOnly?: boolean;
+  /** Optional positional mask, where 9 accepts a digit and A accepts a letter. */
+  formatMask?: string;
   placeholderEn?: string;
   placeholderAr?: string;
   dir?: 'ltr' | 'rtl';
@@ -134,7 +139,7 @@ export function MetricStrip({
   );
 }
 
-export function DynamicForm({
+function applyDynamicFormMask(value: string, mask: string): string {\n  let result = '';\n  let valueIndex = 0;\n  for (const token of mask) {\n    if (valueIndex >= value.length) break;\n    if (token === '9') {\n      const match = value.slice(valueIndex).match(/\\d/);\n      if (!match || match.index === undefined) break;\n      result += match[0];\n      valueIndex += match.index + 1;\n    } else if (token === 'A') {\n      const match = value.slice(valueIndex).match(/[a-z]/i);\n      if (!match || match.index === undefined) break;\n      result += match[0];\n      valueIndex += match.index + 1;\n    } else {\n      result += token;\n      if (value[valueIndex] === token) valueIndex += 1;\n    }\n  }\n  return result;\n}\n\nexport function DynamicForm({
   schema,
   values,
   onChange,
@@ -198,6 +203,7 @@ export function DynamicForm({
                 <Switch
                   checked={Boolean(fieldVal)}
                   onCheckedChange={(checked) => onChange(field.name, checked)}
+                  disabled={field.disabled || field.readOnly}
                   aria-label={label}
                 />
               </div>
@@ -222,6 +228,7 @@ export function DynamicForm({
                   label={label}
                   placeholder={placeholder}
                   required={field.required}
+                  disabled={field.disabled || field.readOnly}
                   dir={field.dir}
                   onChange={(nextValue, option) => {
                     onChange(field.name, nextValue);
@@ -234,6 +241,7 @@ export function DynamicForm({
                 <NativeSelect
                   value={String(fieldVal ?? '')}
                   onChange={(e) => onChange(field.name, e.target.value)}
+                  disabled={field.disabled || field.readOnly}
                   aria-label={label}
                 >
                   {(field.options || []).map((opt) => (
@@ -248,6 +256,8 @@ export function DynamicForm({
                   value={String(fieldVal ?? '')}
                   placeholder={placeholder}
                   onChange={(e) => onChange(field.name, e.target.value)}
+                  disabled={field.disabled || field.readOnly}
+                  readOnly={field.readOnly}
                 />
               ) : (
                 <Input
@@ -255,9 +265,13 @@ export function DynamicForm({
                   dir={field.dir}
                   value={String(fieldVal ?? '')}
                   placeholder={placeholder}
-                  onChange={(e) =>
-                    onChange(field.name, field.type === 'number' ? Number(e.target.value || 0) : e.target.value)
-                  }
+                  disabled={field.disabled || field.readOnly}
+                  readOnly={field.readOnly}
+                  onChange={(e) => {
+                    const rawValue = e.target.value;
+                    const maskedValue = field.formatMask ? applyDynamicFormMask(rawValue, field.formatMask) : rawValue;
+                    onChange(field.name, field.type === 'number' ? Number(maskedValue || 0) : maskedValue);
+                  }}
                 />
               )}
               {err ? <p className="mt-1 text-[11px] text-destructive">{err}</p> : null}
