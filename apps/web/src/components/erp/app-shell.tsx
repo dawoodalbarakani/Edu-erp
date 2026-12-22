@@ -644,50 +644,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       ) : null}
-      <nav
-        aria-label={language === 'ar' ? 'التنقل السريع للجوال' : 'Mobile quick navigation'}
-        data-testid="mobile-bottom-nav"
-        className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] no-print"
-      >
-        <div className="grid grid-cols-5 h-16">
-          {(
-            [
-              { id: 'dashboard', icon: LayoutDashboard, label: getSectionLabel('dashboard') },
-              { id: 'students', icon: GraduationCap, label: getSectionLabel('students') },
-              { id: 'admissions', icon: UserPlus, label: getSectionLabel('admissions') },
-              { id: 'finance', icon: Wallet, label: getSectionLabel('finance') },
-            ] as const
-          )
-            .filter((item) => canAccess(item.id))
-            .map(({ id, icon: Icon, label }) => {
-              const active = activeSection === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => navigate(id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'flex flex-col items-center justify-center gap-1 min-h-[48px] text-[10px] font-medium transition-colors cursor-pointer',
-                    active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
-                  )}
-                >
-                  <Icon className="h-4.5 w-4.5 shrink-0" />
-                  <span className="truncate max-w-full px-1">{label}</span>
-                </button>
-              );
-            })}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label={language === 'ar' ? 'القائمة' : 'Menu'}
-            className="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-          >
-            <Menu className="h-4.5 w-4.5 shrink-0" />
-            <span className="truncate max-w-full px-1">{language === 'ar' ? 'القائمة' : 'Menu'}</span>
-          </button>
-        </div>
-      </nav>
+
       {securityDialogOpen ? (
         <AccountSecurityDialog
           open={securityDialogOpen}
