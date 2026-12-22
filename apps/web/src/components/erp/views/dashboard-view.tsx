@@ -62,8 +62,6 @@ export function DashboardView() {
   }, [selectedBranchId]);
   React.useEffect(() => {
     let cancelled = false;
-    setAiLoading(true);
-    setAiError(false);
     apiRequest<AiSchoolInsightsResponse>('/ai/school-insights', {
       headers: selectedBranchId !== 'all' ? { 'X-Branch-Id': selectedBranchId } : undefined,
     }).then((response) => {
