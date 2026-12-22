@@ -37,6 +37,7 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY}
       CORS_ORIGINS: ${APP_URL}
+      REDIS_URL: redis://redis:6379
     volumes:
       - manara_docs:/app/uploads
     healthcheck:
@@ -48,6 +49,54 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/worker.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/scheduler.Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - manara_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     networks:
       - internal
 
@@ -77,3 +126,4 @@ networks:
 volumes:
   manara_pgdata:
   manara_docs:
+  manara_redisdata:
