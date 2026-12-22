@@ -12,4 +12,6 @@ if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }
 
+// Explicit export keeps PrismaClient discoverable to Node's CommonJS/ESM interop.
+export { PrismaClient };
 export * from '@prisma/client';
