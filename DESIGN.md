@@ -22,7 +22,7 @@ The metaphor is a **beacon**: a steady point of orientation across many branches
 - Product language: **Manara / منارة**.
 - Design language: **Manara Beacon / لغة منارة**.
 - Signature color: **Beacon Teal** — a deep, measured teal that signals focus and dependable action.
-- Supporting color: **Warm Brass** — reserved for emphasis, due dates, and selected highlights; it is not a second primary.
+- Supporting color: **Warm Brass** — `--brand-brass` and `--brand-brass-soft`, reserved for emphasis and due-date highlights; it is not a second primary.
 - Visual character: architectural, precise, humane, and information-led.
 - Avoid copying vendor-specific Fiori blue, Dynamics purple, or generic dashboard gradients.
 
@@ -44,6 +44,8 @@ The source of truth for runtime color values is `apps/web/src/index.css`. Consum
 | Warning | `#94601c` | `#fbbf24` | Attention required |
 | Danger | `#c62828` | `#f87171` | Destructive or failed |
 | Info | `#386f8a` | `#60a5fa` | Neutral informational state |
+| Warm Brass | `#94601c` | `#d7b36a` | Secondary emphasis and due-date highlights |
+| Brass surface | `#f7eddb` | `#3a3020` | Low-emphasis brass background |
 
 ### Color rules
 
