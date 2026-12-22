@@ -61,25 +61,25 @@ export function LovField({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const selected = options.concat(remoteOptions).find((item) => item.value === value);
   const visibleOptions = React.useMemo(() => {
-    if (loadOptions) return remoteOptions;
+    if (loadOptions) return query.trim().length < minQueryLength ? [] : remoteOptions;
     const normalized = query.trim().toLocaleLowerCase(isAr ? 'ar' : 'en');
     return options.filter((item) =>
       [item.value, item.labelAr, item.labelEn, item.descriptionAr, item.descriptionEn]
         .filter(Boolean)
         .some((part) => String(part).toLocaleLowerCase(isAr ? 'ar' : 'en').includes(normalized))
     );
-  }, [isAr, loadOptions, options, query, remoteOptions]);
+  }, [isAr, loadOptions, minQueryLength, options, query, remoteOptions]);
 
   React.useEffect(() => {
     if (!open || !loadOptions) return;
-    if (query.trim().length < minQueryLength) {
-      setRemoteOptions([]);
-      setLoading(false);
-      setLoadError(null);
-      return;
-    }
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
+      if (query.trim().length < minQueryLength) {
+        setRemoteOptions([]);
+        setLoading(false);
+        setLoadError(null);
+        return;
+      }
       setLoading(true);
       setLoadError(null);
       try {
