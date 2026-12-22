@@ -300,8 +300,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3">
         {visibleGroups.map((group) => (
-          <div key={group.groupKey}>
-            {!collapsed ? <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/85">{t.navGroups[group.groupKey]}</div> : null}
+          <div key={group.groupKey} role="group" aria-label={t.navGroups[group.groupKey]} data-nav-group={group.groupKey}>
+            {!collapsed ? <div aria-hidden="true" className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/85">{t.navGroups[group.groupKey]}</div> : null}
             <div className="space-y-0.5">
               {group.items.map(({ id, icon: Icon, label }) => {
                 const isActive = activeSection === id;
