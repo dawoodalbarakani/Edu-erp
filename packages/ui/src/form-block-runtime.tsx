@@ -1,0 +1,150 @@
+'use client';
+
+import * as React from 'react';
+import { DynamicForm, type DynamicFormField } from './components/dynamic-ui';
+import { FormBlockNavigation } from './form-block-navigation';
+import {
+  masterValueChanged,
+  runBlockTrigger,
+  validateFormItem,
+  type DataBlock,
+  type FormLanguage,
+  type FormRecord,
+  type MasterDetailRelation,
+  type RecordNavigation,
+} from './form-blocks';
+import type { LovRegistry } from './lov-registry';
+
+export interface FormBlockRuntimeProps {
+  block: DataBlock;
+  record: FormRecord;
+  schema: DynamicFormField[];
+  language: FormLanguage;
+  onRecordChange: (nextRecord: FormRecord) => void;
+  onRecordCommit: (record: FormRecord) => void | Promise<void>;
+  onNavigate?: (action: RecordNavigation, nextBlock: DataBlock) => void;
+  onMasterDetailChange?: (relation: MasterDetailRelation, nextMasterValue: unknown) => void;
+  lovRegistry?: LovRegistry;
+  submitLabel?: string;
+  cancelLabel?: string;
+  onCancel?: () => void;
+}
+
+/**
+ * Binds declarative DynamicForm fields to an Oracle Forms-inspired Data Block.
+ * All persistence and authorization remain the responsibility of the API.
+ */
+export function FormBlockRuntime({
+  block,
+  record,
+  schema,
+  language,
+  onRecordChange,
+  onRecordCommit,
+  onNavigate,
+  onMasterDetailChange,
+  lovRegistry,
+  submitLabel,
+  cancelLabel,
+  onCancel,
+}: FormBlockRuntimeProps) {
+  const [validationErrors, setValidationErrors] = React.useState<string[]>([]);
+  const [submitting, setSubmitting] = React.useState(false);
+
+  const handleChange = (name: string, value: string | number | boolean) => {
+    const previousValue = record[name];
+    const nextRecord = { ...record, [name]: value };
+    onRecordChange(nextRecord);
+
+    const relation = block.masterDetail;
+    if (
+      relation &&
+      onMasterDetailChange &&
+      masterValueChanged(relation, block.id, name, previousValue, value)
+    ) {
+      onMasterDetailChange(relation, value);
+    }
+    setValidationErrors([]);
+  };
+
+  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
+    onNavigate?.(action, nextBlock);
+  };
+
+  const handleSubmit = async (values: Record<string, string | number | boolean>) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setValidationErrors([]);
+    const submittedRecord: FormRecord = { ...record, ...values };
+    try {
+      const errors: string[] = [];
+      for (const field of schema) {
+        const item = block.items.find((candidate) => candidate.name === field.name);
+        if (!item || item.kind !== 'data' || item.readOnly) continue;
+        const result = await validateFormItem(block, item, submittedRecord, language);
+        errors.push(...result.errors.map((message) => `${field.labelEn}: ${message}`));
+      }
+      if (errors.length > 0) {
+        setValidationErrors(errors);
+        return;
+      }
+
+      for (const item of block.items) {
+        if (item.kind === 'data') {
+          await runBlockTrigger(block, item, 'whenRecordCommit', submittedRecord, language);
+        }
+      }
+      await onRecordCommit(submittedRecord);
+    } catch (error) {
+      setValidationErrors([
+        error instanceof Error
+          ? error.message
+          : language === 'ar' ? 'تعذر التحقق من السجل' : 'Record validation failed',
+      ]);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="space-y-4" data-form-block={block.id}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            {block.id}
+          </div>
+          <div className="mt-0.5 text-xs text-muted-foreground">
+            {language === 'ar' ? 'كتلة بيانات' : 'Data Block'}
+          </div>
+        </div>
+        <FormBlockNavigation
+          block={block}
+          language={language}
+          onNavigate={handleNavigate}
+        />
+      </div>
+
+      {validationErrors.length > 0 ? (
+        <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <ul className="list-disc space-y-1 ps-5">
+            {validationErrors.map((message, index) => <li key={index}>{message}</li>)}
+          </ul>
+        </div>
+      ) : null}
+
+      <DynamicForm
+        schema={schema}
+        values={record as Record<string, string | number | boolean>}
+        onChange={handleChange}
+        onSubmit={(values) => { void handleSubmit(values); }}
+        onCancel={onCancel}
+        language={language}
+        submitLabel={submitting
+          ? language === 'ar' ? 'جارٍ الحفظ…' : 'Saving…'
+          : submitLabel}
+        cancelLabel={cancelLabel}
+        lovRegistry={lovRegistry}
+      />
+    </section>
+  );
+}
