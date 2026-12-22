@@ -494,6 +494,8 @@ export function MomkenStudioTab() {
   const selectedField = selectedModel.fields.find((field) => field.name === selectedFieldName) ?? selectedModel.fields[0];
   const updateSelectedField = (patch: Partial<IrFieldDef>) => {
     if (!selectedField) return;
+    setFieldSaveState('idle');
+    setApiError(null);
     setModelsMap((previous) => {
       const model = previous[selectedModelCode];
       if (!model) return previous;
