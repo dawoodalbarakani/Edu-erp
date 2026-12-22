@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { AnalyticalListPage, EmptyState, ErrorState, LoadingState, PageHeader } from '@manara/ui';
+import { AnalyticalListPage, EmptyState, ErrorState, LoadingState, PageHeader, UnifiedObjectPage } from '@manara/ui';
 
 function EmptyIcon({ className }: { className?: string }) {
   return <svg aria-hidden="true" className={className} data-testid="empty-icon" />;
@@ -97,5 +97,39 @@ describe('shared data state components', () => {
     fireEvent.click(screen.getByRole('button', { name: 'توزيع دائري' }));
     expect(onChangeViewMode).toHaveBeenCalledWith('table');
     expect(onChangeChartType).toHaveBeenCalledWith('donut');
+  });
+
+  it('sets localized Object Page direction and preserves accessible edit/save actions', () => {
+    const onSave = vi.fn();
+    const { rerender } = render(
+      <UnifiedObjectPage
+        language="ar"
+        title="ملف الطالب"
+        subtitle="البيانات الأساسية والسجل الأكاديمي"
+        sections={[{ id: 'overview', label: 'نظرة عامة', content: <p>بيانات الطالب</p> }]}
+      />,
+    );
+
+    const page = document.querySelector('[data-slot="unified-object-page"]');
+    expect(page).toHaveAttribute('dir', 'rtl');
+    expect(screen.getByRole('heading', { level: 1, name: 'ملف الطالب' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'شريط تنقل أقسام الكائن' })).toBeInTheDocument();
+    expect(screen.getByText('بيانات الطالب')).toBeInTheDocument();
+
+    rerender(
+      <UnifiedObjectPage
+        language="en"
+        title="Student Record"
+        mode="edit"
+        isDirty
+        onSave={onSave}
+        sections={[{ id: 'overview', label: 'Overview', content: <p>Student data</p> }]}
+      />,
+    );
+    expect(page).toHaveAttribute('dir', 'ltr');
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(onSave).toHaveBeenCalledTimes(1);
   });
 });
