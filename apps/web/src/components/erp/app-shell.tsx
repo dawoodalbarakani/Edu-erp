@@ -631,10 +631,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {commandOpen ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 pt-[12vh] px-4 no-print" onClick={() => setCommandOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label={t.searchPlaceholder} className="w-full max-w-lg rounded-lg border border-border bg-card shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <Command className="w-full">
+            <Command dir={language === 'ar' ? 'rtl' : 'ltr'} className="w-full">
               <div className="flex items-center border-b border-border px-3">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
-                <Command.Input autoFocus placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
+                <Command.Input autoFocus aria-label={t.searchPlaceholder} placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
                 <button type="button" onClick={() => setCommandOpen(false)} aria-label={language === 'ar' ? 'إغلاق البحث' : 'Close search'} className="rounded p-2 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
               <Command.List className="max-h-80 overflow-y-auto p-2">
