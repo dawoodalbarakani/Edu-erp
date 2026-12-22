@@ -159,11 +159,6 @@ export function Student360Page({
     setClearanceEdits({ studentId, patch: next });
   }, [clearanceDraft, studentId]);
 
-  const { student } = bundle;
-  const branch = branches.find((b) => b.id === student.branchId);
-  const stuAttendance = attendance.filter((a) => a.studentId === student.id);
-  const attSummary = calculateAttendanceSummary(stuAttendance);
-  const outstandingBalance = bundle.invoices.reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0);
   const relatedRecords = React.useMemo<RelatedRecordItem[]>(() => [
     ...(bundle?.invoices ?? []).map((invoice) => ({
       id: `invoice:${invoice.id}`,
@@ -264,6 +259,11 @@ export function Student360Page({
     );
   }
 
+  const { student } = bundle;
+  const branch = branches.find((b) => b.id === student.branchId);
+  const stuAttendance = attendance.filter((a) => a.studentId === student.id);
+  const attSummary = calculateAttendanceSummary(stuAttendance);
+  const outstandingBalance = bundle.invoices.reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0);
   const hasAllergyAlert = Boolean(
     bundle.healthProfile?.allergiesEn &&
     !/^(none|none reported|no)$/i.test(bundle.healthProfile.allergiesEn.trim())
