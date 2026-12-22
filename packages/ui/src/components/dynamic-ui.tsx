@@ -19,6 +19,7 @@ import {
 import { cn } from '../utils';
 import { Button, Input, Label, NativeSelect, Switch, Textarea } from './primitives';
 import { LovField, type LovOption } from './lov-field';
+import { resolveLovSource, type LovRegistry } from '../lov-registry';
 
 export interface DynamicFormFieldOption {
   value: string;
@@ -38,6 +39,8 @@ export interface DynamicFormField {
   colSpan?: 1 | 2;
   options?: DynamicFormFieldOption[];
   lovOptions?: LovOption[];
+  /** Canonical key in the shared Manara LOV registry. */
+  lovSource?: string;
 }
 
 export function SlideOverDrawer({
@@ -141,6 +144,7 @@ export function DynamicForm({
   submitLabel,
   cancelLabel,
   columns = 2,
+  lovRegistry,
 }: {
   schema: DynamicFormField[];
   values: Record<string, string | number | boolean>;
@@ -151,6 +155,7 @@ export function DynamicForm({
   submitLabel?: string;
   cancelLabel?: string;
   columns?: 1 | 2;
+  lovRegistry?: LovRegistry;
 }) {
   const [errors, setErrors] = React.useState<Record<string, string>>({});
 
@@ -178,6 +183,7 @@ export function DynamicForm({
           const placeholder = language === 'ar' ? field.placeholderAr : field.placeholderEn;
           const fieldVal = values[field.name];
           const err = errors[field.name];
+          const lovSource = resolveLovSource(lovRegistry, field.lovSource);
 
           if (field.type === 'switch') {
             return (
@@ -209,7 +215,8 @@ export function DynamicForm({
               {field.type === 'lov' ? (
                 <LovField
                   value={String(fieldVal ?? '')}
-                  options={field.lovOptions || []}
+                  options={field.lovOptions || lovSource?.options || []}
+                  loadOptions={lovSource?.loadOptions}
                   language={language}
                   label={label}
                   placeholder={placeholder}
