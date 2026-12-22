@@ -193,6 +193,22 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
     expect(listDocsSpy).not.toHaveBeenCalled();
   });
 
+  it('edits field properties in the Core Studio inspector as a local model draft', async () => {
+    const user = userEvent.setup();
+    renderWithErp(<MomkenStudioTab />, { language: 'en' });
+
+    expect(screen.getByText('Field Property Inspector')).toBeInTheDocument();
+    expect(screen.getByText('Local draft')).toBeInTheDocument();
+
+    const requiredToggle = screen.getByLabelText('Required');
+    expect(requiredToggle).not.toBeChecked();
+    await user.click(requiredToggle);
+    expect(requiredToggle).toBeChecked();
+
+    // The inspector clearly labels these edits as local-only until a metadata save API exists.
+    expect(screen.getByText(/not sent to the server/i)).toBeInTheDocument();
+  });
+
   it('auto-fetches live Core Studio metadata, records, and UI documents when authenticated', async () => {
     mockAuthState.isAuthenticated = true;
     mockAuthState.user = {
