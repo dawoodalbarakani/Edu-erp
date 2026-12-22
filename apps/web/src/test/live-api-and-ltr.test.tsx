@@ -174,6 +174,9 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
 
     await user.click(screen.getByTestId('alerts-trigger'));
     expect(await screen.findByText('صندوق إشعارات مباشر')).toBeInTheDocument();
+    const notificationRegion = screen.getByRole('region', { name: 'صندوق الإشعارات' });
+    expect(notificationRegion).toHaveAttribute('aria-live', 'polite');
+    expect(notificationRegion).toHaveAttribute('aria-busy', 'false');
     const itemBtn = await screen.findByRole('button', { name: /اعتماد مجلس الإدارة جاهز/ });
     await user.click(itemBtn);
 
