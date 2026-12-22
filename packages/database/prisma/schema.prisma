@@ -48,7 +48,7 @@ model OrganizationSettings {
   id              String       @id @default(cuid())
   organizationId  String       @unique
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  themePreset     String       @default("deep-sapphire")
+  themePreset     String       @default("manara-beacon")
   radiusPreset    String       @default("balanced")
   defaultDensity  String       @default("comfortable")
   logoUrl         String?
