@@ -196,6 +196,7 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
   it('edits field properties in the Core Studio inspector as a local model draft', async () => {
     const user = userEvent.setup();
     renderWithErp(<MomkenStudioTab />, { language: 'en' });
+    await user.click(screen.getByRole('tab', { name: 'IR Models & Expressions' }));
 
     expect(screen.getByText('Field Property Inspector')).toBeInTheDocument();
     expect(screen.getByText('Local draft')).toBeInTheDocument();
