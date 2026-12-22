@@ -89,7 +89,7 @@ export function FormBlockRuntime({
   };
 
   const handleSubmit = async (values: Record<string, string | number | boolean>) => {
-    if (submitting) return;
+    if (submitting || mode === 'query') return;
     setSubmitting(true);
     setValidationErrors([]);
     const submittedRecord: FormRecord = { ...recordRef.current, ...values };
@@ -98,7 +98,7 @@ export function FormBlockRuntime({
       const errors: string[] = [];
       for (const field of runtimeSchema) {
         const item = block.items.find((candidate) => candidate.name === field.name);
-        if (!item || item.kind !== 'data' || item.readOnly || (mode === 'insert' && item.insertAllowed === false) || (mode === 'update' && item.updateAllowed === false)) continue;
+        if (!item || item.kind !== 'data' || item.readOnly || mode === 'query' || (mode === 'insert' && item.insertAllowed === false) || (mode === 'update' && item.updateAllowed === false)) continue;
         const result = await validateFormItem(block, item, submittedRecord, language);
         errors.push(...result.errors.map((message) => `${field.labelEn}: ${message}`));
       }
