@@ -38,3 +38,5 @@ On submit, the runtime:
 4. Invokes the injected `onRecordCommit` persistence callback only after client validation succeeds.
 
 When the configured master item changes, `onMasterDetailChange` receives the relation and new key. The application should clear/refetch the detail block through its own API-backed data provider. No persistence, tenant authorization, or permission enforcement is performed in the browser.
+
+\n## Item properties and operation modes\n\nData items may declare `required`, `readOnly`, `insertAllowed`, `updateAllowed`, and `formatMask`. The runtime accepts `insert`, `update`, or `query` mode: insert/update restrictions disable the corresponding browser controls, while query mode is read-only. A mask uses `9` for a digit and `A` for a letter; literal characters are inserted as the value is typed. These are usability constraints only: API endpoints must validate the submitted shape and enforce create/update permissions independently.\n
