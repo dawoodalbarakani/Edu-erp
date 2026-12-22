@@ -46,22 +46,10 @@ export function DashboardView() {
   const [aiInsights, setAiInsights] = React.useState<AiSchoolInsightsResponse | null>(null);
   const [aiLoading, setAiLoading] = React.useState(true);
   const [aiError, setAiError] = React.useState(false);
-  const loadAiInsights = React.useCallback(async () => {
-    setAiLoading(true);
-    setAiError(false);
-    try {
-      const response = await apiRequest<AiSchoolInsightsResponse>('/ai/school-insights', {
-        headers: selectedBranchId !== 'all' ? { 'X-Branch-Id': selectedBranchId } : undefined,
-      });
-      setAiInsights(response.data ?? null);
-    } catch {
-      setAiError(true);
-    } finally {
-      setAiLoading(false);
-    }
-  }, [selectedBranchId]);
+  const [aiRefreshKey, setAiRefreshKey] = React.useState(0);
   React.useEffect(() => {
     let cancelled = false;
+    setAiError(false);
     apiRequest<AiSchoolInsightsResponse>('/ai/school-insights', {
       headers: selectedBranchId !== 'all' ? { 'X-Branch-Id': selectedBranchId } : undefined,
     }).then((response) => {
@@ -72,7 +60,7 @@ export function DashboardView() {
       if (!cancelled) setAiLoading(false);
     });
     return () => { cancelled = true; };
-  }, [selectedBranchId]);
+  }, [aiRefreshKey, selectedBranchId]);
 
   const kpis = React.useMemo(
     () => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }),
@@ -263,7 +251,7 @@ export function DashboardView() {
               <p className="text-xs text-muted-foreground mt-1">{language === 'ar' ? 'رؤى تشغيلية من بيانات المؤسسة والفروع · آخر 30 يوماً' : 'Operational insights across your authorized branches · last 30 days'}</p>
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void loadAiInsights()} disabled={aiLoading}>
+          <Button variant="outline" size="sm" onClick={() => { setAiLoading(true); setAiRefreshKey((key) => key + 1); }} disabled={aiLoading}>
             <RefreshCw className={cn('h-3.5 w-3.5', aiLoading && 'animate-spin')} />
             <span>{language === 'ar' ? 'تحديث' : 'Refresh'}</span>
           </Button>
