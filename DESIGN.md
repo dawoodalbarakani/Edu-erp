@@ -92,7 +92,7 @@ The shared component source is `packages/ui/src/components`; export reusable com
 - **Surface**: Card, CardHeader, CardTitle, CardContent — avoid card nesting.
 - **Status**: StatusText and ObjectStatus — semantic tone plus readable label.
 - **Data work**: DynamicDataTable, MetricStrip, AnalyticalListPage — search, sort, density, selection, export, and accessible state.
-- **Object work**: ObjectPage and related-record patterns — identity, status, key facts, actions, relationships, and activity.
+- **Object work**: ObjectPage, ObjectPageRelatedRecords, and ObjectTimeline — identity, status, key facts, actions, relationships, and activity.
 - **Feedback**: EnterprisePageState — loading, empty, error, and offline states must be designed, not left blank.
 
 New abstractions should be extracted only when the same intent appears in at least three places. Keep one-off compositions local.
