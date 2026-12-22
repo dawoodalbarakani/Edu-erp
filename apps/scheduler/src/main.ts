@@ -6,43 +6,20 @@ const connection = new IORedis(redisUrl, { maxRetriesPerRequest: null });
 const queue = new Queue('momken-jobs', { connection });
 
 async function registerSchedules() {
-  const jobs = [
+  // Register only jobs with implemented worker processors. Approval SLA and
+  // alert schedules are intentionally withheld until their processors exist.
+  await queue.add(
+    'outbox.relay.sweep',
+    { scheduledAt: new Date().toISOString() },
     {
-      name: 'outbox.relay.sweep',
-      id: 'sched-outbox-relay',
-      pattern: '*/1 * * * *',
+      jobId: 'sched-outbox-relay',
+      repeat: { pattern: '*/1 * * * *' },
+      removeOnComplete: true,
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5_000 },
     },
-    {
-      name: 'approval.sla.escalate',
-      id: 'sched-approval-sla',
-      pattern: '*/15 * * * *',
-    },
-    {
-      name: 'alerts.overdue-fees',
-      id: 'sched-overdue-fees',
-      pattern: '0 8 * * 0-4',
-    },
-    {
-      name: 'alerts.low-attendance',
-      id: 'sched-low-attendance',
-      pattern: '0 14 * * 0-4',
-    },
-  ];
-
-  for (const job of jobs) {
-    await queue.add(
-      job.name,
-      { scheduledAt: new Date().toISOString() },
-      {
-        jobId: job.id,
-        repeat: { pattern: job.pattern },
-        removeOnComplete: true,
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 5000 },
-      }
-    );
-  }
-  console.log('Momken ERP repeatable schedules registered (outbox relay, approval SLA, alerts).');
+  );
+  console.log('Momken ERP outbox relay schedule registered.');
 }
 
 async function shutdown() {
@@ -53,4 +30,11 @@ async function shutdown() {
 
 process.on('SIGTERM', () => void shutdown());
 process.on('SIGINT', () => void shutdown());
-void registerSchedules();
+void registerSchedules().catch(async (error: unknown) => {
+  console.error(JSON.stringify({
+    level: 'error',
+    event: 'scheduler.registration_failed',
+    error: error instanceof Error ? error.message : String(error),
+  }));
+  await shutdown();
+});
