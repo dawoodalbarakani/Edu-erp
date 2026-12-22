@@ -31,7 +31,7 @@ import type {
 
 export const INITIAL_THEME_SETTINGS: ThemeSettings = {
   mode: 'light',
-  preset: 'deep-sapphire',
+  preset: 'manara-beacon',
   radius: 'balanced',
   density: 'comfortable',
   sidebarCollapsed: false,
