@@ -1,14 +1,36 @@
 import { expect, test } from '@playwright/test';
 
+async function mockOfflineApi(page: import('@playwright/test').Page) {
+  // Register the fallback first; the more specific insights fixture takes precedence.
+  await page.route('**/api/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [], items: [], total: 0 }),
+  }));
+  await page.route('**/api/v1/ai/school-insights', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      data: {
+        generatedAt: '2026-01-01T00:00:00.000Z',
+        periodDays: 30,
+        metrics: { activeStudents: 0, attendanceRecords: 0, attendanceRate: null, outstandingAmount: 0, overdueInvoices: 0, currency: 'SAR' },
+        insights: [],
+        engine: 'rules-fallback',
+        disclaimer: 'Offline E2E fixture.',
+      },
+    }),
+  }));
+}
+
 test.describe('RTL layout, confirmations, notifications fallback & offline cleanliness', () => {
   test('renders Arabic RTL dashboard with Western digits, zero overflow, and working confirmation cancel', async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
-    // The E2E environment intentionally runs the web app without the API process.
-    // Return an explicit unavailable response so Vite's proxy does not emit noisy 502 errors.
-    await page.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [], items: [], total: 0 }) }));
+    // Use a typed AI response so the dashboard can render in offline preview mode.
+    await mockOfflineApi(page);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
@@ -80,8 +102,8 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
-    // Keep this UI-only scenario deterministic when the API process is absent in CI.
-    await page.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [], items: [], total: 0 }) }));
+    // Use a typed AI response so the dashboard can render in offline preview mode.
+    await mockOfflineApi(page);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
