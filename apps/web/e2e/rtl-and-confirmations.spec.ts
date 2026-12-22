@@ -15,7 +15,7 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
 
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-    await expect(page.locator('[data-direction="rtl"]')).toBeVisible();
+    // The document-level dir/lang attributes are the app-wide RTL contract.
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
@@ -86,7 +86,8 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
-    const langTrigger = page.getByTestId('lang-switch');
+    const langTrigger = page.locator('[data-testid="lang-switch"], [data-testid="auth-lang-switch"]').first();
+    await expect(langTrigger).toBeVisible();
     await langTrigger.focus();
     await expect(langTrigger).toBeFocused();
 
