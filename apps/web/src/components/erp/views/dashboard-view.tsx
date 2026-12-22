@@ -49,11 +49,13 @@ export function DashboardView() {
   const [aiRefreshKey, setAiRefreshKey] = React.useState(0);
   React.useEffect(() => {
     let cancelled = false;
-    setAiError(false);
     apiRequest<AiSchoolInsightsResponse>('/ai/school-insights', {
       headers: selectedBranchId !== 'all' ? { 'X-Branch-Id': selectedBranchId } : undefined,
     }).then((response) => {
-      if (!cancelled) setAiInsights(response.data ?? null);
+      if (!cancelled) {
+        setAiError(false);
+        setAiInsights(response.data ?? null);
+      }
     }).catch(() => {
       if (!cancelled) setAiError(true);
     }).finally(() => {
