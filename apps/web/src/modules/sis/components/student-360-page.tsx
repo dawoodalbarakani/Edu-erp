@@ -206,6 +206,7 @@ export function Student360Page({
       },
     })),
   ], [bundle.documents, bundle.invoices, language, organization.currency, t.finance.balance, t.finance.statuses]);
+  const canSeeCounselor = canViewCounselorNotes(activeRole);
   const activityEntries = React.useMemo<ObjectTimelineEntry[]>(() => {
     const entries: Array<ObjectTimelineEntry & { sortTime: number }> = [
       ...bundle.behaviorRecords.map((record) => ({
@@ -263,7 +264,6 @@ export function Student360Page({
     ];
     return entries.sort((a, b) => b.sortTime - a.sortTime).map(({ sortTime: _sortTime, ...entry }) => entry);
   }, [bundle.behaviorRecords, bundle.clinicVisits, bundle.counselorNotes, bundle.documents, bundle.transfers, canSeeCounselor, language]);
-  const canSeeCounselor = canViewCounselorNotes(activeRole);
   const hasAllergyAlert = Boolean(
     bundle.healthProfile?.allergiesEn &&
     !/^(none|none reported|no)$/i.test(bundle.healthProfile.allergiesEn.trim())
