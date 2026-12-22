@@ -539,7 +539,7 @@ describe('SIS Student 360 & Companion Modules — EN LTR & AR RTL Rendering Pari
     expect(
       await screen.findByRole('button', { name: language === 'ar' ? 'العودة لدليل الطلاب' : 'Back to Directory' })
     ).toBeInTheDocument();
-    expect(within(screen.getByRole('tablist')).getAllByRole('tab')).toHaveLength(7);
+    expect(within(screen.getByRole('tablist')).getAllByRole('tab')).toHaveLength(8);
 
     // Return back to directory
     await user.click(screen.getByRole('button', { name: language === 'ar' ? 'العودة لدليل الطلاب' : 'Back to Directory' }));
@@ -549,7 +549,7 @@ describe('SIS Student 360 & Companion Modules — EN LTR & AR RTL Rendering Pari
     unmount();
   });
 
-  it.each(['en', 'ar'] as const)('renders Student360Page across all 7 tabs, sibling selection, and print dialogs (%s)', async (language) => {
+  it.each(['en', 'ar'] as const)('renders Student360Page across all 8 tabs, sibling selection, and print dialogs (%s)', async (language) => {
     const user = userEvent.setup();
     const onBack = vi.fn();
     const onSelectStudent = vi.fn();
@@ -568,7 +568,7 @@ describe('SIS Student 360 & Companion Modules — EN LTR & AR RTL Rendering Pari
     expect(tablist.className).toContain('flex-nowrap');
     expect(tablist.className).toContain('overflow-x-auto');
     const tabs = within(tablist).getAllByRole('tab');
-    expect(tabs).toHaveLength(7);
+    expect(tabs).toHaveLength(8);
 
     // Tab 1: Overview & Household (default)
     expect(
