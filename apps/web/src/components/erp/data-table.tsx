@@ -23,6 +23,7 @@ export function DataTable<T extends { id: string }>({
   searchPlaceholder,
   searchAccessor,
   externalQuery,
+  onExternalQueryChange,
   hideSearchInput = false,
   onRowClick,
   toolbarRight,
@@ -34,6 +35,7 @@ export function DataTable<T extends { id: string }>({
   searchPlaceholder?: string;
   searchAccessor?: (row: T) => string;
   externalQuery?: string;
+  onExternalQueryChange?: (value: string) => void;
   hideSearchInput?: boolean;
   onRowClick?: (row: T) => void;
   toolbarRight?: React.ReactNode;
@@ -168,8 +170,17 @@ export function DataTable<T extends { id: string }>({
                         : undefined
                     }
                     action={
-                      query.trim().length > 0 && externalQuery === undefined ? (
-                        <Button type="button" variant="outline" size="sm" onClick={() => { setQuery(''); setPage(0); }}>
+                      effectiveQuery.trim().length > 0 && (externalQuery === undefined || onExternalQueryChange) ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (externalQuery !== undefined) onExternalQueryChange?.('');
+                            else setQuery('');
+                            setPage(0);
+                          }}
+                        >
                           {language === 'ar' ? 'إعادة ضبط البحث' : 'Reset search'}
                         </Button>
                       ) : undefined
