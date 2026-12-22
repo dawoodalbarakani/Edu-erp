@@ -74,7 +74,7 @@ export function FormBlockRuntime({
     setValidationErrors([]);
   };
 
-  const runtimeSchema = schema.map((field) => {\n    const item = block.items.find((candidate) => candidate.name === field.name);\n    const operationAllowed = !item || mode === 'query' || (mode === 'insert' ? item.insertAllowed !== false : item.updateAllowed !== false);\n    return { ...field, required: field.required || item?.required, readOnly: field.readOnly || item?.readOnly, disabled: field.disabled || !operationAllowed, formatMask: field.formatMask || item?.formatMask };\n  });\n\n  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
+  const runtimeSchema = schema.map((field) => {\n    const item = block.items.find((candidate) => candidate.name === field.name);\n    const operationAllowed = !item || mode === 'query' || (mode === 'insert' ? item.insertAllowed !== false : item.updateAllowed !== false);\n    return { ...field, required: field.required || item?.required, readOnly: field.readOnly || item?.readOnly || mode === 'query', disabled: field.disabled || !operationAllowed, formatMask: field.formatMask || item?.formatMask };\n  });\n\n  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
     onNavigate?.(action, nextBlock);
   };
 
