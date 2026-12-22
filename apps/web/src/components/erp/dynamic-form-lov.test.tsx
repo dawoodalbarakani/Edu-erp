@@ -1,19 +1,26 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DynamicForm, type DynamicFormField } from '@manara/ui';
+import { DynamicForm, defineLovRegistry, MANARA_LOV_KEYS, type DynamicFormField } from '@manara/ui';
 
 const schema: DynamicFormField[] = [{
   name: 'branchId',
   labelEn: 'Branch',
   labelAr: 'الفرع',
   type: 'lov',
-  lovOptions: [{
+  lovSource: MANARA_LOV_KEYS.branches,
+}];
+
+const registry = defineLovRegistry({
+  [MANARA_LOV_KEYS.branches]: {
+    permission: 'branches.read',
+    options: [{
     value: 'br-01',
     labelEn: 'Main Campus',
     labelAr: 'المقر الرئيسي',
     returnValues: { branchName: 'Main Campus', branchCountry: 'Yemen' },
   }],
-}];
+  },
+});
 
 describe('DynamicForm LOV integration', () => {
   it('returns the selected key and mapped values to related form items', () => {
@@ -21,6 +28,7 @@ describe('DynamicForm LOV integration', () => {
     render(
       <DynamicForm
         schema={schema}
+        lovRegistry={registry}
         values={{ branchId: '', branchName: '', branchCountry: '' }}
         language="en"
         onChange={onChange}
