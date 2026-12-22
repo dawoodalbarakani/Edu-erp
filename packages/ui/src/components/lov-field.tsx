@@ -55,6 +55,7 @@ export function LovField({
   const [remoteOptions, setRemoteOptions] = React.useState<LovOption[]>([]);
   const [loading, setLoading] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = React.useState(pageSize);
   const inputRef = React.useRef<HTMLInputElement>(null);
   const selected = options.concat(remoteOptions).find((item) => item.value === value);
   const visibleOptions = React.useMemo(() => {
@@ -66,6 +67,10 @@ export function LovField({
         .some((part) => String(part).toLocaleLowerCase(isAr ? 'ar' : 'en').includes(normalized))
     );
   }, [isAr, loadOptions, options, query, remoteOptions]);
+
+  React.useEffect(() => {
+    setVisibleCount(pageSize);
+  }, [pageSize, query]);
 
   React.useEffect(() => {
     if (!open || !loadOptions) return;
@@ -141,7 +146,7 @@ export function LovField({
                     <tr><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الرمز' : 'Code'}</th><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الاسم' : 'Name'}</th><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الوصف' : 'Description'}</th><th scope="col" className="w-10 px-3 py-2"><span className="sr-only">{isAr ? 'الحالة' : 'Selection'}</span></th></tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {visibleOptions.slice(0, pageSize).map((option) => {
+                    {visibleOptions.slice(0, visibleCount).map((option) => {
                       const active = option.value === value;
                       return <tr key={option.value} className={cn('cursor-pointer hover:bg-muted/60 focus-within:bg-muted/60', active && 'bg-accent/60')}>
                         <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground" dir="ltr">{option.value}</td>
@@ -153,6 +158,11 @@ export function LovField({
                   </tbody>
                 </table>
               )}
+              {visibleOptions.length > visibleCount ? (
+                <div className="border-t border-border p-3 text-center">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setVisibleCount((count) => count + pageSize)}>{isAr ? 'تحميل المزيد' : 'Load more'}</Button>
+                </div>
+              ) : null}
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3 text-xs text-muted-foreground">
               <span>{isAr ? 'Enter للاختيار · Esc للإغلاق' : 'Enter to select · Esc to close'}</span>
