@@ -253,8 +253,9 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
     renderWithErp(<MomkenStudioTab />, { language: 'en' });
     await user.click(screen.getByRole('tab', { name: 'IR Models & Expressions' }));
     await screen.findByDisplayValue('shelf_location');
-    await user.clear(screen.getByDisplayValue('Shelf Location'));
-    await user.type(screen.getByLabelText('English label'), 'Storage Bin');
+    const englishLabelInput = screen.getByDisplayValue('Shelf Location');
+    await user.clear(englishLabelInput);
+    await user.type(englishLabelInput, 'Storage Bin');
     await user.click(screen.getByRole('button', { name: 'Save field' }));
 
     await waitFor(() => expect(updateSpy).toHaveBeenCalledWith('inventory.item', 'shelf_location', {
