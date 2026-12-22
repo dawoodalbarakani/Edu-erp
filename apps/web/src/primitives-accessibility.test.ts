@@ -16,4 +16,14 @@ describe('Manara shared primitive accessibility contract', () => {
   it('keeps reduced-motion preferences enabled for animated tab transitions', () => {
     expect(primitives).toContain('<MotionConfig reducedMotion="user">');
   });
+
+  it('visually communicates invalid state on every shared form control', () => {
+    const invalidState = 'aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20';
+    for (const control of ['export const Input', 'export const Textarea', 'export const NativeSelect']) {
+      const start = primitives.indexOf(control);
+      expect(start, control).toBeGreaterThanOrEqual(0);
+      const end = primitives.indexOf(');', start);
+      expect(primitives.slice(start, end)).toContain(invalidState);
+    }
+  });
 });
