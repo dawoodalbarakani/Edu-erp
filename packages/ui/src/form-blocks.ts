@@ -14,6 +14,9 @@ export interface FormItem {
   kind: 'data' | 'control';
   required?: boolean;
   readOnly?: boolean;
+  insertAllowed?: boolean;
+  updateAllowed?: boolean;
+  formatMask?: string;
   validators?: FormValidator[];
   triggers?: Partial<Record<FormTriggerName, FormTrigger[]>>;
 }
