@@ -633,6 +633,12 @@ describe('SIS Student 360 & Companion Modules — EN LTR & AR RTL Rendering Pari
       await screen.findByText(language === 'ar' ? 'فواتير الرسوم والأقساط' : 'Student Tuition Ledger')
     ).toBeInTheDocument();
 
+    // Tab 8: Activity & Change History
+    await user.click(tabs[7]);
+    expect(
+      await screen.findByText(language === 'ar' ? 'سجل النشاط والتغييرات' : 'Activity & Change History')
+    ).toBeInTheDocument();
+
     // Student ID Card Dialog parity
     await user.click(screen.getByRole('button', { name: language === 'ar' ? 'بطاقة الطالب' : 'Student ID Card' }));
     const idDialog = await screen.findByRole('dialog');
