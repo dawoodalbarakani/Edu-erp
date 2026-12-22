@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { EmptyState, ErrorState, LoadingState } from '@manara/ui';
+import { EmptyState, ErrorState, LoadingState, PageHeader } from '@manara/ui';
 
 function EmptyIcon({ className }: { className?: string }) {
   return <svg aria-hidden="true" className={className} data-testid="empty-icon" />;
