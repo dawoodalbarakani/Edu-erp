@@ -6,6 +6,9 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
+    // The E2E environment intentionally runs the web app without the API process.
+    // Return an explicit unavailable response so Vite's proxy does not emit noisy 502 errors.
+    await page.route('**/api/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'API unavailable in E2E preview' }) }));
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
