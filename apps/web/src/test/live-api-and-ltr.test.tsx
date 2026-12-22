@@ -273,6 +273,27 @@ describe('Enterprise Application Shell accessibility', () => {
     });
   });
 
+  it('exposes named navigation groups and only one current page item', () => {
+    renderWithErp(
+      <AppShell>
+        <main>
+          <h1>Workspace content</h1>
+        </main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
+    const groups = within(navigation).getAllByRole('group');
+    expect(groups.length).toBeGreaterThan(0);
+    groups.forEach((group) => {
+      expect(group).toHaveAttribute('aria-label');
+      expect(group.getAttribute('aria-label')).not.toBe('');
+      expect(group).toHaveAttribute('data-nav-group');
+    });
+    expect(within(navigation).getAllByRole('button', { current: 'page' })).toHaveLength(1);
+  });
+
   it('exposes the current section through primary navigation semantics', () => {
     renderWithErp(
       <AppShell>
