@@ -60,7 +60,21 @@ export function DashboardView() {
       setAiLoading(false);
     }
   }, [selectedBranchId]);
-  React.useEffect(() => { void loadAiInsights(); }, [loadAiInsights]);
+  React.useEffect(() => {
+    let cancelled = false;
+    setAiLoading(true);
+    setAiError(false);
+    apiRequest<AiSchoolInsightsResponse>('/ai/school-insights', {
+      headers: selectedBranchId !== 'all' ? { 'X-Branch-Id': selectedBranchId } : undefined,
+    }).then((response) => {
+      if (!cancelled) setAiInsights(response.data ?? null);
+    }).catch(() => {
+      if (!cancelled) setAiError(true);
+    }).finally(() => {
+      if (!cancelled) setAiLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [selectedBranchId]);
 
   const kpis = React.useMemo(
     () => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }),
