@@ -13,6 +13,8 @@ export interface LovOption {
   descriptionEn?: string;
   descriptionAr?: string;
   metadata?: string;
+  /** Additional form items populated when this LOV row is selected. */
+  returnValues?: Record<string, string | number | boolean>;
 }
 
 export interface LovFieldProps {
