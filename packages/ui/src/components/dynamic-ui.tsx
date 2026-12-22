@@ -523,6 +523,7 @@ export function DynamicDataTable<T extends { id: string }>({
                 return (
                   <th
                     key={col.id}
+                    aria-sort={col.sortable ? sortCol === col.id ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' : undefined}
                     className={cn(
                       'px-4 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap',
                       col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start'
