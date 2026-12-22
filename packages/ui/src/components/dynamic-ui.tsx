@@ -37,6 +37,7 @@ export interface DynamicFormField {
   dir?: 'ltr' | 'rtl';
   colSpan?: 1 | 2;
   options?: DynamicFormFieldOption[];
+  lovOptions?: LovOption[];
 }
 
 export function SlideOverDrawer({
