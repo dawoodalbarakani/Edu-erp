@@ -447,23 +447,44 @@ export function MomkenStudioTab() {
         };
         if (apiMode === 'live') {
           try {
-            await erpApi.corePlatform.addCustomField(selectedModelCode, nextField as unknown as Record<string, unknown>);
+            const response = await erpApi.corePlatform.addCustomField(
+              selectedModelCode,
+              nextField as unknown as Record<string, unknown>
+            );
+            const persistedModel = response.data as unknown as IrModelDef;
+            if (persistedModel?.code && Array.isArray(persistedModel.fields)) {
+              setModelsMap((previous) => ({ ...previous, [persistedModel.code]: persistedModel }));
+            } else {
+              await loadFromBackend();
+            }
+            setApiError(null);
           } catch {
-            // keep local metadata update
+            setApiError(
+              isAr
+                ? 'تعذر حفظ الحقل في الخادم. لم تتم إضافته إلى النموذج المحلي.'
+                : 'The server rejected the custom field. It was not added to the local model.'
+            );
+            return;
           }
+        } else {
+          setModelsMap((prev) => {
+            const target = prev[selectedModelCode];
+            if (!target || target.fields.some((field) => field.name === nextField.name)) return prev;
+            return {
+              ...prev,
+              [selectedModelCode]: {
+                ...target,
+                fields: [...target.fields, nextField],
+              },
+            };
+          });
+          setApiError(
+            isAr
+              ? 'أُضيف الحقل إلى معاينة محلية فقط؛ لم يُحفظ في الخادم.'
+              : 'The field was added to the local preview only; it was not saved to the server.'
+          );
         }
-        setModelsMap((prev) => {
-          const target = prev[selectedModelCode];
-          if (!target) return prev;
-          if (target.fields.some((f) => f.name === nextField.name)) return prev;
-          return {
-            ...prev,
-            [selectedModelCode]: {
-              ...target,
-              fields: [...target.fields, nextField],
-            },
-          };
-        });
+        setSelectedFieldName(nextField.name);
         setCustomFieldModalOpen(false);
       },
     });
