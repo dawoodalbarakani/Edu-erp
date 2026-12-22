@@ -22,19 +22,25 @@ async function registerSchedules() {
   console.log('Momken ERP outbox relay schedule registered.');
 }
 
+async function closeResources() {
+  await queue.close().catch(() => undefined);
+  await connection.quit().catch(() => undefined);
+}
+
 async function shutdown() {
-  await queue.close();
-  await connection.quit();
+  await closeResources();
   process.exit(0);
 }
 
 process.on('SIGTERM', () => void shutdown());
 process.on('SIGINT', () => void shutdown());
+
 void registerSchedules().catch(async (error: unknown) => {
   console.error(JSON.stringify({
     level: 'error',
     event: 'scheduler.registration_failed',
     error: error instanceof Error ? error.message : String(error),
   }));
-  await shutdown();
+  await closeResources();
+  process.exitCode = 1;
 });
