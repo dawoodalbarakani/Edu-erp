@@ -307,6 +307,27 @@ describe('Enterprise Application Shell accessibility', () => {
     const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
     expect(within(navigation).getByRole('button', { current: 'page' })).toBeInTheDocument();
   });
+  
+  it('opens an explicitly labelled command input with the active text direction', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithErp(
+      <AppShell>
+        <main><h1>Workspace content</h1></main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    await user.keyboard('{Control>}k{/Control}');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    const commandRoot = container.querySelector('[cmdk-root]');
+    const commandInput = container.querySelector<HTMLInputElement>('[cmdk-input]');
+    expect(commandRoot).toHaveAttribute('dir', 'ltr');
+    expect(commandInput).toHaveAttribute('aria-label');
+    expect(commandInput?.getAttribute('aria-label')).not.toBe('');
+  });
+
 });
 
 describe('Core & SIS Modules — English LTR Parity', () => {
