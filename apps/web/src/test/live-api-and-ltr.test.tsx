@@ -242,6 +242,52 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
   });
 });
 
+
+describe('Enterprise Application Shell accessibility', () => {
+  it('keeps keyboard focus inside mobile navigation and restores the trigger on Escape', async () => {
+    const user = userEvent.setup();
+    renderWithErp(
+      <AppShell>
+        <main>
+          <h1>Workspace content</h1>
+        </main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Open navigation menu' });
+    await user.click(trigger);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Navigation menu' });
+    const closeButton = within(dialog).getByRole('button', { name: 'Close menu' });
+    await waitFor(() => expect(closeButton).toHaveFocus());
+
+    closeButton.focus();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('exposes the current section through primary navigation semantics', () => {
+    renderWithErp(
+      <AppShell>
+        <main>
+          <h1>Workspace content</h1>
+        </main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(within(navigation).getByRole('button', { current: 'page' })).toBeInTheDocument();
+  });
+});
+
 describe('Core & SIS Modules — English LTR Parity', () => {
   it('renders CoreSubnav and SisSubnav in English LTR mode with single-line scrollable nav', () => {
     const { unmount } = renderWithErp(<CoreSubnav />, { language: 'en' });
