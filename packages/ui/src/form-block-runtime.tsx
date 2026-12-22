@@ -50,10 +50,17 @@ export function FormBlockRuntime({
 }: FormBlockRuntimeProps) {
   const [validationErrors, setValidationErrors] = React.useState<string[]>([]);
   const [submitting, setSubmitting] = React.useState(false);
+  const recordRef = React.useRef<FormRecord>(record);
+
+  React.useEffect(() => {
+    recordRef.current = record;
+  }, [record]);
 
   const handleChange = (name: string, value: string | number | boolean) => {
-    const previousValue = record[name];
-    const nextRecord = { ...record, [name]: value };
+    const currentRecord = recordRef.current;
+    const previousValue = currentRecord[name];
+    const nextRecord = { ...currentRecord, [name]: value };
+    recordRef.current = nextRecord;
     onRecordChange(nextRecord);
 
     const relation = block.masterDetail;
@@ -75,7 +82,8 @@ export function FormBlockRuntime({
     if (submitting) return;
     setSubmitting(true);
     setValidationErrors([]);
-    const submittedRecord: FormRecord = { ...record, ...values };
+    const submittedRecord: FormRecord = { ...recordRef.current, ...values };
+    recordRef.current = submittedRecord;
     try {
       const errors: string[] = [];
       for (const field of schema) {
