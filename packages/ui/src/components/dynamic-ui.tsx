@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../utils';
 import { Button, Input, Label, NativeSelect, Switch, Textarea } from './primitives';
+import { LovField, type LovOption } from './lov-field';
 
 export interface DynamicFormFieldOption {
   value: string;
@@ -29,7 +30,7 @@ export interface DynamicFormField {
   name: string;
   labelEn: string;
   labelAr: string;
-  type: 'text' | 'number' | 'email' | 'date' | 'select' | 'switch' | 'textarea';
+  type: 'text' | 'number' | 'email' | 'date' | 'select' | 'switch' | 'textarea' | 'lov';
   required?: boolean;
   placeholderEn?: string;
   placeholderAr?: string;
@@ -202,7 +203,7 @@ export function DynamicForm({
                 {label}
                 {field.required ? <span className="text-destructive ms-1">*</span> : null}
               </Label>
-              {field.type === 'select' ? (
+              {field.type === 'lov' ? (\n                <LovField\n                  value={String(fieldVal ?? '')}\n                  options={field.lovOptions || []}\n                  language={language}\n                  label={label}\n                  placeholder={placeholder}\n                  required={field.required}\n                  dir={field.dir}\n                  onChange={(nextValue) => onChange(field.name, nextValue)}\n                />\n              ) : field.type === 'select' ? (
                 <NativeSelect
                   value={String(fieldVal ?? '')}
                   onChange={(e) => onChange(field.name, e.target.value)}
