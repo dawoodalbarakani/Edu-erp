@@ -314,6 +314,7 @@ export function StudentsView() {
           searchPlaceholder={t.students.search}
           searchAccessor={(r) => `${r.nameAr} ${r.nameEn} ${r.studentNo} ${r.guardianNameAr} ${r.guardianNameEn}`}
           externalQuery={searchQuery}
+          onExternalQueryChange={setSearchQuery}
           hideSearchInput
           onRowClick={(r) => openStudent360(r.id)}
           exportFilename="manara-students"
