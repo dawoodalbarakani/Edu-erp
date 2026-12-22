@@ -37,7 +37,6 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
       SECRETS_MASTER_KEY: ${SECRETS_MASTER_KEY}
       CORS_ORIGINS: ${APP_URL}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
     volumes:
       - manara_docs:/app/uploads
     healthcheck:
@@ -48,8 +47,6 @@ services:
       start_period: 45s
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     networks:
       - internal
@@ -72,20 +69,6 @@ services:
     networks:
       - internal
 
-  redis:
-    image: redis:7-alpine
-    restart: unless-stopped
-    volumes:
-      - manara_redisdata:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 5s
-    networks:
-      - internal
-
 networks:
   edge:
   internal:
@@ -93,5 +76,4 @@ networks:
 
 volumes:
   manara_pgdata:
-  manara_redisdata:
   manara_docs:
