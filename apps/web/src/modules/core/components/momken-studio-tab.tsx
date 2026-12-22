@@ -81,15 +81,6 @@ export function MomkenStudioTab() {
   const [modelsMap, setModelsMap] = React.useState<Record<string, IrModelDef>>(() => ({ ...INITIAL_REGISTERED_MODELS }));
   const [selectedModelCode, setSelectedModelCode] = React.useState('inventory.item');
   const [selectedFieldName, setSelectedFieldName] = React.useState('sku');
-  const selectedField = selectedModel.fields.find((field) => field.name === selectedFieldName) ?? selectedModel.fields[0];
-  const updateSelectedField = (patch: Partial<IrFieldDef>) => {
-    if (!selectedField) return;
-    setModelsMap((previous) => {
-      const model = previous[selectedModelCode];
-      if (!model) return previous;
-      return { ...previous, [selectedModelCode]: { ...model, fields: model.fields.map((field) => field.name === selectedField.name ? { ...field, ...patch } : field) } };
-    });
-  };
 
   // Dynamic inventory records (synced from NestJS /core/records/:modelCode) & relational student preview
   const [inventoryItems, setInventoryItems] = React.useState<StudioInventoryItem[]>(INITIAL_DEMO_ITEMS);
@@ -478,6 +469,15 @@ export function MomkenStudioTab() {
   };
 
   const selectedModel = modelsMap[selectedModelCode] || modelsMap['inventory.item'];
+  const selectedField = selectedModel.fields.find((field) => field.name === selectedFieldName) ?? selectedModel.fields[0];
+  const updateSelectedField = (patch: Partial<IrFieldDef>) => {
+    if (!selectedField) return;
+    setModelsMap((previous) => {
+      const model = previous[selectedModelCode];
+      if (!model) return previous;
+      return { ...previous, [selectedModelCode]: { ...model, fields: model.fields.map((field) => field.name === selectedField.name ? { ...field, ...patch } : field) } };
+    });
+  };
   const inventoryRecords = React.useMemo(() => inventoryItems.map((i) => ({ ...i })), [inventoryItems]);
 
   const effectiveApiMode: ApiSyncMode = !isAuthenticated && apiMode === 'loading' ? 'fallback' : apiMode;
