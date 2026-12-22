@@ -530,6 +530,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <div className="border-b border-border pb-2.5">
                       <div className="text-sm font-semibold truncate">{user?.displayName ?? (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor')}</div>
                       <div className="text-xs text-muted-foreground truncate">{activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : 'Super Admin'}</div>
+                      <div data-testid="account-organization-context" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                        <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{language === 'ar' ? theme.orgNameAr : theme.orgNameEn}</span>
+                      </div>
                     </div>
                     {!isAuthenticated ? (<div>
                       <Label className="text-[11px] text-muted-foreground">{language === 'ar' ? 'الدور الفعّال (تطبيق الصلاحيات)' : 'Active Role (RBAC Enforced)'}</Label>
