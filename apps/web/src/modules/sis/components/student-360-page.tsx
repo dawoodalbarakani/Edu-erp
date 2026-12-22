@@ -159,24 +159,13 @@ export function Student360Page({
     setClearanceEdits({ studentId, patch: next });
   }, [clearanceDraft, studentId]);
 
-  if (!bundle) {
-    return (
-      <Card>
-        <CardContent className="p-8 text-center space-y-3">
-          <p className="text-sm text-muted-foreground">{language === 'ar' ? 'تعذر العثور على ملف الطالب المطلوب.' : 'Student record not found.'}</p>
-          <Button variant="outline" onClick={onBack}>{language === 'ar' ? 'العودة لدليل الطلاب' : 'Back to Student Directory'}</Button>
-        </CardContent>
-      </Card>
-    );
-  }
-
   const { student } = bundle;
   const branch = branches.find((b) => b.id === student.branchId);
   const stuAttendance = attendance.filter((a) => a.studentId === student.id);
   const attSummary = calculateAttendanceSummary(stuAttendance);
   const outstandingBalance = bundle.invoices.reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0);
   const relatedRecords = React.useMemo<RelatedRecordItem[]>(() => [
-    ...bundle.invoices.map((invoice) => ({
+    ...(bundle?.invoices ?? []).map((invoice) => ({
       id: `invoice:${invoice.id}`,
       title: invoice.invoiceNo,
       subtitle: language === 'ar' ? 'فاتورة رسوم دراسية' : 'Tuition invoice',
@@ -191,7 +180,7 @@ export function Student360Page({
         dir: 'ltr' as const,
       }],
     })),
-    ...bundle.documents.map((document) => ({
+    ...(bundle?.documents ?? []).map((document) => ({
       id: `document:${document.id}`,
       title: language === 'ar' ? document.titleAr : document.titleEn,
       subtitle: document.fileName,
@@ -205,11 +194,11 @@ export function Student360Page({
         tone: document.status === 'verified' ? 'success' as const : document.status === 'rejected' ? 'danger' as const : 'warning' as const,
       },
     })),
-  ], [bundle.documents, bundle.invoices, language, organization.currency, t.finance.balance, t.finance.statuses]);
+  ], [bundle?.documents, bundle?.invoices, language, organization.currency, t.finance.balance, t.finance.statuses]);
   const canSeeCounselor = canViewCounselorNotes(activeRole);
   const activityEntries = React.useMemo<ObjectTimelineEntry[]>(() => {
     const entries: Array<ObjectTimelineEntry & { sortTime: number }> = [
-      ...bundle.behaviorRecords.map((record) => ({
+      ...(bundle?.behaviorRecords ?? []).map((record) => ({
         id: `behavior:${record.id}`,
         timestamp: record.recordedDate,
         sortTime: new Date(record.recordedDate).getTime() || 0,
@@ -221,7 +210,7 @@ export function Student360Page({
         category: 'edit' as const,
         tone: record.kind === 'merit' ? 'success' as const : record.severity === 'high' ? 'danger' as const : 'warning' as const,
       })),
-      ...bundle.documents.map((document) => ({
+      ...(bundle?.documents ?? []).map((document) => ({
         id: `document:${document.id}`,
         timestamp: document.uploadedAt,
         sortTime: new Date(document.uploadedAt).getTime() || 0,
@@ -231,7 +220,7 @@ export function Student360Page({
         category: 'edit' as const,
         tone: document.status === 'verified' ? 'success' as const : document.status === 'rejected' ? 'danger' as const : 'warning' as const,
       })),
-      ...bundle.transfers.map((transfer) => ({
+      ...(bundle?.transfers ?? []).map((transfer) => ({
         id: `transfer:${transfer.id}`,
         timestamp: transfer.transferDate,
         sortTime: new Date(transfer.transferDate).getTime() || 0,
@@ -241,7 +230,7 @@ export function Student360Page({
         category: 'approval' as const,
         tone: 'info' as const,
       })),
-      ...bundle.clinicVisits.map((visit) => ({
+      ...(bundle?.clinicVisits ?? []).map((visit) => ({
         id: `clinic:${visit.id}`,
         timestamp: `${visit.visitDate} ${visit.visitTime}`,
         sortTime: new Date(`${visit.visitDate}T${visit.visitTime}`).getTime() || 0,
@@ -251,7 +240,7 @@ export function Student360Page({
         category: 'system' as const,
         tone: 'warning' as const,
       })),
-      ...(canSeeCounselor ? bundle.counselorNotes.map((note) => ({
+      ...(canSeeCounselor ? (bundle?.counselorNotes ?? []).map((note) => ({
         id: `counselor:${note.id}`,
         timestamp: note.createdAt,
         sortTime: new Date(note.createdAt).getTime() || 0,
@@ -263,7 +252,18 @@ export function Student360Page({
       })) : []),
     ];
     return entries.sort((a, b) => b.sortTime - a.sortTime).map(({ sortTime: _sortTime, ...entry }) => entry);
-  }, [bundle.behaviorRecords, bundle.clinicVisits, bundle.counselorNotes, bundle.documents, bundle.transfers, canSeeCounselor, language]);
+  }, [bundle?.behaviorRecords, bundle?.clinicVisits, bundle?.counselorNotes, bundle?.documents, bundle?.transfers, canSeeCounselor, language]);
+  if (!bundle) {
+    return (
+      <Card>
+        <CardContent className="p-8 text-center space-y-3">
+          <p className="text-sm text-muted-foreground">{language === 'ar' ? 'تعذر العثور على ملف الطالب المطلوب.' : 'Student record not found.'}</p>
+          <Button variant="outline" onClick={onBack}>{language === 'ar' ? 'العودة لدليل الطلاب' : 'Back to Student Directory'}</Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const hasAllergyAlert = Boolean(
     bundle.healthProfile?.allergiesEn &&
     !/^(none|none reported|no)$/i.test(bundle.healthProfile.allergiesEn.trim())
