@@ -280,6 +280,9 @@ export function DynamicDataTable<T extends { id: string }>({
   exportFilename,
   defaultDensity = 'comfortable',
   pageSize = 8,
+  selectable = false,
+  onSelectionChange,
+  bulkActions,
 }: {
   data: T[];
   columns: DynamicTableColumn<T>[];
@@ -294,8 +297,35 @@ export function DynamicDataTable<T extends { id: string }>({
   exportFilename?: string;
   defaultDensity?: 'compact' | 'comfortable';
   pageSize?: number;
+  selectable?: boolean;
+  onSelectionChange?: (selectedIds: string[]) => void;
+  bulkActions?: (selectedRows: T[]) => React.ReactNode;
 }) {
   const [query, setQuery] = React.useState('');
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const selectedRows = React.useMemo(
+    () => data.filter((row) => selectedIds.includes(row.id)),
+    [data, selectedIds]
+  );
+  const pageIds = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize).map((row) => row.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+  const somePageSelected = pageIds.some((id) => selectedIds.includes(id));
+  const updateSelection = (next: string[]) => {
+    setSelectedIds(next);
+    onSelectionChange?.(next);
+  };
+  const togglePageSelection = () => {
+    const next = allPageSelected
+      ? selectedIds.filter((id) => !pageIds.includes(id))
+      : Array.from(new Set([...selectedIds, ...pageIds]));
+    updateSelection(next);
+  };
+  const toggleRowSelection = (id: string) => {
+    updateSelection(selectedIds.includes(id)
+      ? selectedIds.filter((selectedId) => selectedId !== id)
+      : [...selectedIds, id]);
+  };
+
   const [sortCol, setSortCol] = React.useState<string | null>(null);
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc'>('asc');
   const [page, setPage] = React.useState(0);
@@ -416,6 +446,11 @@ export function DynamicDataTable<T extends { id: string }>({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {selectable && selectedRows.length > 0 ? (
+            <span className="text-xs font-medium text-primary tabular-nums" aria-live="polite">
+              {language === 'ar' ? `تم تحديد ${selectedRows.length}` : `${selectedRows.length} selected`}
+            </span>
+          ) : null}
           {toolbarRight}
           <Button
             variant="outline"
@@ -470,6 +505,18 @@ export function DynamicDataTable<T extends { id: string }>({
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b border-border/80 bg-muted/30">
+              {selectable ? (
+                <th scope="col" className="w-10 px-3 py-2.5 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allPageSelected}
+                    ref={(node) => { if (node) node.indeterminate = !allPageSelected && somePageSelected; }}
+                    onChange={togglePageSelection}
+                    aria-label={language === 'ar' ? 'تحديد كل سجلات الصفحة' : 'Select all rows on this page'}
+                    className="accent-primary"
+                  />
+                </th>
+              ) : null}
               {visibleColumns.map((col) => {
                 const isSorted = sortCol === col.id;
                 const SortIcon = !isSorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
@@ -510,7 +557,7 @@ export function DynamicDataTable<T extends { id: string }>({
           <tbody>
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={visibleColumns.length + (selectable ? 1 : 0)} className="px-4 py-10 text-center text-sm text-muted-foreground">
                   {language === 'ar' ? 'لا توجد سجلات مطابقة لمعايير البحث الحالية.' : 'No records match the current filters.'}
                 </td>
               </tr>
@@ -519,8 +566,19 @@ export function DynamicDataTable<T extends { id: string }>({
                 <tr
                   key={row.id}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={cn('border-b border-border last:border-b-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-muted/45')}
+                  className={cn('border-b border-border last:border-b-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-muted/45', selectable && selectedIds.includes(row.id) && 'bg-primary/5')}
                 >
+                  {selectable ? (
+                    <td className="w-10 px-3 text-center" onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(row.id)}
+                        onChange={() => toggleRowSelection(row.id)}
+                        aria-label={language === 'ar' ? `تحديد السجل ${row.id}` : `Select row ${row.id}`}
+                        className="accent-primary"
+                      />
+                    </td>
+                  ) : null}
                   {visibleColumns.map((col) => (
                     <td
                       key={col.id}
@@ -539,6 +597,15 @@ export function DynamicDataTable<T extends { id: string }>({
           </tbody>
         </table>
       </div>
+
+      {selectable && selectedRows.length > 0 && bulkActions ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3 no-print" aria-label={language === 'ar' ? 'إجراءات السجلات المحددة' : 'Selected row actions'}>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {language === 'ar' ? `الإجراءات على ${selectedRows.length} سجل` : `Actions for ${selectedRows.length} records`}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">{bulkActions(selectedRows)}</div>
+        </div>
+      ) : null}
 
       {sorted.length > pageSize ? (
         <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-muted-foreground no-print">
