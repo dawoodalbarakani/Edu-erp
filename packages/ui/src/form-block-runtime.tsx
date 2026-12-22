@@ -25,7 +25,7 @@ export interface FormBlockRuntimeProps {
   onNavigate?: (action: RecordNavigation, nextBlock: DataBlock) => void;
   onMasterDetailChange?: (relation: MasterDetailRelation, nextMasterValue: unknown) => void;
   lovRegistry?: LovRegistry;
-  submitLabel?: string;
+  /** Current Forms operation; controls only client-side item availability. */\n  mode?: 'insert' | 'update' | 'query';\n  submitLabel?: string;
   cancelLabel?: string;
   onCancel?: () => void;
 }
@@ -74,7 +74,7 @@ export function FormBlockRuntime({
     setValidationErrors([]);
   };
 
-  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
+  const runtimeSchema = schema.map((field) => {\n    const item = block.items.find((candidate) => candidate.name === field.name);\n    const operationAllowed = !item || mode === 'query' || (mode === 'insert' ? item.insertAllowed !== false : item.updateAllowed !== false);\n    return { ...field, required: field.required || item?.required, readOnly: field.readOnly || item?.readOnly, disabled: field.disabled || !operationAllowed, formatMask: field.formatMask || item?.formatMask };\n  });\n\n  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
     onNavigate?.(action, nextBlock);
   };
 
@@ -86,9 +86,9 @@ export function FormBlockRuntime({
     recordRef.current = submittedRecord;
     try {
       const errors: string[] = [];
-      for (const field of schema) {
+      for (const field of runtimeSchema) {
         const item = block.items.find((candidate) => candidate.name === field.name);
-        if (!item || item.kind !== 'data' || item.readOnly) continue;
+        if (!item || item.kind !== 'data' || item.readOnly || (mode === 'insert' && item.insertAllowed === false) || (mode === 'update' && item.updateAllowed === false)) continue;
         const result = await validateFormItem(block, item, submittedRecord, language);
         errors.push(...result.errors.map((message) => `${field.labelEn}: ${message}`));
       }
@@ -141,7 +141,7 @@ export function FormBlockRuntime({
       ) : null}
 
       <DynamicForm
-        schema={schema}
+        schema={runtimeSchema}
         values={record as Record<string, string | number | boolean>}
         onChange={handleChange}
         onSubmit={(values) => { void handleSubmit(values); }}
