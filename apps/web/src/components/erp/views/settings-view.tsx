@@ -159,8 +159,8 @@ export function SettingsView() {
         labelEn: 'Scope Target',
         type: 'lov',
         lovOptions: [
-          { value: 'br-riyadh', labelAr: 'مقر الرياض الرئيسي', labelEn: 'Riyadh Main Campus', descriptionAr: 'الرياض · السعودية', descriptionEn: 'Riyadh · Saudi Arabia' },
-          { value: 'br-jeddah', labelAr: 'فرع جدة الدولي', labelEn: 'Jeddah International', descriptionAr: 'جدة · السعودية', descriptionEn: 'Jeddah · Saudi Arabia' },
+          { value: 'br-riyadh', labelAr: 'مقر الرياض الرئيسي', labelEn: 'Riyadh Main Campus', descriptionAr: 'الرياض · السعودية', descriptionEn: 'Riyadh · Saudi Arabia', returnValues: { branchName: 'Riyadh Main Campus', branchCountry: 'Saudi Arabia' } },
+          { value: 'br-jeddah', labelAr: 'فرع جدة الدولي', labelEn: 'Jeddah International', descriptionAr: 'جدة · السعودية', descriptionEn: 'Jeddah · Saudi Arabia', returnValues: { branchName: 'Jeddah International', branchCountry: 'Saudi Arabia' } },
           { value: 'br-sanaa', labelAr: 'فرع صنعاء التعليمي', labelEn: 'Sanaa Learning Campus', descriptionAr: 'صنعاء · اليمن', descriptionEn: 'Sanaa · Yemen' },
         ],
       },
