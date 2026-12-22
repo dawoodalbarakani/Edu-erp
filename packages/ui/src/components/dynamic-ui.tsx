@@ -199,11 +199,24 @@ export function DynamicForm({
 
           return (
             <div key={field.name} className={cn(field.colSpan === 2 && columns === 2 && 'sm:col-span-2')}>
-              <Label>
-                {label}
-                {field.required ? <span className="text-destructive ms-1">*</span> : null}
-              </Label>
-              {field.type === 'lov' ? (\n                <LovField\n                  value={String(fieldVal ?? '')}\n                  options={field.lovOptions || []}\n                  language={language}\n                  label={label}\n                  placeholder={placeholder}\n                  required={field.required}\n                  dir={field.dir}\n                  onChange={(nextValue) => onChange(field.name, nextValue)}\n                />\n              ) : field.type === 'select' ? (
+              {field.type === 'lov' ? null : (
+                <Label>
+                  {label}
+                  {field.required ? <span className="text-destructive ms-1">*</span> : null}
+                </Label>
+              )}
+              {field.type === 'lov' ? (
+                <LovField
+                  value={String(fieldVal ?? '')}
+                  options={field.lovOptions || []}
+                  language={language}
+                  label={label}
+                  placeholder={placeholder}
+                  required={field.required}
+                  dir={field.dir}
+                  onChange={(nextValue) => onChange(field.name, nextValue)}
+                />
+              ) : field.type === 'select' ? (
                 <NativeSelect
                   value={String(fieldVal ?? '')}
                   onChange={(e) => onChange(field.name, e.target.value)}
