@@ -284,6 +284,80 @@ export class MomkenPlatformController {
     };
   }
 
+  @Patch('metadata/models/:code/fields/:fieldName')
+  @RequirePermissions('settings.write')
+  async updateCustomField(
+    @Param('code') code: string,
+    @Param('fieldName') fieldName: string,
+    @Body() payload: Record<string, unknown>,
+    @Req() req: ScopedRequest
+  ) {
+    const tenantId = this.resolveTenantId(req);
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new BadRequestException('Invalid custom field update payload.');
+    }
+    const allowedKeys = new Set(['labelEn', 'labelAr', 'required', 'searchable', 'min', 'max', 'computedExpr']);
+    const keys = Object.keys(payload);
+    if (keys.length === 0 || keys.some((key) => !allowedKeys.has(key))) {
+      throw new BadRequestException('Only supported custom field properties may be updated.');
+    }
+    if (payload.labelEn !== undefined && (typeof payload.labelEn !== 'string' || !payload.labelEn.trim())) {
+      throw new BadRequestException('labelEn must be a non-empty string.');
+    }
+    if (payload.labelAr !== undefined && (typeof payload.labelAr !== 'string' || !payload.labelAr.trim())) {
+      throw new BadRequestException('labelAr must be a non-empty string.');
+    }
+    for (const key of ['required', 'searchable'] as const) {
+      if (payload[key] !== undefined && typeof payload[key] !== 'boolean') {
+        throw new BadRequestException(`${key} must be a boolean.`);
+      }
+    }
+    for (const key of ['min', 'max'] as const) {
+      if (payload[key] !== undefined && payload[key] !== null &&
+          (typeof payload[key] !== 'number' || !Number.isFinite(payload[key]))) {
+        throw new BadRequestException(`${key} must be a finite number or null.`);
+      }
+    }
+    if (payload.computedExpr !== undefined && payload.computedExpr !== null && typeof payload.computedExpr !== 'string') {
+      throw new BadRequestException('computedExpr must be a string or null.');
+    }
+
+    const model = await this.getTenantModel(tenantId, code);
+    if (!model) throw new NotFoundException('Metadata model not found in the active tenant.');
+    if (!model.supportsCustomFields) throw new BadRequestException('This model does not permit custom fields.');
+    await this.assertModuleInstalledForModel(tenantId, code);
+
+    const dbModel = await this.prisma.irModel.findUnique({
+      where: { tenantId_code: { tenantId, code } },
+      select: { id: true },
+    });
+    if (!dbModel) throw new NotFoundException('The model has not been provisioned for this tenant.');
+
+    const existing = await this.prisma.irField.findFirst({
+      where: { modelId: dbModel.id, name: fieldName, isCustom: true },
+    });
+    if (!existing) throw new NotFoundException('Only persisted custom fields can be updated.');
+
+    const nextMin = payload.min === undefined ? existing.min : payload.min as number | null;
+    const nextMax = payload.max === undefined ? existing.max : payload.max as number | null;
+    if (nextMin !== null && nextMax !== null && nextMin > nextMax) {
+      throw new BadRequestException('min cannot be greater than max.');
+    }
+
+    const data: Prisma.IrFieldUpdateInput = {};
+    if (payload.labelEn !== undefined) data.labelEn = (payload.labelEn as string).trim();
+    if (payload.labelAr !== undefined) data.labelAr = (payload.labelAr as string).trim();
+    if (payload.required !== undefined) data.required = payload.required as boolean;
+    if (payload.searchable !== undefined) data.searchable = payload.searchable as boolean;
+    if (payload.min !== undefined) data.min = payload.min as number | null;
+    if (payload.max !== undefined) data.max = payload.max as number | null;
+    if (payload.computedExpr !== undefined) data.computedExpr = payload.computedExpr as string | null;
+
+    await this.prisma.irField.update({ where: { id: existing.id }, data });
+    const updatedModel = await this.getTenantModel(tenantId, code);
+    return { success: true, data: updatedModel, correlationId: req.correlationId };
+  }
+
   private async loadRulesForModel(modelCode: string, tenantId: string) {
     const [rawRecordRules, rawFieldRules] = await Promise.all([
       this.prisma.irRecordRule.findMany({ where: { tenantId, modelCode, isActive: true } }),
