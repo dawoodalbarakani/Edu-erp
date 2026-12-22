@@ -214,7 +214,12 @@ export function DynamicForm({
                   placeholder={placeholder}
                   required={field.required}
                   dir={field.dir}
-                  onChange={(nextValue, option) => {\n                    onChange(field.name, nextValue);\n                    if (option?.returnValues) {\n                      Object.entries(option.returnValues).forEach(([target, returnValue]) => onChange(target, returnValue));\n                    }\n                  }}
+                  onChange={(nextValue, option) => {
+                    onChange(field.name, nextValue);
+                    if (option?.returnValues) {
+                      Object.entries(option.returnValues).forEach(([target, returnValue]) => onChange(target, returnValue));
+                    }
+                  }}
                 />
               ) : field.type === 'select' ? (
                 <NativeSelect
