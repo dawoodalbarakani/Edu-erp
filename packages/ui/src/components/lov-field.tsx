@@ -69,10 +69,6 @@ export function LovField({
   }, [isAr, loadOptions, options, query, remoteOptions]);
 
   React.useEffect(() => {
-    setVisibleCount(pageSize);
-  }, [pageSize, query]);
-
-  React.useEffect(() => {
     if (!open || !loadOptions) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -132,7 +128,7 @@ export function LovField({
             <div className="border-b border-border p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={searchPlaceholder || (isAr ? 'ابحث بالرمز أو الاسم أو الوصف...' : 'Search by code, name, or description...')} className="ps-9" />
+                <Input ref={inputRef} value={query} onChange={(event) => { setQuery(event.target.value); setVisibleCount(pageSize); }} placeholder={searchPlaceholder || (isAr ? 'ابحث بالرمز أو الاسم أو الوصف...' : 'Search by code, name, or description...')} className="ps-9" />
               </div>
               <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
                 <span>{isAr ? 'مجموعة السجلات' : 'Record group'}</span>
