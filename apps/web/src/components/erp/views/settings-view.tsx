@@ -38,7 +38,8 @@ import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
 const COLOR_PRESETS: Array<{ id: ColorPreset; swatch: string; labelAr: string; labelEn: string }> = [
-  { id: 'fiori-horizon', swatch: '#0070f2', labelAr: 'أفق إنتربرايز (Fiori Horizon)', labelEn: 'Enterprise Horizon Blue' },
+  { id: 'manara-beacon', swatch: '#176b62', labelAr: 'منارة — نبض الهوية', labelEn: 'Manara Beacon' },
+  { id: 'fiori-horizon', swatch: '#0070f2', labelAr: 'أفق إنتربرايز (توافق قديم)', labelEn: 'Legacy Enterprise Horizon' },
   { id: 'deep-sapphire', swatch: '#1d4ed8', labelAr: 'الياقوتي العميق', labelEn: 'Deep Sapphire' },
   { id: 'royal-emerald', swatch: '#0f766e', labelAr: 'الزمردي الملكي', labelEn: 'Royal Emerald' },
   { id: 'corporate-slate', swatch: '#1e293b', labelAr: 'الأردوازي المؤسسي', labelEn: 'Corporate Slate' },
@@ -535,7 +536,7 @@ export function SettingsView() {
               </CardTitle>
               <div className="flex flex-wrap items-center gap-2">
                 <ObjectStatus inverted tone="primary" label={isAr ? 'كثافة: ' + (theme.density === 'compact' ? 'مضغوط' : 'مريح') : `Density: ${theme.density}`} />
-                <ObjectStatus inverted tone="info" label={theme.preset || 'fiori-horizon'} />
+                <ObjectStatus inverted tone="info" label={theme.preset || 'manara-beacon'} />
                 <Button
                   type="button"
                   size="sm"
