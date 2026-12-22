@@ -66,6 +66,8 @@ jobs:
         run: pnpm --filter @manara/api typecheck
       - name: Build API
         run: pnpm --filter @manara/api build
+      - name: Typecheck and build background services
+        run: pnpm --filter @manara/worker typecheck && pnpm --filter @manara/worker build && pnpm --filter @manara/scheduler typecheck && pnpm --filter @manara/scheduler build
       - name: Lint workspace
         run: pnpm run lint
       - name: Run unit & architecture tests
@@ -95,6 +97,10 @@ jobs:
             dockerfile: infrastructure/docker/web.Dockerfile
           - image: api
             dockerfile: infrastructure/docker/api.Dockerfile
+          - image: worker
+            dockerfile: infrastructure/docker/worker.Dockerfile
+          - image: scheduler
+            dockerfile: infrastructure/docker/scheduler.Dockerfile
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
