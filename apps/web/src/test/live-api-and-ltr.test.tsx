@@ -338,6 +338,7 @@ describe('Enterprise Application Shell accessibility', () => {
       { language: 'en' }
     );
 
+    expect(screen.getByTestId('account-organization-context')).toHaveTextContent('Manara Education Group');
     const branchSelector = screen.getByRole('combobox', { name: 'Branch' });
     expect(branchSelector).toHaveValue('all');
     await user.selectOptions(branchSelector, 'br-jeddah');
