@@ -243,7 +243,7 @@ model AuditLog {
   action        String
   module        String
   entityType    String
-  entityId      String
+  entityId      String?
   correlationId String?
   beforeJson    Json?
   afterJson     Json?
