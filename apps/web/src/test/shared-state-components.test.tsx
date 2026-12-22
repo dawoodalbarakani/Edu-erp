@@ -50,4 +50,21 @@ describe('shared data state components', () => {
     render(<ErrorState title="Unavailable" />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('renders a semantic page heading, breadcrumb trail, description, meta and actions', () => {
+    render(
+      <PageHeader
+        title="إدارة الطلاب"
+        description="متابعة سجلات الطلاب"
+        breadcrumbs={[{ label: 'الرئيسية', href: '/' }, { label: 'الطلاب' }]}
+        meta={<span>الفصل الحالي</span>}
+        actions={<button type="button">إضافة طالب</button>}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'إدارة الطلاب' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('الرئيسية');
+    expect(screen.getByText('متابعة سجلات الطلاب')).toBeInTheDocument();
+    expect(screen.getByText('الفصل الحالي')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إضافة طالب' })).toBeInTheDocument();
+  });
 });
