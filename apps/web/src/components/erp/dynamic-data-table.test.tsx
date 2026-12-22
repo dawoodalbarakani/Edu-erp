@@ -1,4 +1,3 @@
-import * as React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DynamicDataTable, type DynamicTableColumn } from '@manara/ui';
