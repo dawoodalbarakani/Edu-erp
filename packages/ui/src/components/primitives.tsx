@@ -92,7 +92,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTML
 NativeSelect.displayName = 'NativeSelect';
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn('block text-xs font-medium text-foreground mb-1.5', className)} {...props} />;
+  return <label className={cn('block text-start text-xs font-medium text-foreground mb-1.5', className)} {...props} />;
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -124,7 +124,7 @@ export function StatusText({ tone = 'neutral', label, className }: { tone?: Stat
   const Icon =
     tone === 'success' ? CheckCircle2 : tone === 'warning' ? Clock : tone === 'danger' ? AlertCircle : Info;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-xs font-medium', toneClass[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 text-start text-xs font-medium', toneClass[tone], className)}>
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
     </span>
@@ -459,8 +459,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-5 border-b border-border/80 mb-6">
       <div className="min-w-0">
-        <h1 className="text-[22px] sm:text-2xl font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance]">{title}</h1>
-        {subtitle ? <p className="mt-1.5 text-sm text-muted-foreground max-w-2xl leading-relaxed">{subtitle}</p> : null}
+        <h1 className="text-start text-[22px] sm:text-2xl font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance]">{title}</h1>
+        {subtitle ? <p className="mt-1.5 text-start text-sm text-muted-foreground max-w-2xl leading-relaxed">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">{actions}</div> : null}
     </div>
