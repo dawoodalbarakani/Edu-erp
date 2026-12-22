@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LovField, type LovOption } from '@manara/ui';
 
@@ -33,4 +33,15 @@ describe('LovField', () => {
     fireEvent.click(screen.getByRole('button', { name: 'مسح القيمة' }));
     expect(onChange).toHaveBeenCalledWith('', null);
   });
+});
+
+it('enforces the minimum query length for remote record groups', async () => {
+  const loadOptions = vi.fn(async () => branches);
+  render(<LovField value="" loadOptions={loadOptions} minQueryLength={2} language="en" label="Student" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Search Student' }));
+  expect(screen.getByText('Enter at least 2 characters to search.')).toBeTruthy();
+  expect(loadOptions).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByPlaceholderText('Search by code, name, or description...'), { target: { value: 'ab' } });
+  expect(await screen.findByRole('button', { name: 'Riyadh Main Campus' })).toBeTruthy();
+  expect(loadOptions).toHaveBeenCalledWith('ab', expect.any(AbortSignal));
 });
