@@ -15,3 +15,5 @@ export * from './components/lov-field';
 export * from './lov-registry';
 
 export * from './form-blocks';
+
+export * from './form-block-navigation';
