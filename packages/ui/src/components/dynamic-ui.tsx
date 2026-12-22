@@ -139,7 +139,30 @@ export function MetricStrip({
   );
 }
 
-function applyDynamicFormMask(value: string, mask: string): string {\n  let result = '';\n  let valueIndex = 0;\n  for (const token of mask) {\n    if (valueIndex >= value.length) break;\n    if (token === '9') {\n      const match = value.slice(valueIndex).match(/\\d/);\n      if (!match || match.index === undefined) break;\n      result += match[0];\n      valueIndex += match.index + 1;\n    } else if (token === 'A') {\n      const match = value.slice(valueIndex).match(/[a-z]/i);\n      if (!match || match.index === undefined) break;\n      result += match[0];\n      valueIndex += match.index + 1;\n    } else {\n      result += token;\n      if (value[valueIndex] === token) valueIndex += 1;\n    }\n  }\n  return result;\n}\n\nexport function DynamicForm({
+function applyDynamicFormMask(value: string, mask: string): string {
+  let result = '';
+  let valueIndex = 0;
+  for (const token of mask) {
+    if (valueIndex >= value.length) break;
+    if (token === '9') {
+      const match = value.slice(valueIndex).match(/\d/);
+      if (!match || match.index === undefined) break;
+      result += match[0];
+      valueIndex += match.index + 1;
+    } else if (token === 'A') {
+      const match = value.slice(valueIndex).match(/[a-z]/i);
+      if (!match || match.index === undefined) break;
+      result += match[0];
+      valueIndex += match.index + 1;
+    } else {
+      result += token;
+      if (value[valueIndex] === token) valueIndex += 1;
+    }
+  }
+  return result;
+}
+
+export function DynamicForm({
   schema,
   values,
   onChange,
