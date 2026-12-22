@@ -32,6 +32,11 @@
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent: var(--sidebar-accent);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-focus-ring: var(--focus-ring);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
@@ -48,6 +53,9 @@
   --card-foreground: #12171d;
   --popover: #ffffff;
   --popover-foreground: #12171d;
+  --surface: #ffffff;
+  --surface-foreground: #12171d;
+  --focus-ring: #0070f2;
   --surface-subtle: #eff1f4;
   --surface-elevated: #ffffff;
   --primary: #0070f2;
@@ -89,6 +97,9 @@
   --card-foreground: #f2f5f8;
   --popover: #1e2631;
   --popover-foreground: #f2f5f8;
+  --surface: #1a212a;
+  --surface-foreground: #f2f5f8;
+  --focus-ring: #4db1ff;
   --surface-subtle: #151b23;
   --surface-elevated: #222b37;
   --primary: #4db1ff;
