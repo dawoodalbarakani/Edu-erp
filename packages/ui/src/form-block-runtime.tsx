@@ -25,7 +25,9 @@ export interface FormBlockRuntimeProps {
   onNavigate?: (action: RecordNavigation, nextBlock: DataBlock) => void;
   onMasterDetailChange?: (relation: MasterDetailRelation, nextMasterValue: unknown) => void;
   lovRegistry?: LovRegistry;
-  /** Current Forms operation; controls only client-side item availability. */\n  mode?: 'insert' | 'update' | 'query';\n  submitLabel?: string;
+  /** Current Forms operation; controls only client-side item availability. */
+  mode?: 'insert' | 'update' | 'query';
+  submitLabel?: string;
   cancelLabel?: string;
   onCancel?: () => void;
 }
@@ -44,6 +46,7 @@ export function FormBlockRuntime({
   onNavigate,
   onMasterDetailChange,
   lovRegistry,
+  mode = 'update',
   submitLabel,
   cancelLabel,
   onCancel,
@@ -74,8 +77,14 @@ export function FormBlockRuntime({
     setValidationErrors([]);
   };
 
-  const runtimeSchema = schema.map((field) => {\n    const item = block.items.find((candidate) => candidate.name === field.name);\n    const operationAllowed = !item || mode === 'query' || (mode === 'insert' ? item.insertAllowed !== false : item.updateAllowed !== false);\n    const itemEditable = operationAllowed && !item?.readOnly && mode !== 'query';
-    return { ...field, required: itemEditable && (field.required || item?.required), readOnly: field.readOnly || item?.readOnly || mode === 'query', disabled: field.disabled || !operationAllowed, formatMask: field.formatMask || item?.formatMask };\n  });\n\n  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
+  const runtimeSchema = schema.map((field) => {
+    const item = block.items.find((candidate) => candidate.name === field.name);
+    const operationAllowed = !item || mode === 'query' || (mode === 'insert' ? item.insertAllowed !== false : item.updateAllowed !== false);
+    const itemEditable = operationAllowed && !item?.readOnly && mode !== 'query';
+    return { ...field, required: itemEditable && (field.required || item?.required), readOnly: field.readOnly || item?.readOnly || mode === 'query', disabled: field.disabled || !operationAllowed, formatMask: field.formatMask || item?.formatMask };
+  });
+
+  const handleNavigate = (action: RecordNavigation, nextBlock: DataBlock) => {
     onNavigate?.(action, nextBlock);
   };
 
