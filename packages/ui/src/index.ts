@@ -13,3 +13,5 @@ export * from './components/enterprise-page-state';
 export * from './components/object-page-related-records';
 export * from './components/lov-field';
 export * from './lov-registry';
+
+export * from './form-blocks';
