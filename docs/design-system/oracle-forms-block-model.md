@@ -25,3 +25,16 @@ A relation identifies the master block/item, detail block, and detail foreign ke
 
 ## Usage
 The foundational state model can be bound to DynamicForm, LOV return items, toolbar navigation, and API-backed master-detail providers in the next UI slice.
+
+
+## DynamicForm runtime binding
+
+`FormBlockRuntime` composes the block model with the existing Manara `DynamicForm`, shared LOV registry, and record-navigation toolbar. The parent owns the active record and supplies `onRecordChange`; the runtime keeps a synchronous record reference so LOV Return Items that update multiple dependent fields are not lost between callbacks.
+
+On submit, the runtime:
+1. Runs `whenValidateItem` and declarative validators for data items represented in the schema.
+2. Stops commit and presents validation messages when any item is invalid.
+3. Runs `whenRecordCommit` handlers in item registration order.
+4. Invokes the injected `onRecordCommit` persistence callback only after client validation succeeds.
+
+When the configured master item changes, `onMasterDetailChange` receives the relation and new key. The application should clear/refetch the detail block through its own API-backed data provider. No persistence, tenant authorization, or permission enforcement is performed in the browser.
