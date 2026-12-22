@@ -60,7 +60,7 @@ export function resolveContextBinding(value: unknown, context: DomainEvalContext
   let cur: unknown = context;
   for (const seg of path) {
     if (FORBIDDEN_FIELD_PARTS.has(seg)) throw new MetadataSecurityError('Forbidden context path.');
-    if (cur && typeof cur === 'object' && seg in (cur as Record<string, unknown>)) {
+    if (cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, seg)) {
       cur = (cur as Record<string, unknown>)[seg];
     } else {
       return undefined;
@@ -111,7 +111,7 @@ function readRecordField(record: Record<string, unknown>, field: string): unknow
   let cur: unknown = record;
   for (const p of parts) {
     if (FORBIDDEN_FIELD_PARTS.has(p)) return undefined;
-    if (cur && typeof cur === 'object' && p in (cur as Record<string, unknown>)) {
+    if (cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, p)) {
       cur = (cur as Record<string, unknown>)[p];
     } else {
       return undefined;
@@ -178,6 +178,15 @@ export function evaluateDomainInMemory(
   return node.children.some((child) => evaluateDomainInMemory(child, record, context, allowedFields));
 }
 
+function nestPrismaCondition(field: string, condition: unknown): Record<string, unknown> {
+  const parts = field.split('.');
+  let out: Record<string, unknown> = { [parts[parts.length - 1]]: condition };
+  for (let i = parts.length - 2; i >= 0; i -= 1) {
+    out = { [parts[i]]: out };
+  }
+  return out;
+}
+
 export function compileDomainToPrismaWhere(
   node: DomainNode | null | undefined,
   allowedFields: ReadonlySet<string>,
@@ -191,28 +200,28 @@ export function compileDomainToPrismaWhere(
     const target = resolveContextBinding(rawTarget, context);
     switch (op) {
       case '=':
-        return { [field]: target };
+        return nestPrismaCondition(field, target);
       case '!=':
-        return { [field]: { not: target } };
+        return nestPrismaCondition(field, { not: target });
       case '>':
-        return { [field]: { gt: target } };
+        return nestPrismaCondition(field, { gt: target });
       case '>=':
-        return { [field]: { gte: target } };
+        return nestPrismaCondition(field, { gte: target });
       case '<':
-        return { [field]: { lt: target } };
+        return nestPrismaCondition(field, { lt: target });
       case '<=':
-        return { [field]: { lte: target } };
+        return nestPrismaCondition(field, { lte: target });
       case 'in':
-        return { [field]: { in: Array.isArray(target) ? target : [] } };
+        return nestPrismaCondition(field, { in: Array.isArray(target) ? target : [] });
       case 'not_in':
-        return { [field]: { notIn: Array.isArray(target) ? target : [] } };
+        return nestPrismaCondition(field, { notIn: Array.isArray(target) ? target : [] });
       case 'ilike':
       case 'contains':
-        return { [field]: { contains: String(target ?? ''), mode: 'insensitive' } };
+        return nestPrismaCondition(field, { contains: String(target ?? ''), mode: 'insensitive' });
       case 'is_null':
-        return { [field]: null };
+        return nestPrismaCondition(field, null);
       case 'not_null':
-        return { [field]: { not: null } };
+        return nestPrismaCondition(field, { not: null });
     }
   }
 

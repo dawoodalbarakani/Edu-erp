@@ -3,15 +3,24 @@
 import * as React from 'react';
 import { toast } from 'sonner';
 import type { SystemRole } from '@manara/domain';
+import { erpApi, getAccessToken } from '@manara/api-client';
 import {
   advanceApprovalRequest,
   allocateNextSequence,
+  analyzeTemplateInterpolation,
+  buildSettingsBundle,
   buildVariablesMap,
   canPerformModuleAction,
+  coerceConfigValue,
   createInitialCoreSnapshot,
   interpolateTemplateVars,
   parseAndValidateCsvImport,
+  REDACTED_SECRET_MARKER,
+  resolveConfigEntry,
   resolveEffectivePermissions,
+  validateConfigEntry,
+  validateGlobalVariableEntry,
+  validateSettingsBundle,
   type ActionPermissionKey,
   type ApprovalRequestItem,
   type ApprovalWorkflowDef,
@@ -28,14 +37,70 @@ import {
   type PrintTemplateDef,
   type SecurityPolicyConfig,
   type SequenceRule,
+  type SettingsBundlePayload,
   type SystemLogEntry,
   type SystemMessageEntry,
+  type TemplateInterpolationReport,
   type UserGroup,
   type CsvDryRunResult,
 } from '@manara/core';
 import { useErp } from '@/components/erp/store';
 
 const CORE_STORAGE_KEY = 'manara_core_kernel_v1';
+
+const LEGACY_NAV_LABEL_EN = new Set([
+  'Executive Dashboard',
+  'Organization & Branches',
+  'Students & 360 Profile',
+  'Guardians & Households',
+  'Behavior & Counseling',
+  'Health & Clinic',
+  'Documents, Clearance & IDs',
+  'Transfers & Lifecycle',
+  'Academics & Timetable',
+  'Examinations & Grades',
+  'Finance & Accounting',
+  'HR & Payroll',
+  'Campus Operations',
+  'Communication & Docs',
+  'Identity, Groups & RBAC',
+  'Modules, Menus & Sequences',
+  'Config, Vars & Languages',
+  'Workflows & Approvals',
+  'Print Studio & Batch IO',
+  'Notifications, Audit & Logs',
+  'User Portals',
+  'Reports & Analytics',
+  'Layout, Theme & Settings',
+]);
+
+const LEGACY_NAV_LABEL_AR = new Set([
+  'لوحة القيادة',
+  'المؤسسة والفروع',
+  'دليل الطلاب وملف 360',
+  'أولياء الأمور والأسر',
+  'السلوك والإرشاد',
+  'الصحة والعيادة',
+  'الوثائق والشهادات والبطاقات',
+  'التنقلات والترفيع والتخرج',
+  'القبول والتسجيل',
+  'المناهج والجدول',
+  'الحضور والغياب',
+  'الاختبارات والنتائج',
+  'الرسوم والمحاسبة',
+  'الموارد البشرية والرواتب',
+  'الخدمات المساندة',
+  'التواصل والوثائق',
+  'المستخدمون والمجموعات والصلاحيات',
+  'الوحدات والقوائم والتسلسلات',
+  'الإعدادات والمتغيرات واللغات',
+  'سير العمل والاعتمادات',
+  'استوديو الطباعة والاستيراد',
+  'الإشعارات والتدقيق والسجلات',
+  'بوابات المستخدمين',
+  'التقارير والتحليلات',
+  'التصميم والمظهر والإعدادات',
+]);
 
 function loadInitialCoreState(): CoreSnapshot {
   if (typeof window === 'undefined') return createInitialCoreSnapshot();
@@ -44,9 +109,23 @@ function loadInitialCoreState(): CoreSnapshot {
     if (!raw) return createInitialCoreSnapshot();
     const parsed = JSON.parse(raw) as Partial<CoreSnapshot>;
     const base = createInitialCoreSnapshot();
+    const defaultByCode = new Map(base.navigation.map((item) => [item.code, item]));
+    const navigation = Array.isArray(parsed.navigation)
+      ? parsed.navigation.map((item) => {
+          const next = defaultByCode.get(item.code);
+          if (!next) return item;
+          const labelEn = LEGACY_NAV_LABEL_EN.has(item.labelEn) ? next.labelEn : item.labelEn;
+          const labelAr = LEGACY_NAV_LABEL_AR.has(item.labelAr) ? next.labelAr : item.labelAr;
+          if (labelEn !== item.labelEn || labelAr !== item.labelAr) {
+            return { ...item, labelEn, labelAr };
+          }
+          return item;
+        })
+      : base.navigation;
     return {
       ...base,
       ...parsed,
+      navigation,
     };
   } catch {
     return createInitialCoreSnapshot();
@@ -57,8 +136,10 @@ interface CoreContextValue extends CoreSnapshot {
   effectivePermissions: Record<string, Set<ActionPermissionKey>>;
   isModuleEnabled: (moduleCode: string) => boolean;
   canPerform: (moduleCode: string, action: ActionPermissionKey) => boolean;
-  resolveVar: (key: string) => string;
+  resolveVar: (key: string, branchId?: string) => string;
   interpolate: (template: string, extraVars?: Record<string, string>) => string;
+  analyzeTemplate: (template: string, branchId?: string, options?: { maskSecrets?: boolean }) => TemplateInterpolationReport;
+  getConfigValue: <T = string | number | boolean | unknown>(key: string, branchId?: string) => T | undefined;
   getTranslationOverride: (key: string, fallback: string) => string;
   getPrintTemplate: (docType: PrintDocumentType) => PrintTemplateDef;
   toggleModuleStatus: (code: string, isActive: boolean) => void;
@@ -73,10 +154,16 @@ interface CoreContextValue extends CoreSnapshot {
   updateSecurityPolicy: (patch: Partial<SecurityPolicyConfig>) => void;
   saveSequenceRule: (rule: SequenceRule) => void;
   allocateSequenceNumber: (key: string, branchCode?: string) => string;
-  saveGlobalConfig: (entry: GlobalConfigEntry) => void;
-  saveGlobalVariable: (entry: GlobalVariableEntry) => void;
+  saveGlobalConfig: (entry: GlobalConfigEntry) => boolean;
+  deleteGlobalConfig: (key: string) => boolean;
+  saveGlobalVariable: (entry: GlobalVariableEntry) => boolean;
+  deleteGlobalVariable: (key: string) => boolean;
   saveLocalizationOverride: (entry: LocalizationOverrideEntry) => void;
+  deleteLocalizationOverride: (key: string) => void;
   saveSystemMessage: (entry: SystemMessageEntry) => void;
+  deleteSystemMessage: (code: string) => void;
+  exportSettingsBundle: () => SettingsBundlePayload;
+  importSettingsBundle: (raw: unknown) => { ok: boolean; errors: string[] };
   saveWorkflow: (wf: ApprovalWorkflowDef) => void;
   decideApprovalRequest: (requestId: string, decision: 'approved' | 'rejected', comment: string) => void;
   updatePrintTemplate: (code: PrintDocumentType, patch: Partial<PrintTemplateDef>) => void;
@@ -202,14 +289,37 @@ export function CoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resolveVar = React.useCallback(
-    (key: string) => variablesMap[key] ?? '',
-    [variablesMap]
+    (key: string, branchId?: string) => {
+      if (branchId && branchId !== selectedBranchId) {
+        return buildVariablesMap(state.variables, branchId)[key] ?? '';
+      }
+      return variablesMap[key] ?? '';
+    },
+    [selectedBranchId, state.variables, variablesMap]
   );
 
   const interpolate = React.useCallback(
     (template: string, extraVars?: Record<string, string>) =>
       interpolateTemplateVars(template, extraVars ? { ...variablesMap, ...extraVars } : variablesMap),
     [variablesMap]
+  );
+
+  const analyzeTemplate = React.useCallback(
+    (template: string, branchId?: string, options?: { maskSecrets?: boolean }): TemplateInterpolationReport => {
+      const targetMap = buildVariablesMap(state.variables, branchId ?? selectedBranchId, {
+        maskSecrets: options?.maskSecrets ?? true,
+      });
+      return analyzeTemplateInterpolation(template, targetMap);
+    },
+    [selectedBranchId, state.variables]
+  );
+
+  const getConfigValue = React.useCallback(
+    <T = string | number | boolean | unknown>(key: string, branchId?: string): T | undefined => {
+      const entry = resolveConfigEntry(state.configs, key, branchId ?? selectedBranchId);
+      return coerceConfigValue(entry) as T | undefined;
+    },
+    [selectedBranchId, state.configs]
   );
 
   const getTranslationOverride = React.useCallback(
@@ -485,76 +595,321 @@ export function CoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const saveGlobalConfig = React.useCallback(
-    (entry: GlobalConfigEntry) => {
+    (entry: GlobalConfigEntry): boolean => {
+      const validation = validateConfigEntry(entry);
+      if (!validation.valid) {
+        toast.error(language === 'ar' ? validation.errorsAr[0] : validation.errorsEn[0]);
+        return false;
+      }
+      const normalized: GlobalConfigEntry = {
+        ...entry,
+        key: entry.key.trim(),
+        value: String(entry.value).trim(),
+        branchId: entry.branchId || 'all',
+        updatedAt: new Date().toISOString().slice(0, 10),
+      };
       setState((prev) => {
-        const prevItem = prev.configs.find((c) => c.key === entry.key);
+        const prevItem = prev.configs.find((c) => c.key === normalized.key && c.branchId === normalized.branchId);
         const obs = appendAuditAndLog(prev, {
-          action: 'UPDATE_CONFIG',
+          action: prevItem ? 'UPDATE_CONFIG' : 'CREATE_CONFIG',
           moduleCode: 'core',
           entityType: 'GlobalConfig',
-          entityId: entry.key,
-          summaryEn: `Updated config ${entry.key} = ${entry.value}`,
-          summaryAr: `تحديث الإعداد ${entry.key} إلى ${entry.value}`,
-          beforeJson: prevItem ? { value: prevItem.value } : {},
-          afterJson: { value: entry.value },
+          entityId: normalized.key,
+          summaryEn: `${prevItem ? 'Updated' : 'Created'} config ${normalized.key} = ${normalized.value}`,
+          summaryAr: `${prevItem ? 'تحديث' : 'إنشاء'} الإعداد ${normalized.key} إلى ${normalized.value}`,
+          beforeJson: prevItem ? { value: prevItem.value, branchId: prevItem.branchId } : {},
+          afterJson: { value: normalized.value, branchId: normalized.branchId },
           path: '/api/v1/core/configs',
         });
-        const exists = prev.configs.some((c) => c.key === entry.key);
+        const exists = prev.configs.some((c) => c.id === normalized.id || (c.key === normalized.key && c.branchId === normalized.branchId));
         return {
           ...prev,
-          configs: exists ? prev.configs.map((c) => (c.key === entry.key ? entry : c)) : [entry, ...prev.configs],
+          configs: exists
+            ? prev.configs.map((c) =>
+                c.id === normalized.id || (c.key === normalized.key && c.branchId === normalized.branchId)
+                  ? { ...normalized, isSystem: c.isSystem ?? normalized.isSystem }
+                  : c
+              )
+            : [normalized, ...prev.configs],
           ...obs,
         };
       });
+      if (getAccessToken()) {
+        void erpApi.core.saveConfig(normalized as unknown as Record<string, unknown>).catch(() => undefined);
+      }
       toast.success(language === 'ar' ? 'تم حفظ الإعداد العام' : 'Global configuration updated');
+      return true;
     },
     [appendAuditAndLog, language]
   );
 
-  const saveGlobalVariable = React.useCallback(
-    (entry: GlobalVariableEntry) => {
+  const deleteGlobalConfig = React.useCallback(
+    (key: string): boolean => {
+      const target = state.configs.find((c) => c.key === key);
+      if (!target) return false;
+      if (target.isSystem) {
+        toast.error(language === 'ar' ? 'هذا الإعداد أساسي ومحمي من الحذف' : 'System configuration is protected and cannot be deleted');
+        return false;
+      }
       setState((prev) => {
-        const exists = prev.variables.some((v) => v.key === entry.key);
+        const obs = appendAuditAndLog(prev, {
+          action: 'DELETE_CONFIG',
+          moduleCode: 'core',
+          entityType: 'GlobalConfig',
+          entityId: key,
+          summaryEn: `Deleted config ${key}`,
+          summaryAr: `حذف الإعداد ${key}`,
+          beforeJson: { value: target.value, category: target.category },
+          afterJson: {},
+          path: `/api/v1/core/configs/${key}`,
+        });
         return {
           ...prev,
-          variables: exists ? prev.variables.map((v) => (v.key === entry.key ? entry : v)) : [entry, ...prev.variables],
+          configs: prev.configs.filter((c) => c.key !== key),
+          ...obs,
         };
       });
-      toast.success(language === 'ar' ? 'تم حفظ المتغير العام' : 'Global variable saved');
+      if (getAccessToken()) {
+        void erpApi.core.deleteConfig(key).catch(() => undefined);
+      }
+      toast.success(language === 'ar' ? 'تم حذف الإعداد العام' : 'Global configuration deleted');
+      return true;
     },
-    [language]
+    [appendAuditAndLog, language, state.configs]
+  );
+
+  const saveGlobalVariable = React.useCallback(
+    (entry: GlobalVariableEntry): boolean => {
+      const validation = validateGlobalVariableEntry(entry);
+      if (!validation.valid) {
+        toast.error(language === 'ar' ? validation.errorsAr[0] : validation.errorsEn[0]);
+        return false;
+      }
+      const normalized: GlobalVariableEntry = {
+        ...entry,
+        key: entry.key.trim(),
+        updatedAt: new Date().toISOString().slice(0, 10),
+      };
+      setState((prev) => {
+        const prevItem = prev.variables.find((v) => v.key === normalized.key);
+        const preservedVal =
+          normalized.isSecret && normalized.value === REDACTED_SECRET_MARKER && prevItem ? prevItem.value : normalized.value;
+        const merged: GlobalVariableEntry = { ...normalized, value: preservedVal };
+        const obs = appendAuditAndLog(prev, {
+          action: prevItem ? 'UPDATE_VARIABLE' : 'CREATE_VARIABLE',
+          moduleCode: 'core',
+          entityType: 'GlobalVariable',
+          entityId: merged.key,
+          summaryEn: `${prevItem ? 'Updated' : 'Created'} variable {{${merged.key}}}`,
+          summaryAr: `${prevItem ? 'تحديث' : 'إنشاء'} المتغير {{${merged.key}}}`,
+          beforeJson: prevItem
+            ? {
+                value: prevItem.isSecret ? REDACTED_SECRET_MARKER : prevItem.value,
+                overridesCount: Object.keys(prevItem.branchOverride ?? {}).length,
+              }
+            : {},
+          afterJson: {
+            value: merged.isSecret ? REDACTED_SECRET_MARKER : merged.value,
+            overridesCount: Object.keys(merged.branchOverride ?? {}).length,
+            isSecret: Boolean(merged.isSecret),
+          },
+          path: '/api/v1/core/variables',
+        });
+        const exists = prev.variables.some((v) => v.key === merged.key);
+        return {
+          ...prev,
+          variables: exists ? prev.variables.map((v) => (v.key === merged.key ? merged : v)) : [merged, ...prev.variables],
+          ...obs,
+        };
+      });
+      if (getAccessToken()) {
+        void erpApi.core.saveVariable(normalized as unknown as Record<string, unknown>).catch(() => undefined);
+      }
+      toast.success(language === 'ar' ? 'تم حفظ المتغير العام' : 'Global variable saved');
+      return true;
+    },
+    [appendAuditAndLog, language]
+  );
+
+  const deleteGlobalVariable = React.useCallback(
+    (key: string): boolean => {
+      const target = state.variables.find((v) => v.key === key);
+      if (!target) return false;
+      setState((prev) => {
+        const obs = appendAuditAndLog(prev, {
+          action: 'DELETE_VARIABLE',
+          moduleCode: 'core',
+          entityType: 'GlobalVariable',
+          entityId: key,
+          summaryEn: `Deleted variable {{${key}}}`,
+          summaryAr: `حذف المتغير {{${key}}}`,
+          beforeJson: { value: target.isSecret ? REDACTED_SECRET_MARKER : target.value },
+          afterJson: {},
+          path: `/api/v1/core/variables/${key}`,
+        });
+        return {
+          ...prev,
+          variables: prev.variables.filter((v) => v.key !== key),
+          ...obs,
+        };
+      });
+      if (getAccessToken()) {
+        void erpApi.core.deleteVariable(key).catch(() => undefined);
+      }
+      toast.success(language === 'ar' ? 'تم حذف المتغير العام' : 'Global variable deleted');
+      return true;
+    },
+    [appendAuditAndLog, language, state.variables]
   );
 
   const saveLocalizationOverride = React.useCallback(
     (entry: LocalizationOverrideEntry) => {
+      const normalized: LocalizationOverrideEntry = {
+        ...entry,
+        key: entry.key.trim(),
+        updatedAt: new Date().toISOString().slice(0, 10),
+      };
       setState((prev) => {
-        const exists = prev.localizationOverrides.some((l) => l.key === entry.key);
+        const exists = prev.localizationOverrides.some((l) => l.key === normalized.key);
         return {
           ...prev,
           localizationOverrides: exists
-            ? prev.localizationOverrides.map((l) => (l.key === entry.key ? entry : l))
-            : [entry, ...prev.localizationOverrides],
+            ? prev.localizationOverrides.map((l) => (l.key === normalized.key ? normalized : l))
+            : [normalized, ...prev.localizationOverrides],
         };
       });
+      if (getAccessToken()) {
+        void erpApi.core.saveLocalization(normalized as unknown as Record<string, unknown>).catch(() => undefined);
+      }
       toast.success(language === 'ar' ? 'تم حفظ الترجمة المخصصة' : 'Localization override saved');
+    },
+    [language]
+  );
+
+  const deleteLocalizationOverride = React.useCallback(
+    (key: string) => {
+      setState((prev) => ({
+        ...prev,
+        localizationOverrides: prev.localizationOverrides.filter((l) => l.key !== key),
+      }));
+      if (getAccessToken()) {
+        void erpApi.core.deleteLocalization(key).catch(() => undefined);
+      }
+      toast.success(language === 'ar' ? 'تم حذف مفتاح الترجمة' : 'Localization override deleted');
     },
     [language]
   );
 
   const saveSystemMessage = React.useCallback(
     (entry: SystemMessageEntry) => {
+      const normalized: SystemMessageEntry = { ...entry, code: entry.code.trim().toUpperCase() };
       setState((prev) => {
-        const exists = prev.systemMessages.some((m) => m.code === entry.code);
+        const exists = prev.systemMessages.some((m) => m.code === normalized.code);
         return {
           ...prev,
           systemMessages: exists
-            ? prev.systemMessages.map((m) => (m.code === entry.code ? entry : m))
-            : [entry, ...prev.systemMessages],
+            ? prev.systemMessages.map((m) => (m.code === normalized.code ? normalized : m))
+            : [normalized, ...prev.systemMessages],
         };
       });
+      if (getAccessToken()) {
+        void erpApi.core.saveMessage(normalized as unknown as Record<string, unknown>).catch(() => undefined);
+      }
       toast.success(language === 'ar' ? 'تم حفظ رسالة النظام' : 'System message saved');
     },
     [language]
+  );
+
+  const deleteSystemMessage = React.useCallback(
+    (code: string) => {
+      setState((prev) => ({
+        ...prev,
+        systemMessages: prev.systemMessages.filter((m) => m.code !== code),
+      }));
+      if (getAccessToken()) {
+        void erpApi.core.deleteMessage(code).catch(() => undefined);
+      }
+      toast.success(language === 'ar' ? 'تم حذف رسالة النظام' : 'System message deleted');
+    },
+    [language]
+  );
+
+  const exportSettingsBundle = React.useCallback((): SettingsBundlePayload => {
+    return buildSettingsBundle(state);
+  }, [state]);
+
+  const importSettingsBundle = React.useCallback(
+    (raw: unknown): { ok: boolean; errors: string[] } => {
+      const validated = validateSettingsBundle(raw);
+      if (!validated.valid || !validated.bundle) {
+        return { ok: false, errors: language === 'ar' ? validated.errorsAr : validated.errorsEn };
+      }
+      const { bundle } = validated;
+      setState((prev) => {
+        const nextConfigs = [...prev.configs];
+        for (const cfg of bundle.configs) {
+          const idx = nextConfigs.findIndex((c) => c.key === cfg.key && c.branchId === cfg.branchId);
+          if (idx >= 0) nextConfigs[idx] = { ...cfg, isSystem: nextConfigs[idx].isSystem ?? cfg.isSystem };
+          else nextConfigs.push(cfg);
+        }
+        const nextVars = [...prev.variables];
+        for (const v of bundle.variables) {
+          const idx = nextVars.findIndex((existing) => existing.key === v.key);
+          if (idx >= 0) {
+            const existing = nextVars[idx];
+            const preservedVal = v.isSecret && v.value === REDACTED_SECRET_MARKER ? existing.value : v.value;
+            nextVars[idx] = { ...v, value: preservedVal };
+          } else {
+            nextVars.push(v);
+          }
+        }
+        const nextLocs = [...prev.localizationOverrides];
+        for (const l of bundle.localizationOverrides) {
+          const idx = nextLocs.findIndex((existing) => existing.key === l.key);
+          if (idx >= 0) nextLocs[idx] = l;
+          else nextLocs.unshift(l);
+        }
+        const nextMsgs = [...prev.systemMessages];
+        for (const m of bundle.systemMessages) {
+          const idx = nextMsgs.findIndex((existing) => existing.code === m.code);
+          if (idx >= 0) nextMsgs[idx] = m;
+          else nextMsgs.unshift(m);
+        }
+        const obs = appendAuditAndLog(prev, {
+          action: 'IMPORT_SETTINGS_BUNDLE',
+          moduleCode: 'core',
+          entityType: 'SettingsBundle',
+          entityId: 'bundle-v1',
+          summaryEn: `Imported ${bundle.configs.length} configs, ${bundle.variables.length} variables, ${bundle.localizationOverrides.length} overrides, ${bundle.systemMessages.length} messages`,
+          summaryAr: `استيراد ${bundle.configs.length} إعداداً، ${bundle.variables.length} متغيراً، ${bundle.localizationOverrides.length} ترجمة، ${bundle.systemMessages.length} رسالة`,
+          beforeJson: {},
+          afterJson: {
+            configs: bundle.configs.length,
+            variables: bundle.variables.length,
+            overrides: bundle.localizationOverrides.length,
+            messages: bundle.systemMessages.length,
+          },
+          path: '/api/v1/core/settings/import',
+        });
+        return {
+          ...prev,
+          configs: nextConfigs,
+          variables: nextVars,
+          localizationOverrides: nextLocs,
+          systemMessages: nextMsgs,
+          securityPolicy: bundle.securityPolicy ?? prev.securityPolicy,
+          ...obs,
+        };
+      });
+      if (getAccessToken()) {
+        void erpApi.core.importSettings(bundle as unknown as Record<string, unknown>).catch(() => undefined);
+      }
+      toast.success(
+        language === 'ar' ? 'تم استيراد حزمة الإعدادات بنجاح' : 'Settings bundle imported successfully'
+      );
+      return { ok: true, errors: [] };
+    },
+    [appendAuditAndLog, language]
   );
 
   const saveWorkflow = React.useCallback(
@@ -696,6 +1051,8 @@ export function CoreProvider({ children }: { children: React.ReactNode }) {
     canPerform,
     resolveVar,
     interpolate,
+    analyzeTemplate,
+    getConfigValue,
     getTranslationOverride,
     getPrintTemplate,
     toggleModuleStatus,
@@ -711,9 +1068,15 @@ export function CoreProvider({ children }: { children: React.ReactNode }) {
     saveSequenceRule,
     allocateSequenceNumber,
     saveGlobalConfig,
+    deleteGlobalConfig,
     saveGlobalVariable,
+    deleteGlobalVariable,
     saveLocalizationOverride,
+    deleteLocalizationOverride,
     saveSystemMessage,
+    deleteSystemMessage,
+    exportSettingsBundle,
+    importSettingsBundle,
     saveWorkflow,
     decideApprovalRequest,
     updatePrintTemplate,

@@ -36,6 +36,12 @@ export interface InMemorySisDataset {
   invoices: Invoice[];
 }
 
+function matchesBranch(branchId: string, branchScope?: string | string[]): boolean {
+  if (!branchScope || branchScope === 'all') return true;
+  if (Array.isArray(branchScope)) return branchScope.includes(branchId);
+  return branchId === branchScope;
+}
+
 export class InMemorySisRepository implements SisRepositoryPort {
   constructor(public readonly db: InMemorySisDataset) {}
 
@@ -64,6 +70,14 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return created;
   }
 
+  async updateGuardian(id: string, patch: Partial<Omit<Guardian, 'id'>>, _tenantId: string): Promise<Guardian> {
+    const idx = this.db.guardians.findIndex((g) => g.id === id);
+    if (idx === -1) throw new Error('Guardian not found.');
+    const updated: Guardian = { ...this.db.guardians[idx], ...patch, id };
+    this.db.guardians[idx] = updated;
+    return updated;
+  }
+
   async linkStudentGuardian(studentId: string, link: LinkedGuardian, _tenantId: string): Promise<Student> {
     const idx = this.db.students.findIndex((s) => s.id === studentId);
     if (idx === -1) throw new Error('Student not found.');
@@ -88,9 +102,9 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return updated;
   }
 
-  async listBehaviorRecords(studentId?: string, branchId?: string): Promise<StudentBehaviorRecord[]> {
+  async listBehaviorRecords(studentId?: string, branchScope?: string | string[]): Promise<StudentBehaviorRecord[]> {
     return this.db.behaviorRecords.filter(
-      (r) => (!studentId || r.studentId === studentId) && (!branchId || branchId === 'all' || r.branchId === branchId)
+      (r) => (!studentId || r.studentId === studentId) && matchesBranch(r.branchId, branchScope)
     );
   }
 
@@ -112,9 +126,9 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return updated;
   }
 
-  async listCounselorNotes(studentId?: string, branchId?: string): Promise<CounselorNote[]> {
+  async listCounselorNotes(studentId?: string, branchScope?: string | string[]): Promise<CounselorNote[]> {
     return this.db.counselorNotes.filter(
-      (n) => (!studentId || n.studentId === studentId) && (!branchId || branchId === 'all' || n.branchId === branchId)
+      (n) => (!studentId || n.studentId === studentId) && matchesBranch(n.branchId, branchScope)
     );
   }
 
@@ -128,13 +142,17 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return created;
   }
 
+  async deleteCounselorNote(id: string): Promise<void> {
+    const idx = this.db.counselorNotes.findIndex((n) => n.id === id);
+    if (idx !== -1) this.db.counselorNotes.splice(idx, 1);
+  }
+
   async getHealthProfile(studentId: string): Promise<StudentHealthProfile | null> {
     return this.db.healthProfiles.find((h) => h.studentId === studentId) ?? null;
   }
 
-  async listHealthProfiles(branchId?: string): Promise<StudentHealthProfile[]> {
-    if (!branchId || branchId === 'all') return [...this.db.healthProfiles];
-    return this.db.healthProfiles.filter((h) => h.branchId === branchId);
+  async listHealthProfiles(branchScope?: string | string[]): Promise<StudentHealthProfile[]> {
+    return this.db.healthProfiles.filter((h) => matchesBranch(h.branchId, branchScope));
   }
 
   async upsertHealthProfile(input: Omit<StudentHealthProfile, 'id'>): Promise<StudentHealthProfile> {
@@ -149,9 +167,10 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return created;
   }
 
-  async listVaccinations(studentId?: string): Promise<StudentVaccination[]> {
-    if (!studentId) return [...this.db.vaccinations];
-    return this.db.vaccinations.filter((v) => v.studentId === studentId);
+  async listVaccinations(studentId?: string, branchScope?: string | string[]): Promise<StudentVaccination[]> {
+    return this.db.vaccinations.filter(
+      (v) => (!studentId || v.studentId === studentId) && matchesBranch(v.branchId, branchScope)
+    );
   }
 
   async addVaccination(input: Omit<StudentVaccination, 'id'>): Promise<StudentVaccination> {
@@ -168,9 +187,9 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return updated;
   }
 
-  async listClinicVisits(studentId?: string, branchId?: string): Promise<ClinicVisit[]> {
+  async listClinicVisits(studentId?: string, branchScope?: string | string[]): Promise<ClinicVisit[]> {
     return this.db.clinicVisits.filter(
-      (v) => (!studentId || v.studentId === studentId) && (!branchId || branchId === 'all' || v.branchId === branchId)
+      (v) => (!studentId || v.studentId === studentId) && matchesBranch(v.branchId, branchScope)
     );
   }
 
@@ -180,9 +199,9 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return created;
   }
 
-  async listStudentDocuments(studentId?: string, branchId?: string): Promise<StudentDocumentRecord[]> {
+  async listStudentDocuments(studentId?: string, branchScope?: string | string[]): Promise<StudentDocumentRecord[]> {
     return this.db.documents.filter(
-      (d) => (!studentId || d.studentId === studentId) && (!branchId || branchId === 'all' || d.branchId === branchId)
+      (d) => (!studentId || d.studentId === studentId) && matchesBranch(d.branchId, branchScope)
     );
   }
 
@@ -214,9 +233,8 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return this.db.clearances.find((c) => c.studentId === studentId) ?? null;
   }
 
-  async listClearances(branchId?: string): Promise<StudentClearance[]> {
-    if (!branchId || branchId === 'all') return [...this.db.clearances];
-    return this.db.clearances.filter((c) => c.branchId === branchId);
+  async listClearances(branchScope?: string | string[]): Promise<StudentClearance[]> {
+    return this.db.clearances.filter((c) => matchesBranch(c.branchId, branchScope));
   }
 
   async upsertClearance(input: Omit<StudentClearance, 'id'>): Promise<StudentClearance> {
@@ -231,9 +249,29 @@ export class InMemorySisRepository implements SisRepositoryPort {
     return created;
   }
 
-  async listTransfers(studentId?: string): Promise<StudentTransferRecord[]> {
-    if (!studentId) return [...this.db.transfers];
-    return this.db.transfers.filter((t) => t.studentId === studentId);
+  async listTransfers(studentId?: string, branchScope?: string | string[]): Promise<StudentTransferRecord[]> {
+    return this.db.transfers.filter(
+      (t) =>
+        (!studentId || t.studentId === studentId) &&
+        (matchesBranch(t.fromBranchId, branchScope) || matchesBranch(t.toBranchId, branchScope))
+    );
+  }
+
+  async createTransfer(input: Omit<StudentTransferRecord, 'id'>): Promise<StudentTransferRecord> {
+    const created: StudentTransferRecord = {
+      ...input,
+      id: `trf-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    };
+    this.db.transfers.unshift(created);
+    const idx = this.db.students.findIndex((s) => s.id === input.studentId);
+    if (idx !== -1) {
+      this.db.students[idx] = {
+        ...this.db.students[idx],
+        branchId: input.toBranchId,
+        section: input.toSection || this.db.students[idx].section,
+      };
+    }
+    return created;
   }
 
   async listGradesForStudent(studentId: string): Promise<GradeRecord[]> {

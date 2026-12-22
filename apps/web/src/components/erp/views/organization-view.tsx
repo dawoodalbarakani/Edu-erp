@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Building2, Globe, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react';
+import { ArrowUpRight, Building2, Globe, MapPin, Pencil, Phone, Plus, Trash2, Users } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText } from '@/components/ui/primitives';
 import { computeExecutiveKpis, formatNumber } from '@/lib/erp/domain';
 import type { Branch } from '@/lib/erp/types';
@@ -9,7 +9,7 @@ import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
 export function OrganizationView() {
-  const { language, t, organization, branches, students, admissions, invoices, staff, updateOrganization, addBranch, updateBranch, deleteBranch } = useErp();
+  const { language, t, organization, branches, students, admissions, invoices, staff, updateOrganization, addBranch, updateBranch, deleteBranch, openObjectInspector } = useErp();
   const { confirmOperation } = useOperationConfirm();
   const [orgOpen, setOrgOpen] = React.useState(false);
   const [orgForm, setOrgForm] = React.useState({
@@ -144,6 +144,17 @@ export function OrganizationView() {
                     <span>{formatNumber(bk.totalStudents, language)} / {formatNumber(branch.capacity, language)} ({formatNumber(occupancy, language)}%)</span>
                   </div>
                   <div className="h-1.5 w-full rounded-full bg-muted overflow-hidden"><div className="h-full bg-primary rounded-full" style={{ width: `${Math.max(6, occupancy)}%` }} /></div>
+                </div>
+                <div className="pt-1 flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openObjectInspector('branch', branch.id)}
+                  >
+                    <span>{language === 'ar' ? 'صفحة الكائن' : 'Object View'}</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </CardContent>
             </Card>

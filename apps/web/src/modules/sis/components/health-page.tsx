@@ -305,7 +305,8 @@ export function HealthPage() {
   ], [confirmOperation, language, openStudent360, studentMap, t, toggleVaccinationVerified]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <SisSubnav />
       <PageHeader
         title={language === 'ar' ? 'الصحة المدرسية والعيادة والتطعيمات' : 'Student Health, Clinic & Immunizations'}
         subtitle={language === 'ar' ? 'السجل الطبي المركزي، تنبيهات الحساسية الطارئة، زيارات العيادة المدرسية، والالتزام بالتطعيمات' : 'Centralized medical profiles, allergy alerts, campus clinic visits, and vaccination verification'}
@@ -326,8 +327,6 @@ export function HealthPage() {
           </>
         }
       />
-
-      <SisSubnav />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiTile

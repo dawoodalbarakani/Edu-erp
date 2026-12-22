@@ -15,6 +15,7 @@ export interface SisRepositoryPort {
   listStudents(branchScope?: string | string[]): Promise<Student[]>;
   listGuardians(tenantId: string, branchIds?: string[]): Promise<Guardian[]>;
   createGuardian(input: Omit<Guardian, 'id'>, tenantId: string): Promise<Guardian>;
+  updateGuardian(id: string, patch: Partial<Omit<Guardian, 'id'>>, tenantId: string): Promise<Guardian>;
   linkStudentGuardian(studentId: string, link: LinkedGuardian, tenantId: string): Promise<Student>;
   unlinkStudentGuardian(studentId: string, guardianId: string): Promise<Student>;
 
@@ -22,18 +23,19 @@ export interface SisRepositoryPort {
   createBehaviorRecord(input: Omit<StudentBehaviorRecord, 'id'>): Promise<StudentBehaviorRecord>;
   updateBehaviorStatus(id: string, status: StudentBehaviorRecord['status'], actionTaken?: string): Promise<StudentBehaviorRecord>;
 
-  listCounselorNotes(studentId?: string, branchId?: string): Promise<CounselorNote[]>;
+  listCounselorNotes(studentId?: string, branchScope?: string | string[]): Promise<CounselorNote[]>;
   createCounselorNote(input: Omit<CounselorNote, 'id' | 'createdAt'>): Promise<CounselorNote>;
+  deleteCounselorNote(id: string): Promise<void>;
 
   getHealthProfile(studentId: string): Promise<StudentHealthProfile | null>;
-  listHealthProfiles(branchId?: string): Promise<StudentHealthProfile[]>;
+  listHealthProfiles(branchScope?: string | string[]): Promise<StudentHealthProfile[]>;
   upsertHealthProfile(input: Omit<StudentHealthProfile, 'id'>): Promise<StudentHealthProfile>;
 
-  listVaccinations(studentId?: string): Promise<StudentVaccination[]>;
+  listVaccinations(studentId?: string, branchScope?: string | string[]): Promise<StudentVaccination[]>;
   addVaccination(input: Omit<StudentVaccination, 'id'>): Promise<StudentVaccination>;
   verifyVaccination(id: string, verified: boolean): Promise<StudentVaccination>;
 
-  listClinicVisits(studentId?: string, branchId?: string): Promise<ClinicVisit[]>;
+  listClinicVisits(studentId?: string, branchScope?: string | string[]): Promise<ClinicVisit[]>;
   logClinicVisit(input: Omit<ClinicVisit, 'id'>): Promise<ClinicVisit>;
 
   listStudentDocuments(studentId?: string, branchScope?: string | string[]): Promise<StudentDocumentRecord[]>;
@@ -42,10 +44,11 @@ export interface SisRepositoryPort {
   deleteStudentDocument(id: string): Promise<void>;
 
   getClearance(studentId: string): Promise<StudentClearance | null>;
-  listClearances(branchId?: string): Promise<StudentClearance[]>;
+  listClearances(branchScope?: string | string[]): Promise<StudentClearance[]>;
   upsertClearance(input: Omit<StudentClearance, 'id'>): Promise<StudentClearance>;
 
-  listTransfers(studentId?: string): Promise<StudentTransferRecord[]>;
+  listTransfers(studentId?: string, branchScope?: string | string[]): Promise<StudentTransferRecord[]>;
+  createTransfer(input: Omit<StudentTransferRecord, 'id'>): Promise<StudentTransferRecord>;
   listGradesForStudent(studentId: string): Promise<GradeRecord[]>;
   listInvoicesForStudent(studentId: string): Promise<Invoice[]>;
   findBranchById(branchId: string): Promise<Branch | undefined>;

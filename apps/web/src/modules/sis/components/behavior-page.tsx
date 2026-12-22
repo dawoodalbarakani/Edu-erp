@@ -197,7 +197,8 @@ export function BehaviorPage() {
   ], [confirmOperation, language, openStudent360, studentMap, t, updateBehaviorStatus]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <SisSubnav />
       <PageHeader
         title={language === 'ar' ? 'السلوك والمواظبة والإرشاد الطلابي' : 'Student Behavior, Merits & Counseling'}
         subtitle={language === 'ar' ? 'متابعة نقاط التميز والمخالفات السلوكية وملاحظات المرشد الطلابي المقيّدة بالصلاحيات' : 'Track behavioral incidents, student commendations, interventions, and role-gated counselor guidance notes'}
@@ -216,8 +217,6 @@ export function BehaviorPage() {
           </>
         }
       />
-
-      <SisSubnav />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiTile

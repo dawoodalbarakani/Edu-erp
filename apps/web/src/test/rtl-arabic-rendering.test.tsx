@@ -248,8 +248,8 @@ describe('Core Platform Modules — RTL Layout, Arabic Copy & Scrollable Nav', (
     const nav = screen.getByRole('navigation', { name: 'التنقل داخل نواة النظام' });
     expect(nav.className).toContain('flex-nowrap');
     expect(nav.className).toContain('overflow-x-auto');
-    expect(within(nav).getByText('المستخدمون والصلاحيات')).toBeInTheDocument();
-    expect(within(nav).getByText('الوحدات والتسلسلات')).toBeInTheDocument();
+    expect(within(nav).getByText('المستخدمون')).toBeInTheDocument();
+    expect(within(nav).getByText('الوحدات')).toBeInTheDocument();
     nav.querySelectorAll('button').forEach((btn) => {
       expect(btn.className).not.toContain('rounded-full');
       expect(btn.className).toContain('whitespace-nowrap');
@@ -292,8 +292,8 @@ describe('SIS Modules — RTL Layout, Arabic Copy & Confirmation Gates', () => {
     const nav = screen.getByRole('navigation', { name: 'التنقل داخل شؤون الطلاب' });
     expect(nav.className).toContain('flex-nowrap');
     expect(nav.className).toContain('overflow-x-auto');
-    expect(within(nav).getByText('دليل الطلاب وملف 360')).toBeInTheDocument();
-    expect(within(nav).getByText('أولياء الأمور والأسر')).toBeInTheDocument();
+    expect(within(nav).getByText('الطلاب')).toBeInTheDocument();
+    expect(within(nav).getByText('الأولياء')).toBeInTheDocument();
   });
 
   it('renders all SIS module pages and Student 360 cleanly in RTL Arabic mode with single-line TabsList', async () => {
@@ -405,7 +405,10 @@ describe('Workspace RTL, Dashboard Confirmations, Auth Branding & Notifications 
 
     expect(screen.getByText('نظام منارة المدرسي ERP — مدعوم بمنصة ممكن')).toBeInTheDocument();
     expect(document.querySelector('[data-direction="rtl"]')).not.toBeNull();
-    expect(screen.getByLabelText('البريد الإلكتروني')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByLabelText('السنة المالية')).toBeInTheDocument();
+    expect(screen.getByLabelText('المؤسسة')).toBeInTheDocument();
+    expect(screen.getByLabelText('الفرع')).toBeInTheDocument();
+    expect(screen.getByLabelText('اسم المستخدم أو البريد الإلكتروني')).toHaveAttribute('dir', 'ltr');
     expect(screen.getByLabelText('كلمة المرور')).toHaveAttribute('dir', 'ltr');
 
     await user.click(screen.getByTestId('auth-lang-switch'));
@@ -427,7 +430,8 @@ describe('Workspace RTL, Dashboard Confirmations, Auth Branding & Notifications 
       </MemoryRouter>
     );
 
-    expect(screen.getByText('نظام منارة المدرسي ERP — مدعوم بمنصة ممكن')).toBeInTheDocument();
+    expect(screen.getByText('معالج الإعداد الأول للنظام')).toBeInTheDocument();
+    expect(screen.getByTestId('erp-setup-wizard')).toBeInTheDocument();
     expect(screen.getByLabelText('البريد الإلكتروني')).toHaveAttribute('dir', 'ltr');
     expect(screen.getByLabelText(/كلمة مرور قوية/)).toHaveAttribute('dir', 'ltr');
   });

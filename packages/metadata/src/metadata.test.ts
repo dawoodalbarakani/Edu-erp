@@ -55,6 +55,17 @@ test('Domain AST rejects unregistered fields and prototype pollution paths', () 
     () => compileDomainToPrismaWhere(['secretField', '=', 'x'], allowed),
     MetadataSecurityError
   );
+  // Prototype properties like toString must not be exposed as own record fields
+  const allowedWithProtoProp = new Set(['toString', 'branch.code']);
+  assert.equal(
+    evaluateDomainInMemory(['toString', 'not_null'], { status: 'ok' }, {}, allowedWithProtoProp),
+    false
+  );
+  // Dotted fields compile into nested Prisma where objects
+  assert.deepEqual(
+    compileDomainToPrismaWhere(['branch.code', '=', 'RUH-HQ'], allowedWithProtoProp),
+    { branch: { code: 'RUH-HQ' } }
+  );
 });
 
 test('Safe expression engine evaluates math, logic, and helper functions while blocking code injection', () => {

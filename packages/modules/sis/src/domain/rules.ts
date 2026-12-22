@@ -4,6 +4,7 @@ import {
   calculateInvoiceNetAmount,
   calculateLetterGrade,
   calculateWeightedGpa,
+  getNextGradeLevel,
   normalizePhoneDigits,
   sanitizeCodeId,
   type Branch,
@@ -18,13 +19,21 @@ import type {
   ClearanceReadinessResult,
   CounselorNote,
   GuardianHouseholdSummary,
+  LeavingCertificatePayload,
   OfficialTranscriptSummary,
+  PickupVerificationResult,
+  PromotionCohortSummary,
+  PromotionDecision,
+  PromotionEvaluationItem,
+  SisOverviewMetrics,
   StudentBehaviorRecord,
   StudentClearance,
   StudentDocumentRecord,
   StudentHealthProfile,
   StudentIdCardPayload,
+  StudentTransferRecord,
   StudentVaccination,
+  TransferValidationResult,
   VaccinationComplianceSummary,
 } from './entities';
 
@@ -288,5 +297,315 @@ export function generateStudentIdCardPayload(params: {
     primaryGuardianAr: matchedGuardian?.fullNameAr || params.student.guardianNameAr,
     status: params.student.status,
     serialCode: `ID-${cleanNo}-26`,
+    photoUrl: params.student.photoUrl,
   };
 }
+
+export function validateTransferRequest(params: {
+  student: Student;
+  toBranchId: string;
+  toSection: string;
+  reason: string;
+}): TransferValidationResult {
+  const cleanBranch = params.toBranchId.trim();
+  const cleanSection = params.toSection.trim();
+  const cleanReason = params.reason.trim();
+
+  if (!cleanBranch) {
+    return { valid: false, errorEn: 'Destination branch is required.', errorAr: 'الفرع الوجهة مطلوب.' };
+  }
+  if (!cleanSection) {
+    return { valid: false, errorEn: 'Destination section is required.', errorAr: 'الشعبة الجديدة مطلوبة.' };
+  }
+  if (cleanBranch === params.student.branchId && cleanSection.toLowerCase() === params.student.section.trim().toLowerCase()) {
+    return {
+      valid: false,
+      errorEn: 'Destination branch and section must differ from the current enrollment.',
+      errorAr: 'يجب أن يختلف الفرع أو الشعبة الجديدة عن التسجيل الحالي للطالب.',
+    };
+  }
+  if (cleanReason.length < 3) {
+    return {
+      valid: false,
+      errorEn: 'Please provide a brief transfer reason (at least 3 characters).',
+      errorAr: 'يرجى إدخال سبب النقل (3 أحرف على الأقل).',
+    };
+  }
+  return { valid: true };
+}
+
+export function evaluatePromotionEligibility(params: {
+  student: Student;
+  behaviorRecords: StudentBehaviorRecord[];
+  invoices: Invoice[];
+  clearance?: StudentClearance | null;
+  minGpa?: number;
+  minAttendanceRate?: number;
+}): PromotionEvaluationItem {
+  const minGpa = params.minGpa ?? 2.0;
+  const minAttendanceRate = params.minAttendanceRate ?? 85;
+  const studentBehavior = params.behaviorRecords.filter((b) => b.studentId === params.student.id);
+  const unresolvedHighSeverity = studentBehavior.filter(
+    (b) => b.kind === 'incident' && b.status !== 'resolved' && b.severity === 'high'
+  ).length;
+  const outstandingBalance = Math.round(
+    params.invoices
+      .filter((inv) => inv.studentId === params.student.id)
+      .reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0) * 100
+  ) / 100;
+
+  const isGraduating = /^grade\s*12$/i.test(params.student.gradeLevel.trim());
+  const nextGrade = isGraduating ? 'Graduated' : getNextGradeLevel(params.student.gradeLevel);
+  const clearanceStatus = params.clearance?.status ?? 'not_started';
+
+  const reasonsEn: string[] = [];
+  const reasonsAr: string[] = [];
+  let holdBack = false;
+  let blocked = false;
+
+  if (params.student.gpa < minGpa) {
+    holdBack = true;
+    reasonsEn.push(`GPA ${params.student.gpa.toFixed(2)} below minimum ${minGpa.toFixed(2)}`);
+    reasonsAr.push(`المعدل التراكمي ${params.student.gpa.toFixed(2)} أقل من الحد الأدنى ${minGpa.toFixed(2)}`);
+  }
+  if (params.student.attendanceRate < minAttendanceRate) {
+    holdBack = true;
+    reasonsEn.push(`Attendance ${params.student.attendanceRate.toFixed(1)}% below minimum ${minAttendanceRate}%`);
+    reasonsAr.push(`نسبة الحضور ${params.student.attendanceRate.toFixed(1)}% أقل من الحد الأدنى ${minAttendanceRate}%`);
+  }
+  if (unresolvedHighSeverity > 0) {
+    blocked = true;
+    reasonsEn.push(`${unresolvedHighSeverity} unresolved high-severity behavior incident(s)`);
+    reasonsAr.push(`${unresolvedHighSeverity} مخالفات سلوكية عالية الخطورة غير مغلقة`);
+  }
+  if (isGraduating && outstandingBalance > 0) {
+    blocked = true;
+    reasonsEn.push(`Outstanding graduation balance: SAR ${outstandingBalance.toLocaleString()}`);
+    reasonsAr.push(`رصيد رسوم متبقٍ للتخرج: ${outstandingBalance.toLocaleString()} ر.س.`);
+  }
+  if (isGraduating && clearanceStatus !== 'cleared' && clearanceStatus !== 'ready') {
+    blocked = true;
+    reasonsEn.push('Graduation clearance checklist not signed off');
+    reasonsAr.push('براءة ذمة التخرج غير معتمدة بعد');
+  }
+
+  let decision: PromotionDecision = isGraduating ? 'graduate' : 'promote';
+  if (blocked) decision = 'blocked';
+  else if (holdBack) decision = 'hold_back';
+
+  if (reasonsEn.length === 0) {
+    reasonsEn.push(isGraduating ? 'Eligible for graduation' : `Ready for ${nextGrade}`);
+    reasonsAr.push(isGraduating ? 'مؤهل للتخرج' : `جاهز للترفيع إلى ${nextGrade}`);
+  }
+
+  return {
+    student: params.student,
+    currentGrade: params.student.gradeLevel,
+    nextGrade,
+    gpa: params.student.gpa,
+    attendanceRate: params.student.attendanceRate,
+    unresolvedHighSeverity,
+    outstandingBalance,
+    clearanceStatus,
+    decision,
+    reasonsEn,
+    reasonsAr,
+  };
+}
+
+export function evaluateCohortPromotions(params: {
+  students: Student[];
+  behaviorRecords: StudentBehaviorRecord[];
+  invoices: Invoice[];
+  clearances: StudentClearance[];
+  gradeFilter?: string;
+  minGpa?: number;
+  minAttendanceRate?: number;
+}): PromotionCohortSummary {
+  const activeStudents = params.students.filter(
+    (s) => s.status === 'active' && (!params.gradeFilter || params.gradeFilter === 'all' || s.gradeLevel === params.gradeFilter)
+  );
+  const clearanceMap = new Map(params.clearances.map((c) => [c.studentId, c]));
+
+  const items = activeStudents.map((student) =>
+    evaluatePromotionEligibility({
+      student,
+      behaviorRecords: params.behaviorRecords,
+      invoices: params.invoices,
+      clearance: clearanceMap.get(student.id) ?? null,
+      minGpa: params.minGpa,
+      minAttendanceRate: params.minAttendanceRate,
+    })
+  );
+
+  return {
+    total: items.length,
+    promoteCount: items.filter((i) => i.decision === 'promote').length,
+    graduateCount: items.filter((i) => i.decision === 'graduate').length,
+    holdBackCount: items.filter((i) => i.decision === 'hold_back').length,
+    blockedCount: items.filter((i) => i.decision === 'blocked').length,
+    items,
+  };
+}
+
+export function computeSisOverviewMetrics(params: {
+  students: Student[];
+  guardians: Guardian[];
+  behaviorRecords: StudentBehaviorRecord[];
+  healthProfiles: StudentHealthProfile[];
+  vaccinations: StudentVaccination[];
+  documents: StudentDocumentRecord[];
+  clearances: StudentClearance[];
+  transfers: StudentTransferRecord[];
+  invoices: Invoice[];
+}): SisOverviewMetrics {
+  const households = computeHouseholdSummaries({
+    guardians: params.guardians,
+    students: params.students,
+    invoices: params.invoices,
+  });
+  const vaccination = computeVaccinationCompliance(params.vaccinations);
+  const cohort = evaluateCohortPromotions({
+    students: params.students,
+    behaviorRecords: params.behaviorRecords,
+    invoices: params.invoices,
+    clearances: params.clearances,
+  });
+  const allergyFlaggedCount = params.healthProfiles.filter(
+    (h) => Boolean(h.allergiesEn && !/^(none|none reported|no)$/i.test(h.allergiesEn.trim()))
+  ).length;
+  const openHighSeverityIncidents = params.behaviorRecords.filter(
+    (b) => b.kind === 'incident' && b.status !== 'resolved' && b.severity === 'high'
+  ).length;
+
+  return {
+    totalStudents: params.students.length,
+    activeStudents: params.students.filter((s) => s.status === 'active').length,
+    graduatedStudents: params.students.filter((s) => s.status === 'graduated').length,
+    transferredStudents: params.students.filter((s) => s.status === 'transferred').length,
+    inactiveStudents: params.students.filter((s) => s.status === 'inactive').length,
+    totalGuardians: params.guardians.length,
+    siblingHouseholds: households.filter((h) => h.siblingDiscountEligible).length,
+    allergyFlaggedCount,
+    vaccinationCompliancePercent: vaccination.compliancePercent,
+    openHighSeverityIncidents,
+    pendingDocuments: params.documents.filter((d) => d.status === 'pending').length,
+    pendingClearances: params.clearances.filter((c) => c.status !== 'cleared').length,
+    totalTransfers: params.transfers.length,
+    promotionEligibleCount: cohort.promoteCount + cohort.graduateCount,
+  };
+}
+
+export function verifyPickupAuthorization(params: {
+  student: Student;
+  guardians: Guardian[];
+  identifier: string;
+}): PickupVerificationResult {
+  const raw = params.identifier.trim();
+  if (!raw) {
+    return {
+      authorized: false,
+      reasonEn: 'Enter a guardian ID, national ID, or phone number to verify pickup.',
+      reasonAr: 'أدخل معرّف ولي الأمر أو رقم الهوية أو الجوال للتحقق من الاستلام.',
+    };
+  }
+
+  const normalizedDigits = normalizePhoneDigits(raw);
+  const linked = params.student.linkedGuardians ?? [];
+  const guardianMap = new Map(params.guardians.map((g) => [g.id, g]));
+
+  for (const link of linked) {
+    const g = guardianMap.get(link.guardianId);
+    if (!g) continue;
+    const phoneMatch = normalizedDigits.length >= 7 && normalizePhoneDigits(g.phone) === normalizedDigits;
+    const idMatch = g.id.toLowerCase() === raw.toLowerCase();
+    const natIdMatch = Boolean(g.nationalId) && g.nationalId.trim() === raw;
+    if (idMatch || phoneMatch || natIdMatch) {
+      if (link.pickupAuthorized) {
+        return {
+          authorized: true,
+          matchedGuardian: g,
+          relationship: link.relationship,
+          reasonEn: `${g.fullNameEn} is authorized for campus pickup (${link.relationship.replace('_', ' ')}).`,
+          reasonAr: `${g.fullNameAr} مخوّل باستلام الطالب من الحرم المدرسي.`,
+        };
+      }
+      return {
+        authorized: false,
+        matchedGuardian: g,
+        relationship: link.relationship,
+        reasonEn: `${g.fullNameEn} is linked to this student but NOT authorized for pickup.`,
+        reasonAr: `${g.fullNameAr} مرتبط بملف الطالب ولكنه غير مخوّل بالاستلام.`,
+      };
+    }
+  }
+
+  // Fallback check against primary student record phone when explicit link list is empty
+  if (linked.length === 0 && normalizedDigits.length >= 7 && normalizePhoneDigits(params.student.guardianPhone) === normalizedDigits) {
+    return {
+      authorized: true,
+      relationship: 'father',
+      reasonEn: `${params.student.guardianNameEn} matches primary guardian phone on file.`,
+      reasonAr: `${params.student.guardianNameAr} يطابق رقم ولي الأمر الأساسي المسجل.`,
+    };
+  }
+
+  return {
+    authorized: false,
+    reasonEn: 'No matching authorized guardian found for this student.',
+    reasonAr: 'لم يتم العثور على ولي أمر مخوّل مطابق لهذا الطالب.',
+  };
+}
+
+export function generateLeavingCertificatePayload(params: {
+  student: Student;
+  branch?: Branch;
+  behaviorRecords: StudentBehaviorRecord[];
+  clearance?: StudentClearance | null;
+  invoices: Invoice[];
+  academicYear?: string;
+  issuedBy?: string;
+}): LeavingCertificatePayload {
+  const cleanNo = sanitizeCodeId(params.student.studentNo || params.student.id).toUpperCase();
+  const behavior = computeBehaviorSummary(params.behaviorRecords.filter((b) => b.studentId === params.student.id));
+  const outstandingBalance = Math.round(
+    params.invoices
+      .filter((inv) => inv.studentId === params.student.id)
+      .reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0) * 100
+  ) / 100;
+
+  let conductStandingEn = 'Good Conduct';
+  let conductStandingAr = 'سلوك حسن ومواظبة منتظمة';
+  if (behavior.hasHighSeverityOpen) {
+    conductStandingEn = 'Pending Behavioral Review';
+    conductStandingAr = 'قيد المراجعة السلوكية';
+  } else if (behavior.netPoints >= 10) {
+    conductStandingEn = 'Exemplary Conduct';
+    conductStandingAr = 'سلوك متميز وقدوة طلابية';
+  }
+
+  return {
+    serialCode: `LVC-${cleanNo}-26`,
+    verificationCode: `VER-${cleanNo}-LVC-2026`,
+    studentId: params.student.id,
+    studentNo: params.student.studentNo,
+    nameEn: params.student.nameEn,
+    nameAr: params.student.nameAr,
+    branchNameEn: params.branch?.nameEn || 'Manara Campus',
+    branchNameAr: params.branch?.nameAr || 'فرع منارة التعليمي',
+    lastGradeLevel: params.student.gradeLevel,
+    section: params.student.section,
+    status: params.student.status,
+    academicYear: params.academicYear || '2026-2027',
+    enrolledDate: params.student.enrolledDate,
+    leavingDate: new Date().toISOString().slice(0, 10),
+    gpa: params.student.gpa,
+    attendanceRate: params.student.attendanceRate,
+    conductStandingEn,
+    conductStandingAr,
+    clearanceStatus: params.clearance?.status ?? 'not_started',
+    outstandingBalance,
+    issuedBy: params.issuedBy || 'Registrar Office',
+  };
+}
+

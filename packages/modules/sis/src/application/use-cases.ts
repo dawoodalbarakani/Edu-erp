@@ -2,20 +2,30 @@ import type { Guardian, LinkedGuardian, SystemRole } from '@manara/domain';
 import type {
   ClinicVisit,
   CounselorNote,
+  LeavingCertificatePayload,
+  PickupVerificationResult,
+  PromotionCohortSummary,
+  SisOverviewMetrics,
   Student360Bundle,
   StudentBehaviorRecord,
   StudentClearance,
   StudentDocumentRecord,
   StudentHealthProfile,
+  StudentTransferRecord,
   StudentVaccination,
 } from '../domain/entities';
 import {
   computeBehaviorSummary,
   computeClearanceReadiness,
   computeOfficialTranscript,
+  computeSisOverviewMetrics,
   computeVaccinationCompliance,
+  evaluateCohortPromotions,
   filterVisibleCounselorNotes,
   findHouseholdSiblings,
+  generateLeavingCertificatePayload,
+  validateTransferRequest,
+  verifyPickupAuthorization,
 } from '../domain/rules';
 import type { SisAuditPort, SisRepositoryPort } from './ports';
 
@@ -278,5 +288,163 @@ export class SisUseCases {
       summary: `Document ${doc.fileName} -> ${status}`,
     });
     return doc;
+  }
+
+  async deleteStudentDocument(id: string, branchId: string, actorUserId?: string): Promise<void> {
+    await this.repo.deleteStudentDocument(id);
+    await this.audit?.recordAudit({
+      actorUserId,
+      branchId,
+      action: 'DELETE_STUDENT_DOC',
+      entityType: 'StudentDocument',
+      entityId: id,
+      summary: `Deleted student document ${id}`,
+    });
+  }
+
+  async deleteCounselorNote(id: string, branchId: string, actorUserId?: string): Promise<void> {
+    await this.repo.deleteCounselorNote(id);
+    await this.audit?.recordAudit({
+      actorUserId,
+      branchId,
+      action: 'DELETE_COUNSELOR_NOTE',
+      entityType: 'CounselorNote',
+      entityId: id,
+      summary: `Deleted counselor note ${id}`,
+    });
+  }
+
+  async verifyVaccination(id: string, verified: boolean, branchId: string, actorUserId?: string): Promise<StudentVaccination> {
+    const updated = await this.repo.verifyVaccination(id, verified);
+    await this.audit?.recordAudit({
+      actorUserId,
+      branchId,
+      action: 'VERIFY_VACCINATION',
+      entityType: 'StudentVaccination',
+      entityId: updated.id,
+      summary: `Vaccination ${updated.vaccineNameEn} verified=${verified}`,
+    });
+    return updated;
+  }
+
+  async executeTransfer(
+    input: { studentId: string; toBranchId: string; toSection: string; reason: string; transferDate?: string },
+    actorName: string,
+    actorUserId?: string
+  ): Promise<StudentTransferRecord> {
+    const student = await this.repo.findStudentById(input.studentId);
+    if (!student) throw new Error('Student not found.');
+
+    const validation = validateTransferRequest({
+      student,
+      toBranchId: input.toBranchId,
+      toSection: input.toSection,
+      reason: input.reason,
+    });
+    if (!validation.valid) {
+      throw new Error(validation.errorEn || 'Invalid transfer request.');
+    }
+
+    const created = await this.repo.createTransfer({
+      studentId: student.id,
+      fromBranchId: student.branchId,
+      toBranchId: input.toBranchId.trim(),
+      fromSection: student.section,
+      toSection: input.toSection.trim(),
+      reason: input.reason.trim(),
+      transferDate: input.transferDate || new Date().toISOString().slice(0, 10),
+      approvedBy: actorName,
+    });
+
+    await this.audit?.recordAudit({
+      actorUserId,
+      branchId: created.toBranchId,
+      action: 'TRANSFER_STUDENT',
+      entityType: 'StudentTransfer',
+      entityId: created.id,
+      summary: `Transferred ${student.studentNo}: ${created.fromBranchId} (${created.fromSection}) -> ${created.toBranchId} (${created.toSection})`,
+    });
+
+    return created;
+  }
+
+  async evaluatePromotions(params: {
+    branchScope?: string | string[];
+    gradeFilter?: string;
+    minGpa?: number;
+    minAttendanceRate?: number;
+  }): Promise<PromotionCohortSummary> {
+    const students = await this.repo.listStudents(params.branchScope);
+    const [behaviorRecords, clearances, invoicesNested] = await Promise.all([
+      this.repo.listBehaviorRecords(undefined, params.branchScope),
+      this.repo.listClearances(params.branchScope),
+      Promise.all(students.map((s) => this.repo.listInvoicesForStudent(s.id))),
+    ]);
+    return evaluateCohortPromotions({
+      students,
+      behaviorRecords,
+      clearances,
+      invoices: invoicesNested.flat(),
+      gradeFilter: params.gradeFilter,
+      minGpa: params.minGpa,
+      minAttendanceRate: params.minAttendanceRate,
+    });
+  }
+
+  async getSisOverview(branchScope?: string | string[], tenantId = 'default'): Promise<SisOverviewMetrics> {
+    const branchIds = Array.isArray(branchScope)
+      ? branchScope
+      : branchScope && branchScope !== 'all'
+        ? [branchScope]
+        : undefined;
+    const [students, guardians, behaviorRecords, healthProfiles, vaccinations, documents, clearances, transfers] =
+      await Promise.all([
+        this.repo.listStudents(branchScope),
+        this.repo.listGuardians(tenantId, branchIds),
+        this.repo.listBehaviorRecords(undefined, branchScope),
+        this.repo.listHealthProfiles(branchScope),
+        this.repo.listVaccinations(undefined, branchScope),
+        this.repo.listStudentDocuments(undefined, branchScope),
+        this.repo.listClearances(branchScope),
+        this.repo.listTransfers(undefined, branchScope),
+      ]);
+    const invoicesNested = await Promise.all(students.map((s) => this.repo.listInvoicesForStudent(s.id)));
+    return computeSisOverviewMetrics({
+      students,
+      guardians,
+      behaviorRecords,
+      healthProfiles,
+      vaccinations,
+      documents,
+      clearances,
+      transfers,
+      invoices: invoicesNested.flat(),
+    });
+  }
+
+  async getLeavingCertificate(studentId: string, issuedBy = 'Registrar Office'): Promise<LeavingCertificatePayload | null> {
+    const student = await this.repo.findStudentById(studentId);
+    if (!student) return null;
+    const [branch, behaviorRecords, clearance, invoices] = await Promise.all([
+      this.repo.findBranchById(student.branchId),
+      this.repo.listBehaviorRecords(studentId),
+      this.repo.getClearance(studentId),
+      this.repo.listInvoicesForStudent(studentId),
+    ]);
+    return generateLeavingCertificatePayload({
+      student,
+      branch,
+      behaviorRecords,
+      clearance,
+      invoices,
+      issuedBy,
+    });
+  }
+
+  async verifyPickup(studentId: string, identifier: string, tenantId = 'default', branchIds?: string[]): Promise<PickupVerificationResult | null> {
+    const student = await this.repo.findStudentById(studentId);
+    if (!student) return null;
+    const guardians = await this.repo.listGuardians(tenantId, branchIds);
+    return verifyPickupAuthorization({ student, guardians, identifier });
   }
 }

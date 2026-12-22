@@ -43,6 +43,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./apps/web/src/test/setup.ts'],
     include: ['apps/web/src/**/*.test.{ts,tsx}'],
+    exclude: ['**/*.node.test.ts'],
     css: true,
   },
 });

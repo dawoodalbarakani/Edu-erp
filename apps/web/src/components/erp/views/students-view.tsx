@@ -2,23 +2,45 @@
 
 import * as React from 'react';
 import { ArrowRightLeft, ArrowUpCircle, Eye, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText } from '@/components/ui/primitives';
+import {
+  Button,
+  ConfirmDialog,
+  Dialog,
+  DialogContent,
+  FacetGrid,
+  FilterBar,
+  type FilterVariantRecord,
+  Input,
+  Label,
+  ListReportFloorplan,
+  NativeSelect,
+  ObjectStatus,
+  VariantManager,
+  countActiveFilters,
+} from '@manara/ui';
 import { filterByBranch, formatNumber, getNextGradeLevel } from '@/lib/erp/domain';
 import type { Student } from '@/lib/erp/types';
 import { DataTable, type DataColumn } from '../data-table';
 import { useOperationConfirm } from '../operation-confirm-context';
 import { useErp } from '../store';
+import { StudentAvatar } from '../student-avatar';
+import { StudentPhotoField } from '../student-photo-studio';
 import { SisSubnav } from '@/modules/sis/components/sis-subnav';
 import { Student360Page } from '@/modules/sis/components/student-360-page';
+import { useSis } from '@/modules/sis/hooks/use-sis-store';
 
 export function StudentsView() {
   const {
-    language, t, branches, students, selectedBranchId, selectedStudent360Id, setSelectedStudent360Id, openStudent360,
+    language, t, theme, updateTheme, branches, students, selectedBranchId, selectedStudent360Id, setSelectedStudent360Id, openStudent360,
     addStudent, updateStudent, transferStudent, promoteActiveStudentsInBranch, deleteStudent,
   } = useErp();
   const { confirmOperation } = useOperationConfirm();
+  const { recordTransfer } = useSis();
+  const isAr = language === 'ar';
 
   const [statusFilter, setStatusFilter] = React.useState<string>('all');
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const [activeVariantId, setActiveVariantId] = React.useState('all');
   const [formOpen, setFormOpen] = React.useState(false);
   const [editingStudent, setEditingStudent] = React.useState<Student | null>(null);
   const [transferTarget, setTransferTarget] = React.useState<Student | null>(null);
@@ -30,12 +52,54 @@ export function StudentsView() {
     nameAr: '', nameEn: '', branchId: branches[0]?.id || 'br-riyadh', gradeLevel: 'Grade 10', section: '10-A',
     guardianNameAr: '', guardianNameEn: '', guardianPhone: '', guardianEmail: '',
     gender: 'male' as 'male' | 'female', status: 'active' as Student['status'], autoGenerateInvoices: true,
+    photoUrl: undefined as string | undefined,
   });
 
+  const branchScoped = React.useMemo(() => filterByBranch(students, selectedBranchId), [selectedBranchId, students]);
   const scoped = React.useMemo(() => {
-    const byBranch = filterByBranch(students, selectedBranchId);
-    return statusFilter === 'all' ? byBranch : byBranch.filter((s) => s.status === statusFilter);
-  }, [selectedBranchId, statusFilter, students]);
+    if (statusFilter === 'all') return branchScoped;
+    if (statusFilter === 'low_attendance') return branchScoped.filter((s) => s.attendanceRate < 92);
+    if (statusFilter === 'honors') return branchScoped.filter((s) => s.gpa >= 3.75);
+    return branchScoped.filter((s) => s.status === statusFilter);
+  }, [branchScoped, statusFilter]);
+
+  const builtInVariants = React.useMemo<Array<FilterVariantRecord<{ status: string; query: string }>>>(
+    () => [
+      {
+        id: 'all',
+        name: isAr ? 'جميع الطلاب' : 'All Students',
+        filters: { status: 'all', query: '' },
+        isBuiltIn: true,
+        isDefault: true,
+        updatedAt: '2026-12-01',
+      },
+      {
+        id: 'active_only',
+        name: isAr ? 'المنتظمون حالياً' : 'Active Enrollment',
+        filters: { status: 'active', query: '' },
+        isBuiltIn: true,
+        updatedAt: '2026-12-01',
+      },
+      {
+        id: 'honors',
+        name: isAr ? 'المتفوقون (معدل 3.75+)' : 'Honor Roll (3.75+ GPA)',
+        filters: { status: 'honors', query: '' },
+        isBuiltIn: true,
+        updatedAt: '2026-12-01',
+      },
+      {
+        id: 'low_attendance',
+        name: isAr ? 'بحاجة لمتابعة الحضور' : 'Attendance Watch (<92%)',
+        filters: { status: 'low_attendance', query: '' },
+        isBuiltIn: true,
+        updatedAt: '2026-12-01',
+      },
+    ],
+    [isAr]
+  );
+
+  const currentFilters = React.useMemo(() => ({ status: statusFilter, query: searchQuery }), [searchQuery, statusFilter]);
+  const activeFilterCount = countActiveFilters(currentFilters, { status: 'all', query: '' });
 
   const branchName = React.useCallback((branchId: string) => {
     const b = branches.find((item) => item.id === branchId);
@@ -47,7 +111,7 @@ export function StudentsView() {
     setForm({
       nameAr: '', nameEn: '', branchId: selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId,
       gradeLevel: 'Grade 10', section: '10-A', guardianNameAr: '', guardianNameEn: '',
-      guardianPhone: '', guardianEmail: '', gender: 'male', status: 'active', autoGenerateInvoices: true,
+      guardianPhone: '', guardianEmail: '', gender: 'male', status: 'active', autoGenerateInvoices: true, photoUrl: undefined,
     });
     setFormOpen(true);
   };
@@ -57,19 +121,30 @@ export function StudentsView() {
     setForm({
       nameAr: s.nameAr, nameEn: s.nameEn, branchId: s.branchId, gradeLevel: s.gradeLevel, section: s.section,
       guardianNameAr: s.guardianNameAr, guardianNameEn: s.guardianNameEn, guardianPhone: s.guardianPhone,
-      guardianEmail: s.guardianEmail, gender: s.gender, status: s.status, autoGenerateInvoices: false,
+      guardianEmail: s.guardianEmail, gender: s.gender, status: s.status, autoGenerateInvoices: false, photoUrl: s.photoUrl,
     });
     setFormOpen(true);
   };
 
   const columns: DataColumn<Student>[] = React.useMemo(() => [
     { id: 'studentNo', header: t.students.studentNo, accessor: (r) => r.studentNo, sortable: true, cell: (r) => <span dir="ltr" className="font-mono text-xs text-muted-foreground">{r.studentNo}</span> },
-    { id: 'name', header: t.students.name, accessor: (r) => (language === 'ar' ? r.nameAr : r.nameEn), sortable: true, cell: (r) => <div><div className="font-medium text-foreground">{language === 'ar' ? r.nameAr : r.nameEn}</div><div className="text-xs text-muted-foreground">{branchName(r.branchId)}</div></div> },
+    {
+      id: 'name', header: t.students.name, accessor: (r) => (language === 'ar' ? r.nameAr : r.nameEn), sortable: true,
+      cell: (r) => (
+        <div className="flex items-center gap-2.5 min-w-0">
+          <StudentAvatar name={language === 'ar' ? r.nameAr : r.nameEn} photoUrl={r.photoUrl} size="xs" />
+          <div className="min-w-0">
+            <div className="font-medium text-foreground truncate">{language === 'ar' ? r.nameAr : r.nameEn}</div>
+            <div className="text-xs text-muted-foreground truncate">{branchName(r.branchId)}</div>
+          </div>
+        </div>
+      ),
+    },
     { id: 'grade', header: t.students.grade, accessor: (r) => `${r.gradeLevel} ${r.section}`, sortable: true, cell: (r) => <span dir="ltr" className="text-xs tabular-nums">{r.gradeLevel} · {r.section}</span> },
     { id: 'guardian', header: t.students.guardian, accessor: (r) => (language === 'ar' ? r.guardianNameAr : r.guardianNameEn), cell: (r) => <div><div className="text-xs text-foreground">{language === 'ar' ? r.guardianNameAr : r.guardianNameEn}</div><div dir="ltr" className="text-[11px] text-muted-foreground tabular-nums text-start">{r.guardianPhone}</div></div> },
     { id: 'gpa', header: t.students.gpa, accessor: (r) => r.gpa, sortable: true, align: 'end', cell: (r) => <span className="font-medium tabular-nums">{formatNumber(r.gpa, language, 2)}</span> },
     { id: 'attendance', header: t.students.attendance, accessor: (r) => r.attendanceRate, sortable: true, align: 'end', cell: (r) => <span className={r.attendanceRate < 90 ? 'tabular-nums font-semibold text-[var(--danger)]' : 'tabular-nums'}>{formatNumber(r.attendanceRate, language, 1)}%</span> },
-    { id: 'status', header: t.status, accessor: (r) => r.status, cell: (r) => <StatusText tone={r.status === 'active' ? 'success' : r.status === 'graduated' ? 'primary' : 'warning'} label={t.students[r.status]} /> },
+    { id: 'status', header: t.status, accessor: (r) => r.status, cell: (r) => <ObjectStatus inverted tone={r.status === 'active' ? 'success' : r.status === 'graduated' ? 'primary' : 'warning'} label={t.students[r.status]} /> },
     {
       id: 'actions', header: t.actions, align: 'end',
       cell: (r) => (
@@ -92,6 +167,7 @@ export function StudentsView() {
       guardianNameEn: form.guardianNameEn.trim() || form.guardianNameAr.trim(),
       guardianPhone: form.guardianPhone.trim() || '+966 50 000 0000', guardianEmail: form.guardianEmail.trim() || 'guardian@manara.edu.sa',
       gender: form.gender, dob: editingStudent?.dob || '2011-05-15', status: form.status,
+      photoUrl: form.photoUrl,
     };
     confirmOperation({
       title: editingStudent
@@ -122,7 +198,16 @@ export function StudentsView() {
       confirmLabel: language === 'ar' ? 'تأكيد النقل' : 'Confirm Transfer',
       destructive: false,
       onConfirm: async () => {
-        await transferStudent(transferTarget.id, transferForm.branchId, transferForm.section.trim() || transferTarget.section);
+        const nextSection = transferForm.section.trim() || transferTarget.section;
+        await transferStudent(transferTarget.id, transferForm.branchId, nextSection);
+        if (transferForm.branchId !== transferTarget.branchId || nextSection.toLowerCase() !== transferTarget.section.toLowerCase()) {
+          await recordTransfer({
+            studentId: transferTarget.id,
+            toBranchId: transferForm.branchId,
+            toSection: nextSection,
+            reason: language === 'ar' ? 'نقل إداري من دليل الطلاب' : 'Administrative transfer from directory',
+          });
+        }
         setTransferTarget(null);
       },
     });
@@ -130,7 +215,7 @@ export function StudentsView() {
 
   if (selectedStudent360Id) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         <SisSubnav />
         <Student360Page
           studentId={selectedStudent360Id}
@@ -141,29 +226,110 @@ export function StudentsView() {
     );
   }
 
+  const activeCount = branchScoped.filter((s) => s.status === 'active').length;
+  const honorsCount = branchScoped.filter((s) => s.gpa >= 3.75).length;
+  const lowAttCount = branchScoped.filter((s) => s.attendanceRate < 92).length;
+
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <div className="space-y-5">
+      <SisSubnav />
+      <ListReportFloorplan
+        language={language}
+        breadcrumbs={[
+          { label: t.navGroups.sis },
+        ]}
         title={t.students.title}
         subtitle={t.students.subtitle}
         actions={
           <>
-            <Button variant="outline" onClick={() => setBulkPromoteOpen(true)}><ArrowUpCircle className="h-4 w-4" /><span>{language === 'ar' ? 'ترفيع الطلاب' : 'Promote Cohort'}</span></Button>
-            <Button onClick={openAdd}><Plus className="h-4 w-4" /><span>{t.students.addBtn}</span></Button>
+            <Button variant="outline" onClick={() => setBulkPromoteOpen(true)}>
+              <ArrowUpCircle className="h-4 w-4" />
+              <span>{language === 'ar' ? 'ترفيع الطلاب' : 'Promote Cohort'}</span>
+            </Button>
+            <Button onClick={openAdd}>
+              <Plus className="h-4 w-4" />
+              <span>{t.students.addBtn}</span>
+            </Button>
           </>
         }
-      />
-      <SisSubnav />
-      <DataTable
-        data={scoped} columns={columns} searchPlaceholder={t.students.search}
-        searchAccessor={(r) => `${r.nameAr} ${r.nameEn} ${r.studentNo} ${r.guardianNameAr} ${r.guardianNameEn}`}
-        onRowClick={(r) => openStudent360(r.id)} exportFilename="manara-students"
-        toolbarRight={<div className="w-36"><NativeSelect value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-8 text-xs"><option value="all">{t.filterAll}</option><option value="active">{t.students.active}</option><option value="graduated">{t.students.graduated}</option><option value="transferred">{t.students.transferred}</option><option value="inactive">{t.students.inactive}</option></NativeSelect></div>}
-      />
+        kpiStrip={
+          <FacetGrid
+            variant="inline"
+            columns={4}
+            className="border-t-0 bg-transparent"
+            items={[
+              { key: 'total', label: isAr ? 'إجمالي الطلاب' : 'Total Directory', value: formatNumber(branchScoped.length, language) },
+              { key: 'active', label: t.students.active, value: formatNumber(activeCount, language), tone: 'success' },
+              { key: 'honors', label: isAr ? 'قائمة التفوق (3.75+)' : 'Honor Roll (3.75+)', value: formatNumber(honorsCount, language), tone: 'primary' },
+              { key: 'watch', label: isAr ? 'متابعة الحضور (<92%)' : 'Attendance Watch', value: formatNumber(lowAttCount, language), tone: lowAttCount > 0 ? 'warning' : 'success' },
+            ]}
+          />
+        }
+        filterBar={
+          <FilterBar
+            language={language}
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder={t.students.search}
+            activeFilterCount={activeFilterCount}
+            onResetFilters={() => {
+              setStatusFilter('all');
+              setSearchQuery('');
+              setActiveVariantId('all');
+            }}
+            density={theme.density}
+            onDensityToggle={() => updateTheme({ density: theme.density === 'compact' ? 'comfortable' : 'compact' })}
+            variantManager={
+              <VariantManager
+                language={language}
+                scopeKey="students"
+                builtInVariants={builtInVariants}
+                activeVariantId={activeVariantId}
+                currentFilters={currentFilters}
+                onSelectVariant={(variant) => {
+                  setActiveVariantId(variant.id);
+                  setStatusFilter(variant.filters.status || 'all');
+                  setSearchQuery(variant.filters.query ?? '');
+                }}
+              />
+            }
+          >
+            <div className="w-full sm:w-44">
+              <NativeSelect aria-label={t.status} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-8 text-xs">
+                <option value="all">{t.filterAll}</option>
+                <option value="active">{t.students.active}</option>
+                <option value="honors">{isAr ? 'المتفوقون (3.75+)' : 'Honor Roll (3.75+)'}</option>
+                <option value="low_attendance">{isAr ? 'بحاجة لمتابعة الحضور' : 'Attendance Watch'}</option>
+                <option value="graduated">{t.students.graduated}</option>
+                <option value="transferred">{t.students.transferred}</option>
+                <option value="inactive">{t.students.inactive}</option>
+              </NativeSelect>
+            </div>
+          </FilterBar>
+        }
+      >
+        <DataTable
+          data={scoped}
+          columns={columns}
+          searchPlaceholder={t.students.search}
+          searchAccessor={(r) => `${r.nameAr} ${r.nameEn} ${r.studentNo} ${r.guardianNameAr} ${r.guardianNameEn}`}
+          externalQuery={searchQuery}
+          hideSearchInput
+          onRowClick={(r) => openStudent360(r.id)}
+          exportFilename="manara-students"
+        />
+      </ListReportFloorplan>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent title={editingStudent ? (language === 'ar' ? 'تعديل بيانات الطالب' : 'Edit Student Record') : t.students.formTitle}>
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            <StudentPhotoField
+              name={language === 'ar' ? form.nameAr || form.nameEn : form.nameEn || form.nameAr}
+              gender={form.gender}
+              photoUrl={form.photoUrl}
+              language={language}
+              onChange={(nextUrl) => setForm((prev) => ({ ...prev, photoUrl: nextUrl }))}
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{t.students.nameAr}</Label><Input value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} required /></div>

@@ -8,24 +8,26 @@ import * as SeparatorPrimitive from '@radix-ui/react-separator';
 import * as DirectionPrimitive from '@radix-ui/react-direction';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { CheckCircle2, AlertCircle, Clock, Info, X } from 'lucide-react';
+import { MotionConfig, motion } from 'motion/react';
 import { cn } from '../utils';
+import { resolveTabTransitionByValues, type TabSlideOffset } from '../tab-motion';
 
 export const DirectionProvider = DirectionPrimitive.DirectionProvider;
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:opacity-90',
-        secondary: 'bg-secondary text-secondary-foreground border border-border hover:bg-muted',
-        outline: 'border border-border bg-card text-foreground hover:bg-muted',
-        ghost: 'text-foreground hover:bg-muted',
-        destructive: 'bg-destructive text-destructive-foreground hover:opacity-90',
+        default: 'bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.12)] hover:opacity-92',
+        secondary: 'bg-secondary text-secondary-foreground border border-border hover:bg-muted/80',
+        outline: 'border border-border bg-card text-foreground shadow-[var(--shadow-surface)] hover:bg-muted/70 hover:border-input',
+        ghost: 'text-foreground/80 hover:text-foreground hover:bg-muted/80',
+        destructive: 'bg-destructive text-destructive-foreground shadow-[0_1px_2px_rgba(15,23,42,0.12)] hover:opacity-92',
       },
       size: {
-        default: 'h-9 px-3.5 py-2',
-        sm: 'h-8 px-2.5 text-xs',
+        default: 'h-9 px-4 py-2',
+        sm: 'h-8 px-3 text-xs',
         lg: 'h-10 px-5',
         icon: 'h-9 w-9 p-0',
       },
@@ -94,19 +96,19 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-lg border border-border bg-card text-card-foreground', className)} {...props} />;
+  return <div className={cn('rounded-xl border border-border bg-card text-card-foreground shadow-[var(--shadow-surface)]', className)} {...props} />;
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-1 px-5 py-4 border-b border-border', className)} {...props} />;
+  return <div className={cn('flex flex-col gap-1 px-6 py-4 border-b border-border/80', className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn('text-sm font-semibold text-foreground tracking-tight', className)} {...props} />;
+  return <h3 className={cn('text-sm font-semibold text-foreground tracking-[-0.01em]', className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('p-5', className)} {...props} />;
+  return <div className={cn('p-6', className)} {...props} />;
 }
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'neutral' | 'primary';
@@ -145,21 +147,21 @@ export function DialogContent({
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[1px]" />
       <DialogPrimitive.Content
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-xl max-h-[88vh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card text-card-foreground shadow-lg focus:outline-none',
+          'fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-xl max-h-[88vh] overflow-y-auto -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-card text-card-foreground shadow-xl focus:outline-none',
           className
         )}
         {...props}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-border/80 px-6 py-4">
           <div className="min-w-0">
-            <DialogPrimitive.Title className="text-base font-semibold text-foreground">{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Title className="text-base font-semibold tracking-[-0.01em] text-foreground">{title}</DialogPrimitive.Title>
             {description ? <DialogPrimitive.Description className="mt-0.5 text-xs text-muted-foreground">{description}</DialogPrimitive.Description> : null}
           </div>
-          <DialogPrimitive.Close className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer" aria-label="Close">
+          <DialogPrimitive.Close className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer" aria-label="Close">
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="p-6">{children}</div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
@@ -245,34 +247,188 @@ export function Drawer({
   );
 }
 
-export const Tabs = TabsPrimitive.Root;
+interface TabsMotionContextValue {
+  activeValue: string;
+  indicatorGroupId: string;
+  slideOffset: TabSlideOffset;
+  switchCount: number;
+  setTabOrder: (values: string[]) => void;
+}
 
-export function TabsList({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>) {
+const DEFAULT_TAB_OFFSET: TabSlideOffset = {
+  initialX: 0,
+  initialY: 6,
+  direction: 'neutral',
+};
+
+const TabsMotionContext = React.createContext<TabsMotionContextValue>({
+  activeValue: '',
+  indicatorGroupId: 'tabs-indicator-default',
+  slideOffset: DEFAULT_TAB_OFFSET,
+  switchCount: 0,
+  setTabOrder: () => {},
+});
+
+export function Tabs({
+  value,
+  defaultValue,
+  onValueChange,
+  children,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root>) {
+  const dir = DirectionPrimitive.useDirection(props.dir);
+  const indicatorGroupId = `tabs-indicator-${React.useId()}`;
+  const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue ?? '');
+  const activeValue = value !== undefined ? value : uncontrolledValue;
+  const tabOrderRef = React.useRef<string[]>([]);
+  const [motionState, setMotionState] = React.useState<{
+    slideOffset: TabSlideOffset;
+    switchCount: number;
+  }>({
+    slideOffset: DEFAULT_TAB_OFFSET,
+    switchCount: 0,
+  });
+
+  const setTabOrder = React.useCallback((values: string[]) => {
+    tabOrderRef.current = values;
+  }, []);
+
+  const handleValueChange = React.useCallback(
+    (nextValue: string) => {
+      const nextOffset = resolveTabTransitionByValues(
+        tabOrderRef.current,
+        activeValue,
+        nextValue,
+        dir === 'rtl',
+        16
+      );
+      setMotionState((prev) => ({
+        slideOffset: nextOffset,
+        switchCount: prev.switchCount + 1,
+      }));
+      if (value === undefined) {
+        setUncontrolledValue(nextValue);
+      }
+      onValueChange?.(nextValue);
+    },
+    [activeValue, dir, onValueChange, value]
+  );
+
+  const ctx = React.useMemo<TabsMotionContextValue>(
+    () => ({
+      activeValue,
+      indicatorGroupId,
+      slideOffset: motionState.slideOffset,
+      switchCount: motionState.switchCount,
+      setTabOrder,
+    }),
+    [activeValue, indicatorGroupId, motionState.slideOffset, motionState.switchCount, setTabOrder]
+  );
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <TabsMotionContext.Provider value={ctx}>
+        <TabsPrimitive.Root
+          value={value}
+          defaultValue={defaultValue}
+          onValueChange={handleValueChange}
+          {...props}
+        >
+          {children}
+        </TabsPrimitive.Root>
+      </TabsMotionContext.Provider>
+    </MotionConfig>
+  );
+}
+
+export function TabsList({ className, children, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>) {
+  const { setTabOrder } = React.useContext(TabsMotionContext);
+
+  const tabValues = React.useMemo(() => {
+    const ordered: string[] = [];
+    React.Children.forEach(children, (child) => {
+      if (React.isValidElement<{ value?: unknown }>(child) && typeof child.props?.value === 'string') {
+        ordered.push(child.props.value);
+      }
+    });
+    return ordered;
+  }, [children]);
+
+  React.useEffect(() => {
+    setTabOrder(tabValues);
+  }, [setTabOrder, tabValues]);
+
   return (
     <TabsPrimitive.List
       className={cn(
-        'flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-border w-full',
+        'flex flex-nowrap items-center gap-4 sm:gap-5 overflow-x-auto border-b border-border w-full',
         className
       )}
       {...props}
-    />
+    >
+      {children}
+    </TabsPrimitive.List>
   );
 }
 
-export function TabsTrigger({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>) {
+export function TabsTrigger({
+  className,
+  children,
+  value,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>) {
+  const { activeValue, indicatorGroupId } = React.useContext(TabsMotionContext);
+  const isActive = activeValue === value;
+
   return (
     <TabsPrimitive.Trigger
+      value={value}
       className={cn(
-        'relative -mb-px px-3.5 py-2.5 text-sm font-medium text-muted-foreground border-b-2 border-transparent transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground whitespace-nowrap shrink-0 cursor-pointer',
+        'relative -mb-px px-1 py-2.5 text-sm font-medium text-muted-foreground border-b-2 border-transparent transition-colors duration-150 hover:text-foreground data-[state=active]:text-foreground data-[state=active]:font-semibold whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
         className
       )}
       {...props}
-    />
+    >
+      <span>{children}</span>
+      {isActive ? (
+        <motion.div
+          aria-hidden="true"
+          layoutId={indicatorGroupId}
+          transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-0.5 bg-primary"
+        />
+      ) : null}
+    </TabsPrimitive.Trigger>
   );
 }
 
-export function TabsContent({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn('pt-5 focus:outline-none', className)} {...props} />;
+export function TabsContent({
+  className,
+  children,
+  value,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>) {
+  const { slideOffset, switchCount } = React.useContext(TabsMotionContext);
+
+  return (
+    <TabsPrimitive.Content value={value} className="focus:outline-none" {...props}>
+      <motion.div
+        key={`${value}-${switchCount}`}
+        data-slot="tabs-motion-panel"
+        data-motion-direction={slideOffset.direction}
+        className={cn('pt-5', className)}
+        initial={
+          switchCount > 0
+            ? { opacity: 0, x: slideOffset.initialX, y: slideOffset.initialY }
+            : false
+        }
+        animate={{ opacity: 1, x: 0, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {children}
+      </motion.div>
+    </TabsPrimitive.Content>
+  );
 }
 
 export function Switch({ className, ...props }: React.ComponentPropsWithoutRef<typeof SwitchPrimitive.Root>) {
@@ -301,10 +457,10 @@ export function Separator({ className, orientation = 'horizontal', ...props }: R
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-5 border-b border-border mb-6">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-5 border-b border-border/80 mb-6">
       <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
-        {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
+        <h1 className="text-[22px] sm:text-2xl font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance]">{title}</h1>
+        {subtitle ? <p className="mt-1.5 text-sm text-muted-foreground max-w-2xl leading-relaxed">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">{actions}</div> : null}
     </div>
@@ -313,10 +469,12 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 
 export function EmptyState({ icon: Icon, message, action }: { icon: React.ComponentType<{ className?: string }>; message: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border bg-card px-6 py-12 text-center">
-      <Icon className="h-8 w-8 text-muted-foreground mb-3" />
-      <p className="text-sm text-muted-foreground max-w-sm">{message}</p>
-      {action ? <div className="mt-4">{action}</div> : null}
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+        <Icon className="h-5 w-5" />
+      </div>
+      <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">{message}</p>
+      {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );
 }
@@ -337,13 +495,13 @@ export function KpiTile({
   const toneColor =
     tone === 'success' ? 'text-[var(--success)]' : tone === 'warning' ? 'text-[var(--warning)]' : tone === 'danger' ? 'text-[var(--danger)]' : 'text-foreground';
   return (
-    <div className="rounded-lg border border-border bg-card p-4 sm:p-5 flex flex-col justify-between gap-3">
+    <div className="rounded-xl border border-border bg-card shadow-[var(--shadow-surface)] p-5 flex flex-col justify-between gap-3 transition-colors hover:border-input">
       <div className="flex items-start justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
-        <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
+        <Icon className="h-4 w-4 text-muted-foreground/80 shrink-0" />
       </div>
       <div className="flex flex-col gap-1">
-        <span className={cn('text-2xl font-semibold tracking-tight tabular-nums', toneColor)}>{value}</span>
+        <span className={cn('text-[26px] leading-tight font-semibold tracking-[-0.025em] tabular-nums', toneColor)}>{value}</span>
         {meta ? <span className="text-xs text-muted-foreground tabular-nums">{meta}</span> : null}
       </div>
     </div>

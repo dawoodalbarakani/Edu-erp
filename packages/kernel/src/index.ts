@@ -153,6 +153,9 @@ export class ErpKernel {
   private readonly hooks = new Map<string, ModelHookHandler[]>();
 
   registerManifest(manifest: ErpModuleManifest): void {
+    if (this.manifests.has(manifest.code)) {
+      throw new KernelLifecycleError(`Duplicate module manifest "${manifest.code}".`);
+    }
     this.manifests.set(manifest.code, structuredClone(manifest));
   }
 

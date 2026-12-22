@@ -112,17 +112,17 @@ export function MetricStrip({
   return (
     <div
       className={cn(
-        'grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-border rounded-lg border border-border bg-card',
+        'grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-border/80 rounded-xl border border-border bg-card shadow-[var(--shadow-surface)]',
         className
       )}
     >
       {items.map((item) => (
-        <div key={item.label} className="px-4 py-3.5 min-w-0">
-          <div className="text-xs text-muted-foreground truncate">{item.label}</div>
-          <div className={cn('mt-1 text-lg font-semibold tabular-nums truncate', toneClass[item.tone || 'default'])}>
+        <div key={item.label} className="px-5 py-4 min-w-0">
+          <div className="text-xs font-medium text-muted-foreground truncate">{item.label}</div>
+          <div className={cn('mt-1.5 text-[22px] leading-tight font-semibold tracking-[-0.02em] tabular-nums truncate', toneClass[item.tone || 'default'])}>
             {item.value}
           </div>
-          {item.hint ? <div className="mt-0.5 text-[11px] text-muted-foreground truncate">{item.hint}</div> : null}
+          {item.hint ? <div className="mt-1 text-[11px] text-muted-foreground truncate tabular-nums">{item.hint}</div> : null}
         </div>
       ))}
     </div>
@@ -375,8 +375,8 @@ export function DynamicDataTable<T extends { id: string }>({
   const padY = density === 'compact' ? 'py-2' : 'py-3';
 
   return (
-    <div className="rounded-lg border border-border bg-card overflow-hidden">
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between border-b border-border px-4 py-3 no-print">
+    <div className="rounded-xl border border-border bg-card shadow-[var(--shadow-surface)] overflow-hidden">
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between border-b border-border/80 px-5 py-3.5 no-print bg-muted/15">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           {searchAccessor ? (
             <div className="relative w-full sm:w-64">
@@ -469,7 +469,7 @@ export function DynamicDataTable<T extends { id: string }>({
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead>
-            <tr className="border-b border-border bg-muted/40">
+            <tr className="border-b border-border/80 bg-muted/30">
               {visibleColumns.map((col) => {
                 const isSorted = sortCol === col.id;
                 const SortIcon = !isSorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;

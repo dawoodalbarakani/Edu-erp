@@ -129,7 +129,8 @@ export function GuardiansPage() {
   ], [language, organization.currency, students, t]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <SisSubnav />
       <PageHeader
         title={language === 'ar' ? 'دليل أولياء الأمور والأسر الطلابية' : 'Guardians & Household Directory'}
         subtitle={language === 'ar' ? 'إدارة ملفات أولياء الأمور، تتبع الإخوة، وأهلية خصم الأشقاء والذمم الأسرية' : 'Manage guardian profiles, linked student households, sibling discount eligibility, and family balances'}
@@ -140,8 +141,6 @@ export function GuardiansPage() {
           </Button>
         }
       />
-
-      <SisSubnav />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>

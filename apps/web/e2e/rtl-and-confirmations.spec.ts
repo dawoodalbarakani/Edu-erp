@@ -71,4 +71,68 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   });
+
+  test('supports Ctrl+K command palette focus restore and DataTable search/clear/reset/pagination ergonomics', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+
+    const langTrigger = page.getByTestId('lang-switch');
+    await langTrigger.focus();
+    await expect(langTrigger).toBeFocused();
+
+    await page.keyboard.press('Control+k');
+    const commandDialog = page.getByRole('dialog', { name: /بحث|Search/i });
+    await expect(commandDialog).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(commandDialog).toBeHidden();
+    await expect(langTrigger).toBeFocused();
+
+    await page.goto('/sis/students');
+
+    const rows = page.locator('tbody tr');
+    const initialRowCount = await rows.count();
+    expect(initialRowCount).toBeGreaterThan(0);
+
+    const searchInput = page.locator('input[aria-label]').first();
+    await expect(searchInput).toBeVisible();
+
+    const firstRowName = await page.locator('tbody tr td').first().innerText();
+    await searchInput.fill(firstRowName.trim());
+    const clearBtn = page.getByRole('button', { name: 'مسح البحث' });
+    await expect(clearBtn).toBeVisible();
+    await clearBtn.click();
+    await expect(rows).toHaveCount(initialRowCount);
+
+    await searchInput.fill('zzz-no-match-999');
+    const resetBtn = page.getByRole('button', { name: 'إعادة ضبط البحث' });
+    await expect(resetBtn).toBeVisible();
+    await resetBtn.click();
+    await expect(rows).toHaveCount(initialRowCount);
+
+    const prevPageBtn = page.getByRole('button', { name: 'الصفحة السابقة' });
+    const nextPageBtn = page.getByRole('button', { name: 'الصفحة التالية' });
+    if ((await nextPageBtn.count()) > 0) {
+      await expect(prevPageBtn).toBeDisabled();
+      await expect(page.getByText(/صفحة 1 من/)).toBeVisible();
+    }
+
+    const unnamedButtons = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('button'))
+        .filter((btn) => {
+          const rect = btn.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return false;
+          const label = (btn.innerText || btn.getAttribute('aria-label') || '').trim();
+          return label.length === 0;
+        })
+        .map((btn) => btn.outerHTML.slice(0, 80))
+    );
+    expect(unnamedButtons).toEqual([]);
+    expect(consoleErrors).toEqual([]);
+  });
 });

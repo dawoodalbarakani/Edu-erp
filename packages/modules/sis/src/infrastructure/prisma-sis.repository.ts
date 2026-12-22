@@ -15,6 +15,12 @@ import type {
 // while compiling strictly against NestJS PrismaService at runtime.
 export type PrismaClientLike = Record<string, any>;
 
+function buildBranchWhere(branchScope?: string | string[]): Record<string, unknown> {
+  if (Array.isArray(branchScope)) return { branchId: { in: branchScope } };
+  if (branchScope && branchScope !== 'all') return { branchId: branchScope };
+  return {};
+}
+
 function mapPrismaStudent(row: Record<string, unknown>): Student {
   const guardiansRaw = Array.isArray(row.guardians) ? (row.guardians as Array<Record<string, unknown>>) : [];
   const primary = guardiansRaw.find((g) => g.isPrimary) ?? guardiansRaw[0];
@@ -118,6 +124,30 @@ export class PrismaSisRepository implements SisRepositoryPort {
     };
   }
 
+  async updateGuardian(id: string, patch: Partial<Omit<Guardian, 'id'>>, tenantId: string): Promise<Guardian> {
+    const existing = await this.prisma.guardian.findFirst({ where: { id, tenantId }, select: { id: true } });
+    if (!existing) throw new Error('Guardian not found in the active tenant.');
+    const data: Record<string, unknown> = {};
+    if (patch.fullNameEn !== undefined) data.fullNameEn = patch.fullNameEn.trim();
+    if (patch.fullNameAr !== undefined) data.fullNameAr = patch.fullNameAr.trim();
+    if (patch.phone !== undefined) data.phone = patch.phone.trim();
+    if (patch.email !== undefined) data.email = patch.email.trim() || null;
+    if (patch.nationalId !== undefined) data.nationalId = patch.nationalId.trim() || null;
+    if (patch.occupation !== undefined) data.occupation = patch.occupation?.trim() || null;
+    if (patch.emergencyFlag !== undefined) data.emergencyFlag = Boolean(patch.emergencyFlag);
+    const updated = await this.prisma.guardian.update({ where: { id }, data });
+    return {
+      id: updated.id,
+      fullNameEn: updated.fullNameEn,
+      fullNameAr: updated.fullNameAr,
+      phone: updated.phone,
+      email: updated.email || '',
+      nationalId: updated.nationalId || '',
+      occupation: updated.occupation || undefined,
+      emergencyFlag: Boolean(updated.emergencyFlag),
+    };
+  }
+
   async linkStudentGuardian(studentId: string, link: LinkedGuardian, tenantId: string): Promise<Student> {
     const guardian = await this.prisma.guardian.findFirst({ where: { id: link.guardianId, tenantId }, select: { id: true } });
     if (!guardian) throw new Error('Guardian not found in the active tenant.');
@@ -188,10 +218,9 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return this.prisma.studentBehaviorRecord.update({ where: { id }, data });
   }
 
-  async listCounselorNotes(studentId?: string, branchId?: string): Promise<CounselorNote[]> {
-    const where: Record<string, unknown> = {};
+  async listCounselorNotes(studentId?: string, branchScope?: string | string[]): Promise<CounselorNote[]> {
+    const where: Record<string, unknown> = { ...buildBranchWhere(branchScope) };
     if (studentId) where.studentId = studentId;
-    if (branchId && branchId !== 'all') where.branchId = branchId;
     const rows = await this.prisma.counselorNote.findMany({ where, orderBy: { createdAt: 'desc' } });
     return rows.map((r: Record<string, unknown>) => ({
       id: String(r.id),
@@ -218,13 +247,17 @@ export class PrismaSisRepository implements SisRepositoryPort {
     };
   }
 
+  async deleteCounselorNote(id: string): Promise<void> {
+    await this.prisma.counselorNote.delete({ where: { id } });
+  }
+
   async getHealthProfile(studentId: string): Promise<StudentHealthProfile | null> {
     return this.prisma.studentHealthProfile.findUnique({ where: { studentId } });
   }
 
-  async listHealthProfiles(branchId?: string): Promise<StudentHealthProfile[]> {
+  async listHealthProfiles(branchScope?: string | string[]): Promise<StudentHealthProfile[]> {
     return this.prisma.studentHealthProfile.findMany({
-      where: branchId && branchId !== 'all' ? { branchId } : {},
+      where: buildBranchWhere(branchScope),
     });
   }
 
@@ -236,9 +269,11 @@ export class PrismaSisRepository implements SisRepositoryPort {
     });
   }
 
-  async listVaccinations(studentId?: string): Promise<StudentVaccination[]> {
+  async listVaccinations(studentId?: string, branchScope?: string | string[]): Promise<StudentVaccination[]> {
+    const where: Record<string, unknown> = { ...buildBranchWhere(branchScope) };
+    if (studentId) where.studentId = studentId;
     return this.prisma.studentVaccination.findMany({
-      where: studentId ? { studentId } : {},
+      where,
       orderBy: { administeredDate: 'desc' },
     });
   }
@@ -251,10 +286,9 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return this.prisma.studentVaccination.update({ where: { id }, data: { verified } });
   }
 
-  async listClinicVisits(studentId?: string, branchId?: string): Promise<ClinicVisit[]> {
-    const where: Record<string, unknown> = {};
+  async listClinicVisits(studentId?: string, branchScope?: string | string[]): Promise<ClinicVisit[]> {
+    const where: Record<string, unknown> = { ...buildBranchWhere(branchScope) };
     if (studentId) where.studentId = studentId;
-    if (branchId && branchId !== 'all') where.branchId = branchId;
     return this.prisma.clinicVisit.findMany({ where, orderBy: { createdAt: 'desc' } });
   }
 
@@ -339,9 +373,9 @@ export class PrismaSisRepository implements SisRepositoryPort {
     return this.prisma.studentClearance.findUnique({ where: { studentId } });
   }
 
-  async listClearances(branchId?: string): Promise<StudentClearance[]> {
+  async listClearances(branchScope?: string | string[]): Promise<StudentClearance[]> {
     return this.prisma.studentClearance.findMany({
-      where: branchId && branchId !== 'all' ? { branchId } : {},
+      where: buildBranchWhere(branchScope),
       orderBy: { updatedAt: 'desc' },
     });
   }
@@ -354,9 +388,16 @@ export class PrismaSisRepository implements SisRepositoryPort {
     });
   }
 
-  async listTransfers(studentId?: string): Promise<StudentTransferRecord[]> {
+  async listTransfers(studentId?: string, branchScope?: string | string[]): Promise<StudentTransferRecord[]> {
+    const where: Record<string, unknown> = {};
+    if (studentId) where.studentId = studentId;
+    if (Array.isArray(branchScope)) {
+      where.OR = [{ fromBranchId: { in: branchScope } }, { toBranchId: { in: branchScope } }];
+    } else if (branchScope && branchScope !== 'all') {
+      where.OR = [{ fromBranchId: branchScope }, { toBranchId: branchScope }];
+    }
     const rows = await this.prisma.studentTransfer.findMany({
-      where: studentId ? { studentId } : {},
+      where,
       orderBy: { transferDate: 'desc' },
     });
     return rows.map((t: Record<string, unknown>) => ({
@@ -370,6 +411,35 @@ export class PrismaSisRepository implements SisRepositoryPort {
       transferDate: t.transferDate instanceof Date ? t.transferDate.toISOString().slice(0, 10) : String(t.transferDate || '').slice(0, 10),
       approvedBy: 'Administration',
     }));
+  }
+
+  async createTransfer(input: Omit<StudentTransferRecord, 'id'>): Promise<StudentTransferRecord> {
+    const created = await this.prisma.$transaction(async (tx: PrismaClientLike) => {
+      const record = await tx.studentTransfer.create({
+        data: {
+          studentId: input.studentId,
+          fromBranchId: input.fromBranchId,
+          toBranchId: input.toBranchId,
+          reason: input.reason,
+          status: 'approved',
+          transferDate: input.transferDate ? new Date(input.transferDate) : new Date(),
+        },
+      });
+      if (input.toBranchId !== input.fromBranchId) {
+        await tx.student.update({
+          where: { id: input.studentId },
+          data: { branchId: input.toBranchId },
+        });
+      }
+      return record;
+    });
+    return {
+      ...input,
+      id: String(created.id),
+      transferDate: created.transferDate instanceof Date
+        ? created.transferDate.toISOString().slice(0, 10)
+        : input.transferDate,
+    };
   }
 
   async listGradesForStudent(studentId: string): Promise<GradeRecord[]> {

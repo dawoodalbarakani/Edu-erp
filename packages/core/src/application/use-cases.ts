@@ -9,17 +9,25 @@ import type {
   CoreUserAccount,
   GlobalConfigEntry,
   GlobalVariableEntry,
+  LocalizationOverrideEntry,
   NavigationMenuEntry,
   PrintDocumentType,
   PrintTemplateDef,
   SecurityPolicyConfig,
   SequenceRule,
+  SettingsBundlePayload,
+  SystemMessageEntry,
   UserGroup,
 } from '../domain/entities';
 import {
   advanceApprovalRequest,
   allocateNextSequence,
+  buildSettingsBundle,
   parseAndValidateCsvImport,
+  REDACTED_SECRET_MARKER,
+  validateConfigEntry,
+  validateGlobalVariableEntry,
+  validateSettingsBundle,
   type CsvDryRunResult,
 } from '../domain/rules';
 import type { CoreRepository } from './ports';
@@ -153,12 +161,196 @@ export class CoreUseCases {
     return { formatted, rule: nextRule };
   }
 
-  async saveConfig(entry: GlobalConfigEntry) {
-    return this.repo.upsertConfig(entry);
+  async saveConfig(entry: GlobalConfigEntry, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+    const validation = validateConfigEntry(entry);
+    if (!validation.valid) {
+      throw new Error(validation.errorsEn.join(' '));
+    }
+    const snapshot = await this.repo.getSnapshot();
+    const prev = snapshot.configs.find((c) => c.key === entry.key && c.branchId === entry.branchId);
+    const normalized: GlobalConfigEntry = {
+      ...entry,
+      key: entry.key.trim(),
+      value: String(entry.value).trim(),
+      branchId: entry.branchId || 'all',
+      isSystem: prev?.isSystem ?? entry.isSystem ?? false,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+    const saved = await this.repo.upsertConfig(normalized);
+    await this.recordAudit({
+      actorName,
+      actorRole,
+      action: prev ? 'UPDATE_GLOBAL_CONFIG' : 'CREATE_GLOBAL_CONFIG',
+      moduleCode: 'core',
+      entityType: 'GlobalConfig',
+      entityId: saved.key,
+      branchId: saved.branchId,
+      summaryEn: `${prev ? 'Updated' : 'Created'} config ${saved.key} = ${saved.value}`,
+      summaryAr: `${prev ? 'تحديث' : 'إنشاء'} الإعداد ${saved.key} = ${saved.value}`,
+      beforeJson: prev ? { value: prev.value, valueType: prev.valueType } : {},
+      afterJson: { value: saved.value, valueType: saved.valueType },
+    });
+    return saved;
   }
 
-  async saveVariable(entry: GlobalVariableEntry) {
-    return this.repo.upsertVariable(entry);
+  async deleteConfig(key: string, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+    const snapshot = await this.repo.getSnapshot();
+    const target = snapshot.configs.find((c) => c.key === key);
+    if (!target) return false;
+    if (target.isSystem) {
+      throw new Error(`System configuration "${key}" is protected and cannot be deleted.`);
+    }
+    const removed = await this.repo.deleteConfig(key);
+    if (removed) {
+      await this.recordAudit({
+        actorName,
+        actorRole,
+        action: 'DELETE_GLOBAL_CONFIG',
+        moduleCode: 'core',
+        entityType: 'GlobalConfig',
+        entityId: key,
+        branchId: target.branchId,
+        summaryEn: `Deleted config ${key}`,
+        summaryAr: `حذف الإعداد ${key}`,
+        beforeJson: { value: target.value, category: target.category },
+        afterJson: {},
+      });
+    }
+    return removed;
+  }
+
+  async saveVariable(entry: GlobalVariableEntry, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+    const validation = validateGlobalVariableEntry(entry);
+    if (!validation.valid) {
+      throw new Error(validation.errorsEn.join(' '));
+    }
+    const snapshot = await this.repo.getSnapshot();
+    const prev = snapshot.variables.find((v) => v.key === entry.key.trim());
+    const preserveRedacted = entry.isSecret && entry.value === REDACTED_SECRET_MARKER && prev;
+    const nextOverrides: Record<string, string> = {};
+    for (const [bId, bVal] of Object.entries(entry.branchOverride ?? {})) {
+      if (entry.isSecret && bVal === REDACTED_SECRET_MARKER && prev?.branchOverride?.[bId]) {
+        nextOverrides[bId] = prev.branchOverride[bId];
+      } else if (String(bVal).trim()) {
+        nextOverrides[bId] = String(bVal).trim();
+      }
+    }
+    const normalized: GlobalVariableEntry = {
+      ...entry,
+      key: entry.key.trim(),
+      value: preserveRedacted ? prev.value : entry.value,
+      branchOverride: nextOverrides,
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+    const saved = await this.repo.upsertVariable(normalized);
+    await this.recordAudit({
+      actorName,
+      actorRole,
+      action: prev ? 'UPDATE_GLOBAL_VARIABLE' : 'CREATE_GLOBAL_VARIABLE',
+      moduleCode: 'core',
+      entityType: 'GlobalVariable',
+      entityId: saved.key,
+      branchId: 'all',
+      summaryEn: `${prev ? 'Updated' : 'Created'} variable {{${saved.key}}}`,
+      summaryAr: `${prev ? 'تحديث' : 'إنشاء'} المتغير {{${saved.key}}}`,
+      beforeJson: prev
+        ? { value: prev.isSecret ? REDACTED_SECRET_MARKER : prev.value, overridesCount: Object.keys(prev.branchOverride ?? {}).length }
+        : {},
+      afterJson: {
+        value: saved.isSecret ? REDACTED_SECRET_MARKER : saved.value,
+        overridesCount: Object.keys(saved.branchOverride ?? {}).length,
+        isSecret: Boolean(saved.isSecret),
+      },
+    });
+    return saved;
+  }
+
+  async deleteVariable(key: string, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+    const snapshot = await this.repo.getSnapshot();
+    const target = snapshot.variables.find((v) => v.key === key);
+    if (!target) return false;
+    const removed = await this.repo.deleteVariable(key);
+    if (removed) {
+      await this.recordAudit({
+        actorName,
+        actorRole,
+        action: 'DELETE_GLOBAL_VARIABLE',
+        moduleCode: 'core',
+        entityType: 'GlobalVariable',
+        entityId: key,
+        branchId: 'all',
+        summaryEn: `Deleted variable {{${key}}}`,
+        summaryAr: `حذف المتغير {{${key}}}`,
+        beforeJson: { value: target.isSecret ? REDACTED_SECRET_MARKER : target.value },
+        afterJson: {},
+      });
+    }
+    return removed;
+  }
+
+  async saveLocalizationOverride(entry: LocalizationOverrideEntry) {
+    return this.repo.upsertLocalizationOverride({
+      ...entry,
+      key: entry.key.trim(),
+      updatedAt: new Date().toISOString().slice(0, 10),
+    });
+  }
+
+  async deleteLocalizationOverride(key: string) {
+    return this.repo.deleteLocalizationOverride(key);
+  }
+
+  async saveSystemMessage(entry: SystemMessageEntry) {
+    return this.repo.upsertSystemMessage({
+      ...entry,
+      code: entry.code.trim().toUpperCase(),
+    });
+  }
+
+  async deleteSystemMessage(code: string) {
+    return this.repo.deleteSystemMessage(code);
+  }
+
+  async exportSettingsBundle(): Promise<SettingsBundlePayload> {
+    const snapshot = await this.repo.getSnapshot();
+    return buildSettingsBundle(snapshot);
+  }
+
+  async importSettingsBundle(raw: unknown, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+    const validated = validateSettingsBundle(raw);
+    if (!validated.valid || !validated.bundle) {
+      throw new Error(validated.errorsEn.join(' '));
+    }
+    const { bundle } = validated;
+    for (const cfg of bundle.configs) await this.saveConfig(cfg, actorName, actorRole);
+    for (const v of bundle.variables) await this.saveVariable(v, actorName, actorRole);
+    for (const l of bundle.localizationOverrides) await this.saveLocalizationOverride(l);
+    for (const m of bundle.systemMessages) await this.saveSystemMessage(m);
+    if (bundle.securityPolicy) await this.updateSecurityPolicy(bundle.securityPolicy);
+    await this.recordAudit({
+      actorName,
+      actorRole,
+      action: 'IMPORT_SETTINGS_BUNDLE',
+      moduleCode: 'core',
+      entityType: 'SettingsBundle',
+      entityId: 'bundle-v1',
+      branchId: 'all',
+      summaryEn: `Imported ${bundle.configs.length} configs, ${bundle.variables.length} variables, ${bundle.localizationOverrides.length} overrides, ${bundle.systemMessages.length} messages`,
+      summaryAr: `استيراد ${bundle.configs.length} إعداداً، ${bundle.variables.length} متغيراً، ${bundle.localizationOverrides.length} ترجمة، ${bundle.systemMessages.length} رسالة`,
+      beforeJson: {},
+      afterJson: {
+        configs: bundle.configs.length,
+        variables: bundle.variables.length,
+        localizationOverrides: bundle.localizationOverrides.length,
+        systemMessages: bundle.systemMessages.length,
+      },
+    });
+    return {
+      importedConfigs: bundle.configs.length,
+      importedVariables: bundle.variables.length,
+      importedOverrides: bundle.localizationOverrides.length,
+      importedMessages: bundle.systemMessages.length,
+    };
   }
 
   async saveWorkflow(wf: ApprovalWorkflowDef) {

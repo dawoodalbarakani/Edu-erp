@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Banknote, CheckCircle2, Eye, Pencil, Plus, Printer, Receipt, Trash2 } from 'lucide-react';
+import { Banknote, Eye, Pencil, Plus, Printer, Receipt, Trash2 } from 'lucide-react';
 import {
   Button,
   ConfirmDialog,
@@ -10,13 +10,19 @@ import {
   Input,
   Label,
   NativeSelect,
-  PageHeader,
   StatusText,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@/components/ui/primitives';
+import {
+  DynamicPage,
+  FacetGrid,
+  MessageStrip,
+  ObjectNumber,
+  ObjectStatus,
+} from '@manara/ui';
 import { TaxDiscountClosingTab, VouchersAndGlTab } from '@/modules/smart-school/finance-smart-tabs';
 import {
   calculateInvoiceBalance,
@@ -99,6 +105,13 @@ export function FinanceView() {
   const scopedJournal = React.useMemo(() => filterByBranch(journal, selectedBranchId), [journal, selectedBranchId]);
   const ledgerCheck = React.useMemo(() => validateDoubleEntryBalance(scopedJournal), [scopedJournal]);
   const liveTrialBalance = React.useMemo(() => computeTrialBalance(accounts, journal, selectedBranchId), [accounts, journal, selectedBranchId]);
+  const financeTotals = React.useMemo(() => {
+    const billed = scopedInvoices.reduce((sum, inv) => sum + calculateInvoiceNetAmount(inv), 0);
+    const collected = scopedInvoices.reduce((sum, inv) => sum + inv.paidAmount, 0);
+    const outstanding = scopedInvoices.reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0);
+    const collectionRate = billed > 0 ? Math.round((collected / billed) * 100) : 100;
+    return { billed, collected, outstanding, collectionRate };
+  }, [scopedInvoices]);
 
   const detailInv = React.useMemo(
     () => (detailInvId ? invoices.find((i) => i.id === detailInvId) ?? null : null),
@@ -215,7 +228,8 @@ export function FinanceView() {
       header: t.status,
       accessor: (r) => r.status,
       cell: (r) => (
-        <StatusText
+        <ObjectStatus
+          inverted
           tone={r.status === 'paid' ? 'success' : r.status === 'overdue' ? 'danger' : 'warning'}
           label={t.finance.statuses[r.status]}
         />
@@ -334,23 +348,66 @@ export function FinanceView() {
   const accountOptions = accounts.map((a) => `${a.code} ${a.nameEn}`);
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t.finance.title}
-        subtitle={t.finance.subtitle}
-        actions={
-          <>
-            <Button variant="outline" onClick={() => setJournalOpen(true)}>
-              <Plus className="h-4 w-4" />
-              <span>{isAr ? 'قيد يومية / سند صرف' : 'Journal / Expense'}</span>
-            </Button>
-            <Button onClick={openNewInv}>
-              <Plus className="h-4 w-4" />
-              <span>{t.finance.newInvoice}</span>
-            </Button>
-          </>
-        }
-      />
+    <DynamicPage
+      language={language}
+      breadcrumbs={[{ label: t.navGroups.operations }, { label: t.finance.title }]}
+      title={t.finance.title}
+      subtitle={t.finance.subtitle}
+      status={
+        <ObjectStatus
+          inverted
+          tone={ledgerCheck.isBalanced ? 'success' : 'danger'}
+          label={t.finance.balanced}
+        />
+      }
+      actions={
+        <>
+          <Button variant="outline" onClick={() => setJournalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>{isAr ? 'قيد يومية / سند صرف' : 'Journal / Expense'}</span>
+          </Button>
+          <Button onClick={openNewInv}>
+            <Plus className="h-4 w-4" />
+            <span>{t.finance.newInvoice}</span>
+          </Button>
+        </>
+      }
+      headerContent={
+        <FacetGrid
+          variant="inline"
+          columns={4}
+          items={[
+            {
+              key: 'billed',
+              label: isAr ? 'إجمالي الفواتير الصافية' : 'Total Net Billed',
+              value: <ObjectNumber value={formatCurrency(financeTotals.billed, organization.currency, language)} size="lg" />,
+              hint: `${scopedInvoices.length} ${isAr ? 'فاتورة' : 'invoices'}`,
+            },
+            {
+              key: 'collected',
+              label: t.finance.paid,
+              value: <ObjectNumber value={formatCurrency(financeTotals.collected, organization.currency, language)} size="lg" tone="success" />,
+            },
+            {
+              key: 'outstanding',
+              label: t.finance.balance,
+              value: (
+                <ObjectNumber
+                  value={formatCurrency(financeTotals.outstanding, organization.currency, language)}
+                  size="lg"
+                  tone={financeTotals.outstanding > 0 ? 'warning' : 'success'}
+                />
+              ),
+            },
+            {
+              key: 'rate',
+              label: isAr ? 'نسبة التحصيل' : 'Collection Rate',
+              value: <ObjectNumber value={`${financeTotals.collectionRate}%`} size="lg" tone="primary" />,
+            },
+          ]}
+        />
+      }
+    >
 
       <Tabs value={financeTab} onValueChange={(val) => setFinanceTab(val as typeof financeTab)}>
         <TabsList className="no-print">
@@ -383,20 +440,24 @@ export function FinanceView() {
         </TabsContent>
 
         <TabsContent value="journal" className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-5 py-3.5 text-sm">
-            <div className="inline-flex items-center gap-2 text-[var(--success)] font-medium">
-              <CheckCircle2 className="h-4 w-4" />
-              <span>{t.finance.balanced}</span>
-            </div>
-            <div className="flex items-center gap-6 tabular-nums text-xs">
-              <span>
-                {t.finance.debit}: <strong className="text-foreground">{formatCurrency(ledgerCheck.totalDebit, organization.currency, language)}</strong>
-              </span>
-              <span>
-                {t.finance.credit}: <strong className="text-foreground">{formatCurrency(ledgerCheck.totalCredit, organization.currency, language)}</strong>
-              </span>
-            </div>
-          </div>
+          <MessageStrip
+            tone={ledgerCheck.isBalanced ? 'success' : 'danger'}
+            title={t.finance.balanced}
+            action={
+              <div className="flex items-center gap-4 text-xs">
+                <span>
+                  {t.finance.debit}:{' '}
+                  <ObjectNumber value={formatCurrency(ledgerCheck.totalDebit, organization.currency, language)} size="sm" />
+                </span>
+                <span>
+                  {t.finance.credit}:{' '}
+                  <ObjectNumber value={formatCurrency(ledgerCheck.totalCredit, organization.currency, language)} size="sm" />
+                </span>
+              </div>
+            }
+          >
+            {isAr ? 'التحقق التلقائي من توازن القيود المزدوجة في دفتر الأستاذ.' : 'Automated double-entry ledger integrity verification.'}
+          </MessageStrip>
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[720px]">
               <thead>
@@ -780,6 +841,6 @@ export function FinanceView() {
         cancelLabel={t.cancel}
         onConfirm={() => deletingInv && deleteInvoice(deletingInv.id)}
       />
-    </div>
+    </DynamicPage>
   );
 }

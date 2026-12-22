@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUpCircle, Award, BadgeCheck,
+  ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUpCircle, Award, BadgeCheck, Camera,
   FileText, HeartPulse, IdCard, Pencil, Plus, ShieldAlert, ShieldCheck, Stethoscope, Trash2, Users,
 } from 'lucide-react';
 import {
@@ -10,15 +10,23 @@ import {
   NativeSelect, StatusText, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
 } from '@/components/ui/primitives';
 import {
+  MessageStrip,
+  ObjectNumber,
+  ObjectPageFloorplan,
+  ObjectStatus,
+} from '@manara/ui';
+import {
   calculateAttendanceSummary, calculateInvoiceBalance, calculateLetterGrade,
   formatCurrency, formatNumber, getNextGradeLevel, validateUploadFile,
 } from '@manara/domain';
 import { canViewCounselorNotes, type StudentClearance } from '@manara/sis';
 import { useOperationConfirm } from '@/components/erp/operation-confirm-context';
 import { useErp } from '@/components/erp/store';
+import { StudentAvatar } from '@/components/erp/student-avatar';
+import { StudentPhotoEditorDialog, StudentPhotoField } from '@/components/erp/student-photo-studio';
 import { RELATIONSHIP_LABELS, DOC_CATEGORIES, DOC_CATEGORY_LABELS } from '@/components/erp/views/admissions/admission-labels';
 import { useGenerateStudentIdCard, useSis } from '../hooks/use-sis-store';
-import { OfficialTranscriptDialog, StudentIdCardDialog } from './student-printables';
+import { LeavingCertificateDialog, OfficialTranscriptDialog, StudentIdCardDialog } from './student-printables';
 
 export function Student360Page({
   studentId,
@@ -34,9 +42,10 @@ export function Student360Page({
     updateStudent, transferStudent, promoteStudent, linkGuardianToStudent, unlinkGuardianFromStudent, addGuardian,
   } = useErp();
   const {
-    getStudent360, recordBehavior, updateBehaviorStatus, addCounselorNote,
+    getStudent360, recordBehavior, updateBehaviorStatus, addCounselorNote, deleteCounselorNote,
     upsertHealthProfile, addVaccination, toggleVaccinationVerified, logClinicVisit,
-    addStudentDocument, verifyStudentDocument, deleteStudentDocument, updateClearance, addTransferLog,
+    addStudentDocument, verifyStudentDocument, deleteStudentDocument, updateClearance, recordTransfer,
+    getLeavingCertificate,
   } = useSis();
   const { confirmOperation } = useOperationConfirm();
 
@@ -45,6 +54,7 @@ export function Student360Page({
 
   const [idCardOpen, setIdCardOpen] = React.useState(false);
   const [transcriptOpen, setTranscriptOpen] = React.useState(false);
+  const [leavingCertOpen, setLeavingCertOpen] = React.useState(false);
   const [transferOpen, setTransferOpen] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
   const [behaviorOpen, setBehaviorOpen] = React.useState(false);
@@ -54,10 +64,12 @@ export function Student360Page({
   const [vacOpen, setVacOpen] = React.useState(false);
   const [docOpen, setDocOpen] = React.useState(false);
   const [linkGuardianOpen, setLinkGuardianOpen] = React.useState(false);
+  const [photoEditorOpen, setPhotoEditorOpen] = React.useState(false);
 
   const [transferForm, setTransferForm] = React.useState({ branchId: '', section: '', reason: '' });
   const [editForm, setEditForm] = React.useState({
     nameAr: '', nameEn: '', gradeLevel: '', section: '', status: 'active' as 'active' | 'inactive' | 'graduated' | 'transferred', busRoute: '',
+    photoUrl: undefined as string | undefined,
   });
   const [behForm, setBehForm] = React.useState({
     kind: 'merit' as 'merit' | 'incident',
@@ -173,6 +185,7 @@ export function Student360Page({
       section: student.section,
       status: student.status,
       busRoute: student.busRoute || '',
+      photoUrl: student.photoUrl,
     });
     setEditOpen(true);
   };
@@ -215,14 +228,58 @@ export function Student360Page({
     }));
   };
 
+  const studentDisplayName = language === 'ar' ? student.nameAr : student.nameEn;
+  const branchDisplayName = branch ? (language === 'ar' ? branch.nameAr : branch.nameEn) : student.branchId;
+  const subtitleParts = [
+    student.studentNo,
+    branchDisplayName,
+    `${student.gradeLevel} (${student.section})`,
+    student.busRoute ? `${language === 'ar' ? 'مسار النقل:' : 'Bus:'} ${student.busRoute}` : null,
+  ].filter(Boolean);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <Button variant="outline" size="sm" onClick={onBack}>
-          {language === 'ar' ? <ArrowRight className="h-3.5 w-3.5" /> : <ArrowLeft className="h-3.5 w-3.5" />}
-          <span>{language === 'ar' ? 'العودة لدليل الطلاب' : 'Back to Directory'}</span>
-        </Button>
-        <div className="flex flex-wrap items-center gap-2">
+    <ObjectPageFloorplan
+      language={language}
+      breadcrumbs={[
+        { label: t.navGroups.sis },
+        { label: t.students.title, onClick: onBack },
+        { label: student.studentNo },
+      ]}
+      title={studentDisplayName}
+      subtitle={subtitleParts.join(' · ')}
+      status={
+        <ObjectStatus
+          inverted
+          tone={student.status === 'active' ? 'success' : student.status === 'graduated' ? 'primary' : 'warning'}
+          label={t.students[student.status]}
+        />
+      }
+      avatar={
+        <button
+          type="button"
+          onClick={() => setPhotoEditorOpen(true)}
+          aria-label={language === 'ar' ? 'تحديث صورة الطالب' : 'Update student photo'}
+          className="group relative shrink-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 cursor-pointer"
+        >
+          <StudentAvatar
+            name={studentDisplayName}
+            photoUrl={student.photoUrl}
+            size="xl"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center rounded-lg bg-slate-950/55 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 no-print"
+          >
+            <Camera className="h-4 w-4" />
+          </span>
+        </button>
+      }
+      actions={
+        <>
+          <Button variant="outline" size="sm" onClick={onBack}>
+            {language === 'ar' ? <ArrowRight className="h-3.5 w-3.5" /> : <ArrowLeft className="h-3.5 w-3.5" />}
+            <span>{language === 'ar' ? 'العودة لدليل الطلاب' : 'Back to Directory'}</span>
+          </Button>
           <Button variant="outline" size="sm" onClick={() => setIdCardOpen(true)}>
             <IdCard className="h-3.5 w-3.5" />
             <span>{language === 'ar' ? 'بطاقة الطالب' : 'Student ID Card'}</span>
@@ -230,6 +287,10 @@ export function Student360Page({
           <Button variant="outline" size="sm" onClick={() => setTranscriptOpen(true)}>
             <FileText className="h-3.5 w-3.5" />
             <span>{language === 'ar' ? 'كشف الدرجات الرسمي' : 'Official Transcript'}</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setLeavingCertOpen(true)}>
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>{language === 'ar' ? 'شهادة المغادرة' : 'Leaving Certificate'}</span>
           </Button>
           <Button variant="outline" size="sm" onClick={openTransfer}>
             <ArrowRightLeft className="h-3.5 w-3.5" />
@@ -257,76 +318,61 @@ export function Student360Page({
             <Pencil className="h-3.5 w-3.5" />
             <span>{t.edit}</span>
           </Button>
-        </div>
-      </div>
-
-      <Card>
-        <CardContent className="p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-start gap-4 min-w-0">
-            <div className="h-14 w-14 rounded-lg border border-border bg-primary/10 text-primary flex items-center justify-center text-base font-semibold shrink-0">
-              {(language === 'ar' ? student.nameAr : student.nameEn).split(' ').slice(0, 2).map((w) => w[0]).join('')}
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-lg font-semibold text-foreground">{language === 'ar' ? student.nameAr : student.nameEn}</h1>
-                <StatusText
-                  tone={student.status === 'active' ? 'success' : student.status === 'graduated' ? 'primary' : 'warning'}
-                  label={t.students[student.status]}
-                />
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span dir="ltr" className="font-mono text-foreground">{student.studentNo}</span>
-                <span>·</span>
-                <span>{branch ? (language === 'ar' ? branch.nameAr : branch.nameEn) : student.branchId}</span>
-                <span>·</span>
-                <span dir="ltr">{student.gradeLevel} ({student.section})</span>
-                {student.busRoute ? (
-                  <>
-                    <span>·</span>
-                    <span>
-                      {language === 'ar' ? 'مسار النقل:' : 'Bus:'}{' '}
-                      <span dir="ltr" className="font-mono">{student.busRoute}</span>
-                    </span>
-                  </>
-                ) : null}
-              </div>
-              {hasAllergyAlert ? (
-                <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--danger)] pt-0.5">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {language === 'ar'
-                      ? `تنبيه طبي: ${bundle.healthProfile?.allergiesAr || bundle.healthProfile?.allergiesEn}`
-                      : `Medical Alert: ${bundle.healthProfile?.allergiesEn}`}
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
-            <div className="rounded-md border border-border px-3.5 py-2.5">
-              <div className="text-[11px] text-muted-foreground">{t.students.gpa}</div>
-              <div className="text-base font-semibold tabular-nums mt-0.5">{formatNumber(bundle.transcript.cumulativeGpa, language, 2)}</div>
-            </div>
-            <div className="rounded-md border border-border px-3.5 py-2.5">
-              <div className="text-[11px] text-muted-foreground">{t.students.attendance}</div>
-              <div className="text-base font-semibold tabular-nums mt-0.5">{formatNumber(student.attendanceRate, language, 1)}%</div>
-            </div>
-            <div className="rounded-md border border-border px-3.5 py-2.5">
-              <div className="text-[11px] text-muted-foreground">{language === 'ar' ? 'نقاط السلوك' : 'Behavior Points'}</div>
-              <div dir="ltr" className="text-base font-semibold tabular-nums mt-0.5 text-start">
-                {bundle.behaviorSummary.netPoints >= 0 ? `+${bundle.behaviorSummary.netPoints}` : bundle.behaviorSummary.netPoints}
-              </div>
-            </div>
-            <div className="rounded-md border border-border px-3.5 py-2.5">
-              <div className="text-[11px] text-muted-foreground">{t.finance.balance}</div>
-              <div className="text-base font-semibold tabular-nums mt-0.5">
-                {formatCurrency(outstandingBalance, organization.currency, language)}
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        </>
+      }
+      headerFacets={[
+        {
+          key: 'gpa',
+          label: t.students.gpa,
+          value: <ObjectNumber value={formatNumber(bundle.transcript.cumulativeGpa, language, 2)} size="lg" />,
+        },
+        {
+          key: 'attendance',
+          label: t.students.attendance,
+          value: (
+            <ObjectNumber
+              value={`${formatNumber(student.attendanceRate, language, 1)}%`}
+              size="lg"
+              tone={student.attendanceRate >= 90 ? 'success' : 'warning'}
+            />
+          ),
+        },
+        {
+          key: 'behavior',
+          label: language === 'ar' ? 'نقاط السلوك' : 'Behavior Points',
+          value: (
+            <ObjectNumber
+              value={bundle.behaviorSummary.netPoints >= 0 ? `+${bundle.behaviorSummary.netPoints}` : bundle.behaviorSummary.netPoints}
+              size="lg"
+              tone={bundle.behaviorSummary.netPoints >= 0 ? 'primary' : 'danger'}
+            />
+          ),
+        },
+        {
+          key: 'balance',
+          label: t.finance.balance,
+          value: (
+            <ObjectNumber
+              value={formatCurrency(outstandingBalance, organization.currency, language)}
+              size="lg"
+              tone={outstandingBalance > 0 ? 'warning' : 'success'}
+            />
+          ),
+        },
+      ]}
+      messageStrip={
+        hasAllergyAlert ? (
+          <MessageStrip
+            tone="danger"
+            title={language === 'ar' ? 'تنبيه طبي:' : 'Medical Alert:'}
+          >
+            {language === 'ar'
+              ? bundle.healthProfile?.allergiesAr || bundle.healthProfile?.allergiesEn
+              : bundle.healthProfile?.allergiesEn}
+          </MessageStrip>
+        ) : undefined
+      }
+    >
 
       <Tabs defaultValue="overview">
         <TabsList>
@@ -619,9 +665,30 @@ export function Student360Page({
                   <div key={note.id} className="rounded-md border border-border p-3.5 text-sm space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-foreground">{language === 'ar' ? note.titleAr : note.titleEn}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {note.confidential ? (language === 'ar' ? 'سري' : 'Confidential') : (language === 'ar' ? 'توجيه عام' : 'Advisory')} · <span dir="ltr">{note.createdAt}</span>
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {note.confidential ? (language === 'ar' ? 'سري' : 'Confidential') : (language === 'ar' ? 'توجيه عام' : 'Advisory')} · <span dir="ltr">{note.createdAt}</span>
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-destructive"
+                          aria-label={t.delete}
+                          onClick={() =>
+                            confirmOperation({
+                              title: language === 'ar' ? 'تأكيد حذف الملاحظة الإرشادية' : 'Confirm Counselor Note Deletion',
+                              description: language === 'ar'
+                                ? `حذف الملاحظة "${note.titleAr}" نهائياً؟`
+                                : `Delete counselor note "${note.titleEn}"?`,
+                              confirmLabel: t.delete,
+                              destructive: true,
+                              onConfirm: () => deleteCounselorNote(note.id),
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
                     <p className="text-xs text-muted-foreground">{note.summary}</p>
                   </div>
@@ -941,6 +1008,22 @@ export function Student360Page({
 
       <StudentIdCardDialog open={idCardOpen} onOpenChange={setIdCardOpen} payload={idCardPayload} />
       <OfficialTranscriptDialog open={transcriptOpen} onOpenChange={setTranscriptOpen} transcript={bundle.transcript} />
+      <LeavingCertificateDialog
+        open={leavingCertOpen}
+        onOpenChange={setLeavingCertOpen}
+        certificate={leavingCertOpen ? getLeavingCertificate(student.id) : null}
+      />
+      <StudentPhotoEditorDialog
+        open={photoEditorOpen}
+        onOpenChange={setPhotoEditorOpen}
+        studentName={language === 'ar' ? student.nameAr : student.nameEn}
+        gender={student.gender}
+        currentPhotoUrl={student.photoUrl}
+        language={language}
+        onSave={async (nextPhotoUrl) => {
+          await updateStudent(student.id, { photoUrl: nextPhotoUrl });
+        }}
+      />
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent title={language === 'ar' ? 'تعديل ملف الطالب' : 'Edit Student Profile'}>
@@ -962,6 +1045,13 @@ export function Student360Page({
             }}
             className="space-y-4"
           >
+            <StudentPhotoField
+              name={language === 'ar' ? editForm.nameAr || editForm.nameEn : editForm.nameEn || editForm.nameAr}
+              gender={student.gender}
+              photoUrl={editForm.photoUrl}
+              language={language}
+              onChange={(nextUrl) => setEditForm((p) => ({ ...p, photoUrl: nextUrl }))}
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{t.students.nameAr}</Label><Input value={editForm.nameAr} onChange={(e) => setEditForm((p) => ({ ...p, nameAr: e.target.value }))} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={editForm.nameEn} onChange={(e) => setEditForm((p) => ({ ...p, nameEn: e.target.value }))} required /></div>
@@ -999,16 +1089,13 @@ export function Student360Page({
                 confirmLabel: language === 'ar' ? 'تأكيد النقل' : 'Confirm Transfer',
                 destructive: false,
                 onConfirm: async () => {
-                  await transferStudent(student.id, transferForm.branchId, transferForm.section || student.section);
-                  addTransferLog({
+                  const targetSection = transferForm.section.trim() || student.section;
+                  await transferStudent(student.id, transferForm.branchId, targetSection);
+                  await recordTransfer({
                     studentId: student.id,
-                    fromBranchId: student.branchId,
                     toBranchId: transferForm.branchId,
-                    fromSection: student.section,
-                    toSection: transferForm.section || student.section,
-                    reason: transferForm.reason || 'Branch transfer',
-                    transferDate: new Date().toISOString().slice(0, 10),
-                    approvedBy: 'Administration',
+                    toSection: targetSection,
+                    reason: transferForm.reason.trim() || 'Branch transfer',
                   });
                   setTransferOpen(false);
                 },
@@ -1407,6 +1494,6 @@ export function Student360Page({
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </ObjectPageFloorplan>
   );
 }

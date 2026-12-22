@@ -84,4 +84,5 @@ test('ErpKernel enforces dependency prerequisites, core-lock, and dependent disa
     payload: { id: 'stu-1' },
   });
   assert.equal(hookRan, true);
+  assert.throws(() => kernel.registerManifest(coreMod), KernelLifecycleError);
 });

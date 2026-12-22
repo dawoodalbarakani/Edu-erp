@@ -367,7 +367,8 @@ export function DocumentsPage() {
   ], [branchMap, grades, guardians, healthProfiles, language, organization.academicYear, t]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <SisSubnav />
       <PageHeader
         title={language === 'ar' ? 'خزنة الوثائق، إخلاء الطرف، والشهادات والبطاقات' : 'Student Vault, Clearance, Transcripts & ID Cards'}
         subtitle={language === 'ar' ? 'مراجعة وثائق الطلاب، التحقق الآلي من براءة الذمة المالية، وإصدار السجلات الأكاديمية وبطاقات الهوية' : 'Verify student vault documents, enforce multi-department clearance gates, and print bilingual transcripts & ID cards'}
@@ -378,8 +379,6 @@ export function DocumentsPage() {
           </Button>
         }
       />
-
-      <SisSubnav />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiTile label={language === 'ar' ? 'إجمالي مستندات الطلاب' : 'Vault Documents'} value={String(scopedDocs.length)} icon={FileCheck2} />

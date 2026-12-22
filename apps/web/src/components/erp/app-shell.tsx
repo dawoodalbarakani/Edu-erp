@@ -3,11 +3,12 @@
 import * as React from 'react';
 import { Command } from 'cmdk';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
+import { useNavigate } from 'react-router-dom';
 import {
-  Activity, AlertTriangle, BarChart3, Bell, Blocks, BookOpen, Building2, Bus, CalendarCheck2, ChevronRight, Download,
-  FileCheck2, FileText, GitBranch, Globe, GraduationCap, HeartPulse, KeyRound, LayoutDashboard, Menu, MessageSquare,
+  Activity, AlertTriangle, ArrowRightLeft, BarChart3, Bell, Blocks, BookOpen, Building2, Bus, CalendarCheck2, ChevronRight, Download,
+  FileCheck2, FileText, GitBranch, Globe, GraduationCap, HeartPulse, KeyRound, Layers, LayoutDashboard, LogIn, Menu, MessageSquare,
   Moon, PanelLeftClose, PanelLeftOpen, Printer, RefreshCw, RotateCcw, Search, Settings, ShieldAlert, ShieldCheck, Sliders, Sun,
-  UserPlus, Users, Wallet, X,
+  UserCog, UserPlus, Users, Wallet, X,
 } from 'lucide-react';
 import { erpApi, type NotificationDto } from '@manara/api-client';
 import { Button, ConfirmDialog, Label, NativeSelect, StatusText } from '@/components/ui/primitives';
@@ -16,6 +17,7 @@ import type { NavSectionId, SystemRole } from '@/lib/erp/types';
 import { useCore } from '@/modules/core/hooks/use-core-store';
 import { useErp } from './store';
 import { useAuth } from '@/modules/auth/auth-provider';
+import { AccountSecurityDialog } from '@/modules/auth/account-security-dialog';
 
 type NavGroupKey = 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'core' | 'portals';
 
@@ -29,6 +31,7 @@ const SECTION_ICONS: Record<NavSectionId, React.ComponentType<{ className?: stri
   sis_behavior: ShieldAlert,
   sis_health: HeartPulse,
   sis_documents: FileCheck2,
+  sis_transfers: ArrowRightLeft,
   admissions: UserPlus,
   academics: BookOpen,
   attendance: CalendarCheck2,
@@ -45,6 +48,8 @@ const SECTION_ICONS: Record<NavSectionId, React.ComponentType<{ className?: stri
   core_observability: Activity,
   portals: ShieldCheck,
   reports: BarChart3,
+  object_page: Layers,
+  analytics_grades: BarChart3,
   settings: Settings,
 };
 
@@ -60,8 +65,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { navigation, isModuleEnabled, getTranslationOverride, approvalRequests } = useCore();
   const { user, isAuthenticated, logout } = useAuth();
 
+  const routerNavigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const [securityDialogOpen, setSecurityDialogOpen] = React.useState(false);
   const mobileMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
+  const lastCommandTriggerRef = React.useRef<HTMLElement | null>(null);
+  const wasCommandOpenRef = React.useRef(false);
+  const openCommandPalette = React.useCallback((trigger?: HTMLElement | null) => {
+    lastCommandTriggerRef.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setCommandOpen(true);
+  }, [setCommandOpen]);
   const [confirmResetOpen, setConfirmResetOpen] = React.useState(false);
   const [liveNotifications, setLiveNotifications] = React.useState<NotificationDto[] | null>(null);
   const [notificationsLoading, setNotificationsLoading] = React.useState(false);
@@ -115,6 +128,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       triggerEl?.focus();
     };
   }, [mobileMenuOpen]);
+
+  React.useEffect(() => {
+    const handleCommandShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (commandOpen) setCommandOpen(false);
+        else openCommandPalette();
+        return;
+      }
+      if (event.key === 'Escape' && commandOpen) {
+        event.preventDefault();
+        setCommandOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleCommandShortcut);
+    return () => window.removeEventListener('keydown', handleCommandShortcut);
+  }, [commandOpen, openCommandPalette, setCommandOpen]);
+
+  React.useEffect(() => {
+    if (!commandOpen && wasCommandOpenRef.current) {
+      lastCommandTriggerRef.current?.focus();
+      lastCommandTriggerRef.current = null;
+    }
+    wasCommandOpenRef.current = commandOpen;
+  }, [commandOpen]);
 
   const usingLiveNotifications = notificationsSource === 'live' && liveNotifications !== null;
   const unreadLiveNotifications = React.useMemo(
@@ -212,6 +250,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setSelectedStudent360Id(null);
     setActiveSection(section);
     setMobileMenuOpen(false);
+    lastCommandTriggerRef.current = null;
     setCommandOpen(false);
   };
 
@@ -227,14 +266,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
         </button>
-        <button type="button" data-mobile-nav-close onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-1 text-muted-foreground hover:bg-muted" aria-label={language === 'ar' ? 'إغلاق القائمة' : 'Close menu'}>
+        <button type="button" data-mobile-nav-close onClick={() => setMobileMenuOpen(false)} className="lg:hidden rounded-md p-2.5 text-muted-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'إغلاق القائمة' : 'Close menu'}>
           <X className="h-4 w-4" />
         </button>
       </div>
-      <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4">
+      <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3">
         {visibleGroups.map((group) => (
           <div key={group.groupKey}>
-            {!collapsed ? <div className="px-2.5 pb-1.5 text-[11px] font-medium text-muted-foreground">{t.navGroups[group.groupKey]}</div> : null}
+            {!collapsed ? <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/85">{t.navGroups[group.groupKey]}</div> : null}
             <div className="space-y-0.5">
               {group.items.map(({ id, icon: Icon, label }) => {
                 const isActive = activeSection === id;
@@ -246,12 +285,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     title={collapsed ? label : undefined}
                     aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors cursor-pointer',
-                      collapsed && 'justify-center px-0',
-                      isActive ? 'bg-accent text-accent-foreground font-medium' : 'text-sidebar-foreground hover:bg-sidebar-accent'
+                      'group flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150 cursor-pointer',
+                      collapsed && 'justify-center px-0 py-2',
+                      isActive
+                        ? 'bg-accent text-accent-foreground font-semibold'
+                        : 'text-sidebar-foreground/85 hover:bg-sidebar-accent hover:text-foreground'
                     )}
                   >
-                    <Icon className="h-4 w-4 shrink-0" />
+                    <Icon
+                      className={cn(
+                        'h-4 w-4 shrink-0 transition-colors',
+                        isActive ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
+                      )}
+                    />
                     {!collapsed ? (
                       <span className="truncate flex-1 text-start">{label}</span>
                     ) : null}
@@ -281,15 +327,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const mainFrameClass =
     pageFrame === 'editorial'
-      ? 'flex-1 px-5 sm:px-8 py-6 max-w-5xl w-full mx-auto lg:my-4 lg:rounded-xl lg:border lg:border-border lg:bg-card/50'
+      ? 'flex-1 px-5 sm:px-8 py-6 pb-24 md:pb-6 max-w-5xl w-full mx-auto lg:my-4 lg:rounded-xl lg:border lg:border-border lg:bg-card/50'
       : pageFrame === 'dense-grid'
-        ? 'flex-1 px-3 sm:px-4 py-4 max-w-full w-full mx-auto'
-        : 'flex-1 px-4 sm:px-6 py-6 max-w-[1440px] w-full mx-auto';
+        ? 'flex-1 px-3 sm:px-4 py-4 pb-24 md:pb-4 max-w-full w-full mx-auto'
+        : 'flex-1 px-4 sm:px-6 py-6 pb-24 md:pb-6 max-w-[1440px] w-full mx-auto';
 
   return (
     <div className="min-h-screen flex bg-background text-foreground" data-shell-layout={shellLayout}>
       {isSidebarVisible ? (
-        <aside className={cn('hidden lg:block shrink-0 border-e border-sidebar-border sticky top-0 h-screen transition-[width] duration-200 no-print', isSidebarCollapsed ? 'w-16' : 'w-64')}>
+        <aside className={cn('hidden lg:block shrink-0 border-e border-sidebar-border/90 sticky top-0 h-screen transition-[width] duration-200 no-print', isSidebarCollapsed ? 'w-16' : 'w-60')}>
           {renderSidebarNav(isSidebarCollapsed, shellLayout === 'classic-sidebar')}
         </aside>
       ) : null}
@@ -302,10 +348,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm no-print">
-          <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <button ref={mobileMenuTriggerRef} type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden rounded-md p-2 text-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'فتح قائمة التنقل' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation">
+        <header className="sticky top-0 z-30 border-b border-border/80 bg-card/90 backdrop-blur-md no-print">
+          <div className="h-14 px-3 sm:px-6 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1 sm:gap-3 min-w-0 flex-1">
+              <button ref={mobileMenuTriggerRef} type="button" onClick={() => setMobileMenuOpen(true)} className="lg:hidden inline-flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-md text-foreground hover:bg-muted cursor-pointer" aria-label={language === 'ar' ? 'فتح قائمة التنقل' : 'Open navigation menu'} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation">
                 <Menu className="h-4 w-4" />
               </button>
               {shellLayout === 'top-menubar' ? (
@@ -317,33 +363,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="hidden md:flex items-center gap-1.5 text-sm min-w-0">
                 {shellLayout !== 'top-menubar' ? <span className="text-muted-foreground truncate">{brandLabel}</span> : null}
                 <ChevronRight className="h-3.5 w-3.5 text-muted-foreground rtl:rotate-180 shrink-0" />
-                <span className="font-medium text-foreground truncate">{getSectionLabel(activeSection)}</span>
+                <span className="hidden lg:inline text-muted-foreground truncate">{t.navGroups[activeGroupKey]}</span>
+                <ChevronRight className="hidden lg:inline h-3.5 w-3.5 text-muted-foreground rtl:rotate-180 shrink-0" />
+                <span className="font-semibold text-foreground truncate">{getSectionLabel(activeSection)}</span>
               </div>
-              <div className="w-[140px] sm:w-[190px]">
-                <NativeSelect aria-label={t.branch} value={selectedBranchId} onChange={(e) => setSelectedBranchId(e.target.value)} className="h-8 text-xs">
+              <div className="min-w-0 flex-1 max-w-[162px] sm:flex-none sm:w-[190px]">
+                <NativeSelect aria-label={t.branch} value={selectedBranchId} onChange={(e) => setSelectedBranchId(e.target.value)} className="h-[40px] sm:h-8 px-2 sm:px-3 text-[11px] sm:text-xs">
                   <option value="all">{t.allBranches}</option>
                   {branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}
                 </NativeSelect>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button type="button" onClick={() => setCommandOpen(true)} className="hidden xl:flex items-center gap-2 h-8 w-56 rounded-md border border-input bg-background px-2.5 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
+            <div className="flex items-center gap-0.5 sm:gap-1.5 shrink-0">
+              <button type="button" onClick={(e) => openCommandPalette(e.currentTarget)} className="hidden xl:flex items-center gap-2 h-8 w-56 rounded-md border border-border bg-muted/45 px-2.5 text-xs text-muted-foreground hover:bg-muted/75 hover:text-foreground transition-colors cursor-pointer">
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">{t.searchPlaceholder}</span>
               </button>
-              <Button variant="ghost" size="icon" className="xl:hidden h-8 w-8" onClick={() => setCommandOpen(true)} aria-label={language === 'ar' ? 'بحث' : 'Search'}><Search className="h-4 w-4" /></Button>
-              <Button variant="outline" size="sm" className="h-8 px-2.5 text-xs" onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')} data-testid="lang-switch">
+              <Button variant="ghost" size="icon" className="xl:hidden h-[40px] w-[40px] sm:h-8 sm:w-8" onClick={(e) => openCommandPalette(e.currentTarget)} aria-label={language === 'ar' ? 'بحث' : 'Search'}><Search className="h-4 w-4" /></Button>
+              <Button variant="outline" size="sm" className="h-[40px] min-w-[40px] sm:h-8 px-1.5 sm:px-2.5 text-xs" onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')} data-testid="lang-switch">
                 <Globe className="h-3.5 w-3.5" />
                 <span>{t.languageSwitch}</span>
               </Button>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => updateTheme({ mode: theme.mode === 'dark' ? 'light' : 'dark' })} aria-label={theme.mode === 'dark' ? t.lightMode : t.darkMode} data-testid="theme-toggle">
+              <Button variant="ghost" size="icon" className="h-[40px] w-[40px] sm:h-8 sm:w-8" onClick={() => updateTheme({ mode: theme.mode === 'dark' ? 'light' : 'dark' })} aria-label={theme.mode === 'dark' ? t.lightMode : t.darkMode} data-testid="theme-toggle">
                 {theme.mode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
               <PopoverPrimitive.Root>
                 <PopoverPrimitive.Trigger asChild>
-                  <button type="button" className="relative inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground hover:bg-muted transition-colors cursor-pointer" aria-label={t.notifications} data-testid="alerts-trigger">
+                  <button type="button" className="relative inline-flex h-[40px] w-[40px] sm:h-8 sm:w-8 items-center justify-center rounded-md text-foreground hover:bg-muted transition-colors cursor-pointer" aria-label={t.notifications} data-testid="alerts-trigger">
                     <Bell className="h-4 w-4" />
-                    {unreadCount > 0 ? <span className="absolute top-1 end-1 h-2 w-2 rounded-full bg-destructive" /> : null}
+                    {unreadCount > 0 ? <span className="absolute top-1.5 end-1.5 h-2 w-2 rounded-[2px] bg-destructive" /> : null}
                   </button>
                 </PopoverPrimitive.Trigger>
                 <PopoverPrimitive.Portal>
@@ -436,7 +484,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </PopoverPrimitive.Root>
               <PopoverPrimitive.Root>
                 <PopoverPrimitive.Trigger asChild>
-                  <button type="button" className="flex items-center gap-2 rounded-md border border-border bg-card ps-1.5 pe-2.5 py-1 hover:bg-muted transition-colors cursor-pointer" data-testid="profile-menu-trigger">
+                  <button type="button" aria-label={language === 'ar' ? 'قائمة الحساب والدور' : 'Account & role menu'} className="inline-flex h-[40px] w-[40px] sm:h-8 sm:w-auto items-center justify-center gap-2 rounded-md border border-border bg-card sm:ps-1.5 sm:pe-2.5 hover:bg-muted transition-colors cursor-pointer" data-testid="profile-menu-trigger">
                     <img src="/images/avatar-director.jpg" alt="Executive Director" className="h-6 w-6 rounded-full object-cover" />
                     <span className="hidden sm:inline text-xs font-medium text-foreground max-w-[120px] truncate">
                       {activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq')}
@@ -462,7 +510,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         ))}
                       </NativeSelect>
                     </div>) : null}
-                    {isAuthenticated ? <Button variant="outline" size="sm" className="w-full" onClick={() => void logout()}>{language === 'ar' ? 'تسجيل الخروج' : 'Sign out'}</Button> : null}
+                    <div className="space-y-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full justify-start"
+                        onClick={() => setSecurityDialogOpen(true)}
+                        data-testid="open-account-security"
+                      >
+                        <UserCog className="h-3.5 w-3.5" />
+                        <span>{language === 'ar' ? 'الحساب والأمان' : 'Account & Security'}</span>
+                      </Button>
+                      {!isAuthenticated ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="w-full justify-start"
+                          onClick={() => routerNavigate('/login')}
+                          data-testid="open-login-route"
+                        >
+                          <LogIn className="h-3.5 w-3.5" />
+                          <span>{language === 'ar' ? 'صفحة تسجيل الدخول' : 'Sign in page'}</span>
+                        </Button>
+                      ) : (
+                        <Button variant="outline" size="sm" className="w-full" onClick={() => void logout()}>
+                          {language === 'ar' ? 'تسجيل الخروج' : 'Sign out'}
+                        </Button>
+                      )}
+                    </div>
                     <div className="space-y-1.5 pt-1 border-t border-border">
                       <Button variant="outline" size="sm" className="w-full justify-start" onClick={exportDataJson}>
                         <Download className="h-3.5 w-3.5" />
@@ -532,7 +607,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="flex items-center border-b border-border px-3">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
                 <Command.Input autoFocus placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
-                <button type="button" onClick={() => setCommandOpen(false)} aria-label={language === 'ar' ? 'إغلاق البحث' : 'Close search'} className="rounded p-1 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setCommandOpen(false)} aria-label={language === 'ar' ? 'إغلاق البحث' : 'Close search'} className="rounded p-2 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
               <Command.List className="max-h-80 overflow-y-auto p-2">
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">{t.commandEmpty}</Command.Empty>
@@ -553,6 +628,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         onSelect={() => {
                           openStudent360(s.id);
                           setMobileMenuOpen(false);
+                          lastCommandTriggerRef.current = null;
                           setCommandOpen(false);
                         }}
                         className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-sm text-foreground cursor-pointer aria-selected:bg-accent aria-selected:text-accent-foreground"
@@ -567,6 +643,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Command>
           </div>
         </div>
+      ) : null}
+      <nav
+        aria-label={language === 'ar' ? 'التنقل السريع للجوال' : 'Mobile quick navigation'}
+        data-testid="mobile-bottom-nav"
+        className="md:hidden fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)] no-print"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {(
+            [
+              { id: 'dashboard', icon: LayoutDashboard, label: getSectionLabel('dashboard') },
+              { id: 'students', icon: GraduationCap, label: getSectionLabel('students') },
+              { id: 'admissions', icon: UserPlus, label: getSectionLabel('admissions') },
+              { id: 'finance', icon: Wallet, label: getSectionLabel('finance') },
+            ] as const
+          )
+            .filter((item) => canAccess(item.id))
+            .map(({ id, icon: Icon, label }) => {
+              const active = activeSection === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => navigate(id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex flex-col items-center justify-center gap-1 min-h-[48px] text-[10px] font-medium transition-colors cursor-pointer',
+                    active ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <Icon className="h-4.5 w-4.5 shrink-0" />
+                  <span className="truncate max-w-full px-1">{label}</span>
+                </button>
+              );
+            })}
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label={language === 'ar' ? 'القائمة' : 'Menu'}
+            className="flex flex-col items-center justify-center gap-1 min-h-[48px] text-[10px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
+            <Menu className="h-4.5 w-4.5 shrink-0" />
+            <span className="truncate max-w-full px-1">{language === 'ar' ? 'القائمة' : 'Menu'}</span>
+          </button>
+        </div>
+      </nav>
+      {securityDialogOpen ? (
+        <AccountSecurityDialog
+          open={securityDialogOpen}
+          onOpenChange={setSecurityDialogOpen}
+        />
       ) : null}
       <ConfirmDialog
         open={confirmResetOpen}

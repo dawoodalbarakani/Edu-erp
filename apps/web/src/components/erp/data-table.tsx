@@ -1,8 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Search } from 'lucide-react';
-import { Button, Input } from '@/components/ui/primitives';
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Search, X } from 'lucide-react';
+import { Button, IllustratedMessage, Input } from '@manara/ui';
 import { buildCsvExport } from '@/lib/erp/domain';
 import { cn } from '@/lib/utils';
 import { useErp } from './store';
@@ -18,12 +18,23 @@ export interface DataColumn<T> {
 }
 
 export function DataTable<T extends { id: string }>({
-  data, columns, searchPlaceholder, searchAccessor, onRowClick, toolbarRight, exportFilename, pageSize = 8,
+  data,
+  columns,
+  searchPlaceholder,
+  searchAccessor,
+  externalQuery,
+  hideSearchInput = false,
+  onRowClick,
+  toolbarRight,
+  exportFilename,
+  pageSize = 8,
 }: {
   data: T[];
   columns: DataColumn<T>[];
   searchPlaceholder?: string;
   searchAccessor?: (row: T) => string;
+  externalQuery?: string;
+  hideSearchInput?: boolean;
   onRowClick?: (row: T) => void;
   toolbarRight?: React.ReactNode;
   exportFilename?: string;
@@ -35,11 +46,13 @@ export function DataTable<T extends { id: string }>({
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc'>('asc');
   const [page, setPage] = React.useState(0);
 
+  const effectiveQuery = externalQuery !== undefined ? externalQuery : query;
+
   const filtered = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = effectiveQuery.trim().toLowerCase();
     if (!q || !searchAccessor) return data;
     return data.filter((row) => searchAccessor(row).toLowerCase().includes(q));
-  }, [data, query, searchAccessor]);
+  }, [data, effectiveQuery, searchAccessor]);
 
   const sorted = React.useMemo(() => {
     if (!sortCol) return filtered;
@@ -79,20 +92,42 @@ export function DataTable<T extends { id: string }>({
 
   const padY = theme.density === 'compact' ? 'py-2' : 'py-3';
 
+  const showSearch = Boolean(searchAccessor) && !hideSearchInput;
+
   return (
-    <div className="rounded-lg border border-border bg-card overflow-hidden">
-      {(searchAccessor || toolbarRight || exportFilename) ? (
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border px-4 py-3 no-print">
-          {searchAccessor ? (
+    <div className="rounded-xl border border-border bg-card shadow-[var(--shadow-surface)] overflow-hidden">
+      {(showSearch || toolbarRight || exportFilename) ? (
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border/80 px-5 py-3 no-print bg-[var(--surface-subtle)]/55">
+          {showSearch ? (
             <div className="relative w-full sm:max-w-xs">
               <Search className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-2.5 h-4 w-4 text-muted-foreground" />
-              <Input value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} placeholder={searchPlaceholder} className="ps-8" />
+              <Input
+                value={query}
+                onChange={(e) => { setQuery(e.target.value); setPage(0); }}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder || (language === 'ar' ? 'بحث في الجدول' : 'Search table')}
+                className="ps-8 pe-9 h-8 text-xs"
+              />
+              {query.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => { setQuery(''); setPage(0); }}
+                  aria-label={language === 'ar' ? 'مسح البحث' : 'Clear search'}
+                  className="absolute top-1/2 -translate-y-1/2 end-1.5 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
-          ) : <div />}
+          ) : (
+            <div className="text-xs text-muted-foreground tabular-nums">
+              {language === 'ar' ? `${sorted.length} سجل مطابق` : `${sorted.length} matching records`}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             {toolbarRight}
             {exportFilename ? (
-              <Button variant="outline" size="sm" onClick={handleExport}>
+              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExport}>
                 <Download className="h-3.5 w-3.5" />
                 <span>{t.exportCsv}</span>
               </Button>
@@ -103,7 +138,7 @@ export function DataTable<T extends { id: string }>({
       <div className="overflow-x-auto">
         <table className="w-full text-sm border-collapse">
           <thead>
-            <tr className="border-b border-border bg-muted/40">
+            <tr className="border-b border-border/80 bg-[var(--surface-subtle)]/70">
               {columns.map((col) => {
                 const isSorted = sortCol === col.id;
                 const SortIcon = !isSorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
@@ -122,7 +157,27 @@ export function DataTable<T extends { id: string }>({
           </thead>
           <tbody>
             {pageRows.length === 0 ? (
-              <tr><td colSpan={columns.length} className="px-4 py-10 text-center text-sm text-muted-foreground">{t.noData}</td></tr>
+              <tr>
+                <td colSpan={columns.length} className="p-4">
+                  <IllustratedMessage
+                    variant={effectiveQuery.trim().length > 0 ? 'search' : 'empty'}
+                    title={t.noData}
+                    description={
+                      effectiveQuery.trim().length > 0
+                        ? (language === 'ar' ? 'جرب تعديل كلمات البحث أو إزالة الفلاتر لعرض جميع السجلات.' : 'Try adjusting your search keywords or clearing filters.')
+                        : undefined
+                    }
+                    action={
+                      query.trim().length > 0 && externalQuery === undefined ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => { setQuery(''); setPage(0); }}>
+                          {language === 'ar' ? 'إعادة ضبط البحث' : 'Reset search'}
+                        </Button>
+                      ) : undefined
+                    }
+                    className="border-none py-8"
+                  />
+                </td>
+              </tr>
             ) : (
               pageRows.map((row) => (
                 <tr key={row.id} onClick={onRowClick ? () => onRowClick(row) : undefined} className={cn('border-b border-border last:border-b-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-muted/45')}>
@@ -136,13 +191,30 @@ export function DataTable<T extends { id: string }>({
         </table>
       </div>
       {sorted.length > pageSize ? (
-        <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-muted-foreground no-print">
-          <span className="tabular-nums">{safePage * pageSize + 1}–{Math.min(sorted.length, (safePage + 1) * pageSize)} / {sorted.length}</span>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" disabled={safePage === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+        <div className="flex items-center justify-between gap-2 border-t border-border px-4 py-2.5 text-xs text-muted-foreground no-print">
+          <div className="flex items-center gap-3 tabular-nums">
+            <span>{safePage * pageSize + 1}–{Math.min(sorted.length, (safePage + 1) * pageSize)} / {sorted.length}</span>
+            <span>{language === 'ar' ? `صفحة ${safePage + 1} من ${totalPages}` : `Page ${safePage + 1} of ${totalPages}`}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 min-w-9 sm:h-8 sm:min-w-8 px-2"
+              disabled={safePage === 0}
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              aria-label={language === 'ar' ? 'الصفحة السابقة' : 'Previous page'}
+            >
               {language === 'ar' ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
             </Button>
-            <Button variant="outline" size="sm" disabled={safePage >= totalPages - 1} onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9 min-w-9 sm:h-8 sm:min-w-8 px-2"
+              disabled={safePage >= totalPages - 1}
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              aria-label={language === 'ar' ? 'الصفحة التالية' : 'Next page'}
+            >
               {language === 'ar' ? <ChevronLeft className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             </Button>
           </div>

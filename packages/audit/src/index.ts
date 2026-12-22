@@ -45,20 +45,39 @@ const REDACTED_KEYS = new Set([
   'secret',
   'ciphertext',
   'apikey',
+  'api_key',
   'token',
+  'accesstoken',
+  'access_token',
   'refreshtoken',
+  'refresh_token',
+  'resettoken',
+  'mfachallengetoken',
   'mfasecretencrypted',
+  'otp',
+  'passcode',
+  'authorization',
+  'cookie',
+  'privatekey',
 ]);
+
+function redactValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => redactValue(item));
+  }
+  if (value && typeof value === 'object') {
+    return redactSensitiveJson(value as Record<string, unknown>);
+  }
+  return value;
+}
 
 export function redactSensitiveJson(input: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input || {})) {
     if (REDACTED_KEYS.has(k.toLowerCase())) {
       out[k] = '[REDACTED]';
-    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
-      out[k] = redactSensitiveJson(v as Record<string, unknown>);
     } else {
-      out[k] = v;
+      out[k] = redactValue(v);
     }
   }
   return out;

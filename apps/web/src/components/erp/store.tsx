@@ -39,6 +39,9 @@ interface ErpContextValue {
   selectedStudent360Id: string | null;
   setSelectedStudent360Id: (id: string | null) => void;
   openStudent360: (id: string) => void;
+  inspectedObjectRef: { kind: 'branch' | 'po' | 'fee_plan'; id: string } | null;
+  setInspectedObjectRef: (ref: { kind: 'branch' | 'po' | 'fee_plan'; id: string } | null) => void;
+  openObjectInspector: (kind: 'branch' | 'po' | 'fee_plan', id: string) => void;
   selectedBranchId: string;
   setSelectedBranchId: (id: string) => void;
   activeRole: SystemRole;
@@ -84,7 +87,7 @@ interface ErpContextValue {
   markAllAlertsRead: () => void;
   // Organization & Branches
   updateOrganization: (patch: Partial<Omit<OrganizationProfile, 'id'>>) => Promise<void>;
-  addBranch: (input: Omit<Branch, 'id'>) => Promise<void>;
+  addBranch: (input: Omit<Branch, 'id'>) => Promise<string>;
   updateBranch: (id: string, patch: Partial<Omit<Branch, 'id'>>) => Promise<void>;
   deleteBranch: (id: string) => Promise<void>;
   // Students & Guardians
@@ -131,7 +134,7 @@ interface ErpContextValue {
   updateExamSchedule: (id: string, patch: Partial<Omit<ExamScheduleItem, 'id'>>) => Promise<void>;
   deleteExamSchedule: (id: string) => Promise<void>;
   // Finance & Accounting
-  addFeePlan: (input: Omit<FeePlan, 'id'>) => Promise<void>;
+  addFeePlan: (input: Omit<FeePlan, 'id'>) => Promise<string>;
   updateFeePlan: (id: string, patch: Partial<Omit<FeePlan, 'id'>>) => Promise<void>;
   deleteFeePlan: (id: string) => Promise<void>;
   batchGenerateTermInvoices: (planId: string) => Promise<number>;
@@ -159,7 +162,7 @@ interface ErpContextValue {
   addInventoryItem: (input: Omit<InventoryItem, 'id'>) => Promise<void>;
   updateInventoryItem: (id: string, patch: Partial<Omit<InventoryItem, 'id'>>) => Promise<void>;
   deleteInventoryItem: (id: string) => Promise<void>;
-  addPurchaseOrder: (input: Omit<PurchaseOrder, 'id' | 'poNo'>) => Promise<void>;
+  addPurchaseOrder: (input: Omit<PurchaseOrder, 'id' | 'poNo'>) => Promise<string>;
   updatePurchaseOrder: (id: string, patch: Partial<Omit<PurchaseOrder, 'id' | 'poNo'>>) => Promise<void>;
   approvePurchaseOrder: (poId: string) => Promise<void>;
   deletePurchaseOrder: (id: string) => Promise<void>;
@@ -179,32 +182,49 @@ interface ErpContextValue {
 
 const ErpContext = React.createContext<ErpContextValue | null>(null);
 
-function parseInitialRoute(): { section: NavSectionId; studentId: string | null } {
-  if (typeof window === 'undefined') return { section: 'dashboard', studentId: null };
+function parseInitialRoute(): {
+  section: NavSectionId;
+  studentId: string | null;
+  objectRef: { kind: 'branch' | 'po' | 'fee_plan'; id: string } | null;
+} {
+  if (typeof window === 'undefined') return { section: 'dashboard', studentId: null, objectRef: null };
   const clean = window.location.pathname.replace(/\/+$/, '') || '/';
-  if (clean === '/') return { section: 'dashboard', studentId: null };
-  if (clean === '/sis/students') return { section: 'students', studentId: null };
+  if (clean === '/') return { section: 'dashboard', studentId: null, objectRef: null };
+  if (clean === '/sis/students') return { section: 'students', studentId: null, objectRef: null };
   if (clean.startsWith('/sis/students/')) {
     const id = decodeURIComponent(clean.slice('/sis/students/'.length));
-    return { section: 'students', studentId: id || null };
+    return { section: 'students', studentId: id || null, objectRef: null };
   }
-  if (clean === '/sis/guardians') return { section: 'sis_guardians', studentId: null };
-  if (clean === '/sis/behavior') return { section: 'sis_behavior', studentId: null };
-  if (clean === '/sis/health') return { section: 'sis_health', studentId: null };
-  if (clean === '/sis/documents') return { section: 'sis_documents', studentId: null };
-  if (clean === '/core/identity') return { section: 'core_identity', studentId: null };
-  if (clean === '/core/platform') return { section: 'core_platform', studentId: null };
-  if (clean === '/core/config') return { section: 'core_config', studentId: null };
-  if (clean === '/core/workflows') return { section: 'core_workflows', studentId: null };
-  if (clean === '/core/studio') return { section: 'core_studio', studentId: null };
-  if (clean === '/core/observability') return { section: 'core_observability', studentId: null };
+  if (clean === '/sis/guardians') return { section: 'sis_guardians', studentId: null, objectRef: null };
+  if (clean === '/sis/behavior') return { section: 'sis_behavior', studentId: null, objectRef: null };
+  if (clean === '/sis/health') return { section: 'sis_health', studentId: null, objectRef: null };
+  if (clean === '/sis/documents') return { section: 'sis_documents', studentId: null, objectRef: null };
+  if (clean === '/sis/transfers') return { section: 'sis_transfers', studentId: null, objectRef: null };
+  if (clean === '/core/identity') return { section: 'core_identity', studentId: null, objectRef: null };
+  if (clean === '/core/platform') return { section: 'core_platform', studentId: null, objectRef: null };
+  if (clean === '/core/config') return { section: 'core_config', studentId: null, objectRef: null };
+  if (clean === '/core/workflows') return { section: 'core_workflows', studentId: null, objectRef: null };
+  if (clean === '/core/studio') return { section: 'core_studio', studentId: null, objectRef: null };
+  if (clean === '/core/observability') return { section: 'core_observability', studentId: null, objectRef: null };
+  if (clean === '/object-page') {
+    const params = new URLSearchParams(window.location.search);
+    const kind = params.get('kind');
+    const id = params.get('id');
+    const objectRef =
+      id && (kind === 'branch' || kind === 'po' || kind === 'fee_plan')
+        ? { kind: kind as 'branch' | 'po' | 'fee_plan', id }
+        : null;
+    return { section: 'object_page', studentId: null, objectRef };
+  }
   const known: NavSectionId[] = [
     'dashboard', 'organization', 'admissions', 'students', 'academics',
     'attendance', 'exams', 'finance', 'hr', 'operations', 'communication',
-    'portals', 'reports', 'settings',
+    'portals', 'reports', 'object_page', 'settings',
   ];
   const seg = clean.slice(1) as NavSectionId;
-  return known.includes(seg) ? { section: seg, studentId: null } : { section: 'dashboard', studentId: null };
+  return known.includes(seg)
+    ? { section: seg, studentId: null, objectRef: null }
+    : { section: 'dashboard', studentId: null, objectRef: null };
 }
 
 export function ErpProvider({ children, initialRole }: { children: React.ReactNode; initialRole?: SystemRole }) {
@@ -212,6 +232,10 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
   const [theme, setTheme] = React.useState<ThemeSettings>(INITIAL_THEME_SETTINGS);
   const [activeSection, setActiveSection] = React.useState<NavSectionId>(() => parseInitialRoute().section);
   const [selectedStudent360Id, setSelectedStudent360Id] = React.useState<string | null>(() => parseInitialRoute().studentId);
+  const [inspectedObjectRef, setInspectedObjectRef] = React.useState<{
+    kind: 'branch' | 'po' | 'fee_plan';
+    id: string;
+  } | null>(() => parseInitialRoute().objectRef);
   const [selectedBranchId, setSelectedBranchId] = React.useState<string>('all');
   const [activeRole, setActiveRoleState] = React.useState<SystemRole>(initialRole ?? 'super_admin');
   const [readAlertIds, setReadAlertIds] = React.useState<string[]>([]);
@@ -272,6 +296,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     root.dir = language === 'ar' ? 'rtl' : 'ltr';
     root.setAttribute('data-theme-preset', theme.preset);
     root.setAttribute('data-radius', theme.radius);
+    root.setAttribute('data-density', theme.density || 'comfortable');
     root.setAttribute('data-font-scale', theme.fontScale || 'md');
     root.setAttribute('data-page-frame', theme.pageFrame || 'fluid');
     const customHex = theme.customPrimaryHex?.trim() || '';
@@ -296,17 +321,6 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
       // ignore quota error
     }
   }, [activeRole, language, readAlertIds, theme]);
-
-  React.useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setCommandOpen((open) => !open);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   // Hydrate ERP dataset safely after mount (zero SSR mismatch)
   React.useEffect(() => {
@@ -409,6 +423,10 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     setSelectedStudent360Id(id);
     setActiveSection('students');
   }, []);
+  const openObjectInspector = React.useCallback((kind: 'branch' | 'po' | 'fee_plan', id: string) => {
+    setInspectedObjectRef({ kind, id });
+    setActiveSection('object_page');
+  }, []);
   const canAccess = React.useCallback((section: NavSectionId) => canAccessSection(roleMatrix, activeRole, section), [activeRole, roleMatrix]);
   const hasPermission = React.useCallback((key: PermissionModuleKey) => hasModulePermission(roleMatrix, activeRole, key), [activeRole, roleMatrix]);
 
@@ -509,6 +527,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     });
     await appendAudit('CREATE_BRANCH', 'Organization', record.code, record.id, `Added branch ${record.nameEn}.`, `إضافة فرع جديد: ${record.nameAr}.`);
     toast.success(language === 'ar' ? 'تمت إضافة الفرع بنجاح' : 'Branch added successfully');
+    return id;
   }, [appendAudit, language, persistCreate]);
 
   const updateBranch = React.useCallback(async (id: string, patch: Partial<Omit<Branch, 'id'>>) => {
@@ -706,6 +725,9 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
     const payload: Record<string, unknown> = { ...patch };
     if (patch.guardianNameEn) { payload.guardianName = patch.guardianNameEn; delete payload.guardianNameEn; }
+    if ('photoUrl' in patch && patch.photoUrl === undefined) {
+      payload.photoUrl = null;
+    }
     await persistUpdate('students', id, payload);
     await appendAudit('UPDATE_STUDENT', 'Students', id, patch.branchId || 'all', 'Updated student record.', 'تحديث بيانات ملف الطالب.');
     toast.success(language === 'ar' ? 'تم تحديث بيانات الطالب' : 'Student record updated');
@@ -1098,6 +1120,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
       linkedGuardians: target.linkedGuardians ?? [],
       admissionApplicantNo: target.applicantNo,
       transferredDocumentsCount: verifiedDocs.length,
+      ...(target.photoUrl ? { photoUrl: target.photoUrl } : {}),
     }, { autoGenerateInvoices: options?.autoGenerateInvoices });
 
     if (verifiedDocs.length > 0) {
@@ -1296,6 +1319,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     setFeePlans((prev) => [record, ...prev]);
     await appendAudit('CREATE_FEE_PLAN', 'Finance', record.code, record.branchId, `Created fee plan ${record.code}.`, `إنشاء خطة رسوم ${record.code}.`);
     toast.success(language === 'ar' ? 'تمت إضافة خطة الرسوم بنجاح' : 'Fee plan created');
+    return id;
   }, [appendAudit, language]);
 
   const updateFeePlan = React.useCallback(async (id: string, patch: Partial<Omit<FeePlan, 'id'>>) => {
@@ -1710,6 +1734,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     await persistCreate('purchaseOrders', id, { ...record });
     await appendAudit('CREATE_PO', 'Procurement', poNo, record.branchId, `Created ${poNo} (${record.amount} SAR).`, `إنشاء أمر شراء ${poNo} بقيمة ${record.amount} ر.س.`);
     toast.success(language === 'ar' ? 'تم إنشاء أمر الشراء بنجاح' : 'Purchase order created');
+    return id;
   }, [appendAudit, language, persistCreate, purchaseOrders.length]);
 
   const updatePurchaseOrder = React.useCallback(async (id: string, patch: Partial<Omit<PurchaseOrder, 'id' | 'poNo'>>) => {
@@ -1811,6 +1836,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
   const value = React.useMemo<ErpContextValue>(() => ({
     language, setLanguage, t, theme, updateTheme, activeSection, setActiveSection,
     selectedStudent360Id, setSelectedStudent360Id, openStudent360,
+    inspectedObjectRef, setInspectedObjectRef, openObjectInspector,
     selectedBranchId, setSelectedBranchId,
     activeRole, setActiveRole, canAccess, hasPermission,
     commandOpen, setCommandOpen, exportDataJson, resetDemoData,
@@ -1841,6 +1867,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     toggleRolePermission,
   }), [
     language, setLanguage, t, theme, updateTheme, activeSection, selectedStudent360Id, openStudent360,
+    inspectedObjectRef, openObjectInspector,
     selectedBranchId, activeRole, setActiveRole, canAccess, hasPermission,
     commandOpen, exportDataJson, resetDemoData,
     organization, branches, students, guardians, admissions, classes, subjects, timetable, attendance, grades, examSchedule,

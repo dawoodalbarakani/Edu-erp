@@ -1,6 +1,6 @@
 export type Language = 'ar' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type ColorPreset = 'corporate-slate' | 'royal-emerald' | 'deep-sapphire' | 'warm-amber';
+export type ColorPreset = 'fiori-horizon' | 'corporate-slate' | 'royal-emerald' | 'deep-sapphire' | 'warm-amber';
 export type RadiusPreset = 'sharp' | 'balanced' | 'soft';
 export type TableDensity = 'compact' | 'comfortable';
 
@@ -13,6 +13,7 @@ export type NavSectionId =
   | 'sis_behavior'
   | 'sis_health'
   | 'sis_documents'
+  | 'sis_transfers'
   | 'academics'
   | 'attendance'
   | 'exams'
@@ -28,6 +29,8 @@ export type NavSectionId =
   | 'core_observability'
   | 'portals'
   | 'reports'
+  | 'object_page'
+  | 'analytics_grades'
   | 'settings';
 
 export type PortalRole = 'teacher' | 'parent' | 'student';
@@ -215,6 +218,7 @@ export interface Student {
   linkedGuardians?: LinkedGuardian[];
   admissionApplicantNo?: string;
   transferredDocumentsCount?: number;
+  photoUrl?: string;
 }
 
 export interface Admission {
@@ -245,6 +249,7 @@ export interface Admission {
   linkedGuardians?: LinkedGuardian[];
   reviewHistory?: AdmissionReviewEntry[];
   enrolledStudentId?: string;
+  photoUrl?: string;
 }
 
 export interface ClassSection {

@@ -62,6 +62,8 @@ import type {
 } from '@/lib/erp/types';
 import { useErp } from '../../store';
 import { useOperationConfirm } from '../../operation-confirm-context';
+import { StudentAvatar } from '../../student-avatar';
+import { StudentPhotoEditorDialog } from '../../student-photo-studio';
 import {
   DOC_CATEGORIES,
   DOC_CATEGORY_LABELS,
@@ -142,6 +144,7 @@ function AdmissionReviewDrawerInner({
   const [rejectingDoc, setRejectingDoc] = React.useState<AdmissionDocument | null>(null);
   const [docRejectNote, setDocRejectNote] = React.useState('');
   const [deletingDoc, setDeletingDoc] = React.useState<AdmissionDocument | null>(null);
+  const [photoEditorOpen, setPhotoEditorOpen] = React.useState(false);
 
   // Guardian linking state
   const [guardianMode, setGuardianMode] = React.useState<'none' | 'existing' | 'new'>('none');
@@ -356,20 +359,34 @@ function AdmissionReviewDrawerInner({
         <div className="space-y-5">
           {/* Header status & completion progress */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/25 px-4 py-3">
-            <div className="space-y-0.5">
-              <div className="text-xs text-muted-foreground">{isAr ? 'المرحلة الحالية' : 'Current Stage'}</div>
-              <StatusText
-                tone={
-                  admission.stage === 'enrolled' || admission.stage === 'approved'
-                    ? 'success'
-                    : admission.stage === 'rejected'
-                      ? 'danger'
-                      : admission.stage === 'interview'
-                        ? 'primary'
-                        : 'warning'
-                }
-                label={t.admissions.stages[admission.stage]}
-              />
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setPhotoEditorOpen(true)}
+                aria-label={isAr ? 'تحديث صورة المتقدم' : 'Update applicant photo'}
+                className="shrink-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/40 cursor-pointer"
+              >
+                <StudentAvatar
+                  name={isAr ? admission.nameAr : admission.nameEn}
+                  photoUrl={admission.photoUrl}
+                  size="md"
+                />
+              </button>
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs text-muted-foreground">{isAr ? 'المرحلة الحالية' : 'Current Stage'}</div>
+                <StatusText
+                  tone={
+                    admission.stage === 'enrolled' || admission.stage === 'approved'
+                      ? 'success'
+                      : admission.stage === 'rejected'
+                        ? 'danger'
+                        : admission.stage === 'interview'
+                          ? 'primary'
+                          : 'warning'
+                  }
+                  label={t.admissions.stages[admission.stage]}
+                />
+              </div>
             </div>
             <div className="min-w-[160px] flex-1 max-w-[240px]">
               <div className="flex items-center justify-between text-xs mb-1">
@@ -1336,6 +1353,18 @@ function AdmissionReviewDrawerInner({
         confirmLabel={t.delete}
         cancelLabel={t.cancel}
         onConfirm={() => deletingDoc && deleteAdmissionDocument(admission.id, deletingDoc.id)}
+      />
+
+      <StudentPhotoEditorDialog
+        open={photoEditorOpen}
+        onOpenChange={setPhotoEditorOpen}
+        studentName={isAr ? admission.nameAr : admission.nameEn}
+        gender={admission.gender || 'male'}
+        currentPhotoUrl={admission.photoUrl}
+        language={language}
+        onSave={async (nextPhotoUrl) => {
+          await updateAdmission(admission.id, { photoUrl: nextPhotoUrl });
+        }}
       />
     </>
   );

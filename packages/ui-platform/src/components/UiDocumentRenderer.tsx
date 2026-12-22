@@ -91,6 +91,7 @@ export function UiDocumentRenderer({
               </CardHeader>
               <CardContent>
                 <DynamicFormEngine
+                  key={`${node.id}-${String(activeRecord?.id ?? 'new')}`}
                   fields={node.fields}
                   modelFields={model.fields}
                   defaultValues={activeRecord ?? {}}

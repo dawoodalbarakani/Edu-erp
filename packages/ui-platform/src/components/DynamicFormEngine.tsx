@@ -71,6 +71,15 @@ export function DynamicFormEngine({
     defaultValues,
   });
 
+  const serializedDefaults = React.useMemo(() => JSON.stringify(defaultValues), [defaultValues]);
+  React.useEffect(() => {
+    try {
+      form.reset(JSON.parse(serializedDefaults) as Record<string, unknown>);
+    } catch {
+      // ignore non-serializable defaults
+    }
+  }, [form, serializedDefaults]);
+
   const watchedValues = form.watch();
 
   return (

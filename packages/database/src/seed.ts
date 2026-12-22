@@ -166,20 +166,20 @@ async function main() {
 
   // 6. Database-Backed Navigation Tree
   const navItems = [
-    { groupKey: 'overview', code: 'dashboard', labelEn: 'Dashboard', labelAr: 'لوحة القيادة', icon: 'LayoutDashboard', route: '/', requiredPermission: null, sortOrder: 1 },
-    { groupKey: 'overview', code: 'organization', labelEn: 'Organization & Branches', labelAr: 'المؤسسة والفروع', icon: 'Building2', route: '/organization', requiredPermission: 'settings.read', sortOrder: 2 },
-    { groupKey: 'academics', code: 'admissions', labelEn: 'Admissions', labelAr: 'القبول والتسجيل', icon: 'UserPlus', route: '/admissions', requiredPermission: 'admissions.read', sortOrder: 3 },
-    { groupKey: 'academics', code: 'students', labelEn: 'Students', labelAr: 'شؤون الطلاب', icon: 'GraduationCap', route: '/students', requiredPermission: 'students.read', sortOrder: 4 },
-    { groupKey: 'academics', code: 'academics', labelEn: 'Academics & Timetable', labelAr: 'المناهج والجدول', icon: 'BookOpen', route: '/academics', requiredPermission: 'academics.read', sortOrder: 5 },
-    { groupKey: 'academics', code: 'attendance', labelEn: 'Attendance', labelAr: 'الحضور والغياب', icon: 'CalendarCheck2', route: '/attendance', requiredPermission: 'attendance.read', sortOrder: 6 },
-    { groupKey: 'academics', code: 'exams', labelEn: 'Exams & Grading', labelAr: 'الاختبارات والنتائج', icon: 'FileText', route: '/exams', requiredPermission: 'examinations.read', sortOrder: 7 },
-    { groupKey: 'finance', code: 'finance', labelEn: 'Finance & Accounting', labelAr: 'الرسوم والمحاسبة', icon: 'Wallet', route: '/finance', requiredPermission: 'finance.read', sortOrder: 8 },
-    { groupKey: 'operations', code: 'hr', labelEn: 'HR & Payroll', labelAr: 'الموارد البشرية والرواتب', icon: 'Users', route: '/hr', requiredPermission: 'hr.read', sortOrder: 9 },
-    { groupKey: 'operations', code: 'operations', labelEn: 'Campus Operations', labelAr: 'الخدمات المساندة', icon: 'Bus', route: '/operations', requiredPermission: 'inventory.read', sortOrder: 10 },
-    { groupKey: 'operations', code: 'communication', labelEn: 'Communication & Docs', labelAr: 'التواصل والوثائق', icon: 'MessageSquare', route: '/communication', requiredPermission: null, sortOrder: 11 },
-    { groupKey: 'portals', code: 'portals', labelEn: 'Role Portals', labelAr: 'بوابات المستخدمين', icon: 'ShieldCheck', route: '/portals', requiredPermission: null, sortOrder: 12 },
-    { groupKey: 'portals', code: 'reports', labelEn: 'Reports & Analytics', labelAr: 'التقارير والتحليلات', icon: 'BarChart3', route: '/reports', requiredPermission: null, sortOrder: 13 },
-    { groupKey: 'portals', code: 'settings', labelEn: 'Access & Appearance', labelAr: 'الصلاحيات والمظهر', icon: 'Settings', route: '/settings', requiredPermission: 'settings.read', sortOrder: 14 },
+    { groupKey: 'overview', code: 'dashboard', labelEn: 'Dashboard', labelAr: 'الرئيسية', icon: 'LayoutDashboard', route: '/', requiredPermission: null, sortOrder: 1 },
+    { groupKey: 'overview', code: 'organization', labelEn: 'Branches', labelAr: 'الفروع', icon: 'Building2', route: '/organization', requiredPermission: 'settings.read', sortOrder: 2 },
+    { groupKey: 'academics', code: 'admissions', labelEn: 'Admissions', labelAr: 'القبول', icon: 'UserPlus', route: '/admissions', requiredPermission: 'admissions.read', sortOrder: 3 },
+    { groupKey: 'academics', code: 'students', labelEn: 'Students', labelAr: 'الطلاب', icon: 'GraduationCap', route: '/students', requiredPermission: 'students.read', sortOrder: 4 },
+    { groupKey: 'academics', code: 'academics', labelEn: 'Curriculum', labelAr: 'المناهج', icon: 'BookOpen', route: '/academics', requiredPermission: 'academics.read', sortOrder: 5 },
+    { groupKey: 'academics', code: 'attendance', labelEn: 'Attendance', labelAr: 'الحضور', icon: 'CalendarCheck2', route: '/attendance', requiredPermission: 'attendance.read', sortOrder: 6 },
+    { groupKey: 'academics', code: 'exams', labelEn: 'Exams', labelAr: 'الاختبارات', icon: 'FileText', route: '/exams', requiredPermission: 'examinations.read', sortOrder: 7 },
+    { groupKey: 'finance', code: 'finance', labelEn: 'Fees', labelAr: 'الرسوم', icon: 'Wallet', route: '/finance', requiredPermission: 'finance.read', sortOrder: 8 },
+    { groupKey: 'operations', code: 'hr', labelEn: 'Staff', labelAr: 'الموظفون', icon: 'Users', route: '/hr', requiredPermission: 'hr.read', sortOrder: 9 },
+    { groupKey: 'operations', code: 'operations', labelEn: 'Services', labelAr: 'الخدمات', icon: 'Bus', route: '/operations', requiredPermission: 'inventory.read', sortOrder: 10 },
+    { groupKey: 'operations', code: 'communication', labelEn: 'Messages', labelAr: 'التواصل', icon: 'MessageSquare', route: '/communication', requiredPermission: null, sortOrder: 11 },
+    { groupKey: 'portals', code: 'portals', labelEn: 'Portals', labelAr: 'البوابات', icon: 'ShieldCheck', route: '/portals', requiredPermission: null, sortOrder: 12 },
+    { groupKey: 'portals', code: 'reports', labelEn: 'Reports', labelAr: 'التقارير', icon: 'BarChart3', route: '/reports', requiredPermission: null, sortOrder: 13 },
+    { groupKey: 'portals', code: 'settings', labelEn: 'Settings', labelAr: 'الإعدادات', icon: 'Settings', route: '/settings', requiredPermission: 'settings.read', sortOrder: 14 },
   ];
 
   for (const item of navItems) {

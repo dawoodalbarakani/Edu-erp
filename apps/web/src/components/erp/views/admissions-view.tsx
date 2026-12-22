@@ -1,37 +1,51 @@
 'use client';
 
 import * as React from 'react';
-import { Eye, FileCheck2, Pencil, Plus, Trash2, Users } from 'lucide-react';
+import { Eye, FileCheck2, Pencil, Plus, RotateCcw, Trash2, Users } from 'lucide-react';
 import {
   Button,
   ConfirmDialog,
   Dialog,
   DialogContent,
+  FilterBar,
+  type FilterVariantRecord,
   Input,
   Label,
+  ListReportFloorplan,
+  MessageStrip,
   NativeSelect,
-  PageHeader,
-  StatusText,
+  ObjectStatus,
   Textarea,
-} from '@/components/ui/primitives';
+  VariantManager,
+  countActiveFilters,
+} from '@manara/ui';
 import { computeAdmissionChecklist, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { Admission, AdmissionStage, GuardianRelationship } from '@/lib/erp/types';
 import { DataTable, type DataColumn } from '../data-table';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
-import { PIPELINE_STAGES, RELATIONSHIP_LABELS } from './admissions/admission-labels';
+import { StudentAvatar } from '../student-avatar';
+import { StudentPhotoField } from '../student-photo-studio';
+import { PIPELINE_STAGES } from './admissions/admission-labels';
 import { AdmissionReviewDrawer } from './admissions/admission-review-drawer';
+import { AdmissionWizardDialog } from './admissions/admission-wizard-dialog';
+import {
+  clearWizardDraft,
+  formatDraftTime,
+  loadWizardDraft,
+  type AdmissionWizardDraftState,
+} from './admissions/admission-wizard-draft';
 
 export function AdmissionsView() {
   const {
     language,
     t,
+    theme,
+    updateTheme,
     branches,
-    guardians,
     admissions,
     selectedBranchId,
     setActiveSection,
-    addAdmission,
     updateAdmission,
     deleteAdmission,
   } = useErp();
@@ -39,6 +53,12 @@ export function AdmissionsView() {
   const { confirmOperation } = useOperationConfirm();
   const isAr = language === 'ar';
   const [stageFilter, setStageFilter] = React.useState<AdmissionStage | 'all'>('all');
+  const [searchQuery, setSearchQuery] = React.useState('');
+  const [activeVariantId, setActiveVariantId] = React.useState('all');
+  const [wizardOpen, setWizardOpen] = React.useState(false);
+  const [savedDraft, setSavedDraft] = React.useState<AdmissionWizardDraftState | null>(() =>
+    loadWizardDraft()
+  );
   const [open, setOpen] = React.useState(false);
   const [editing, setEditing] = React.useState<Admission | null>(null);
   const [deleting, setDeleting] = React.useState<Admission | null>(null);
@@ -63,6 +83,7 @@ export function AdmissionsView() {
     assessmentScore: '',
     interviewDate: '',
     notes: '',
+    photoUrl: undefined as string | undefined,
   });
 
   const branchScoped = React.useMemo(() => filterByBranch(admissions, selectedBranchId), [admissions, selectedBranchId]);
@@ -76,28 +97,49 @@ export function AdmissionsView() {
     [admissions, reviewingId]
   );
 
+  const builtInVariants = React.useMemo<Array<FilterVariantRecord<{ stage: string; query: string }>>>(
+    () => [
+      {
+        id: 'all',
+        name: isAr ? 'جميع طلبات القبول' : 'All Applicants',
+        filters: { stage: 'all', query: '' },
+        isBuiltIn: true,
+        isDefault: true,
+        updatedAt: '2026-12-01',
+      },
+      {
+        id: 'ready_enroll',
+        name: isAr ? 'مقبول وجاهز للقيد' : 'Ready to Enroll',
+        filters: { stage: 'approved', query: '' },
+        isBuiltIn: true,
+        updatedAt: '2026-12-01',
+      },
+      {
+        id: 'interview_stage',
+        name: isAr ? 'مرحلة المقابلة' : 'Interview Queue',
+        filters: { stage: 'interview', query: '' },
+        isBuiltIn: true,
+        updatedAt: '2026-12-01',
+      },
+      {
+        id: 'assessment_stage',
+        name: isAr ? 'قيد التقييم' : 'In Assessment',
+        filters: { stage: 'assessment', query: '' },
+        isBuiltIn: true,
+        updatedAt: '2026-12-01',
+      },
+    ],
+    [isAr]
+  );
+
+  const currentFilters = React.useMemo(
+    () => ({ stage: stageFilter, query: searchQuery }),
+    [searchQuery, stageFilter]
+  );
+  const activeFilterCount = countActiveFilters(currentFilters, { stage: 'all', query: '' });
+
   const openNew = () => {
-    setEditing(null);
-    setForm({
-      nameAr: '',
-      nameEn: '',
-      branchId: selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId,
-      targetGrade: 'Grade 10',
-      gender: 'male',
-      dob: '',
-      nationality: 'Saudi',
-      previousSchool: '',
-      existingGuardianId: '',
-      guardianRelationship: 'father',
-      guardianNameAr: '',
-      guardianNameEn: '',
-      guardianPhone: '',
-      guardianEmail: '',
-      assessmentScore: '',
-      interviewDate: '',
-      notes: '',
-    });
-    setOpen(true);
+    setWizardOpen(true);
   };
 
   const openEdit = (adm: Admission) => {
@@ -120,6 +162,7 @@ export function AdmissionsView() {
       assessmentScore: adm.assessmentScore === null ? '' : String(adm.assessmentScore),
       interviewDate: adm.interviewDate || '',
       notes: adm.notes,
+      photoUrl: adm.photoUrl,
     });
     setOpen(true);
   };
@@ -145,16 +188,19 @@ export function AdmissionsView() {
       cell: (r) => {
         const gCount = (r.linkedGuardians ?? []).length;
         return (
-          <div>
-            <div className="font-medium text-foreground">{isAr ? r.nameAr : r.nameEn}</div>
-            <div className="text-xs text-muted-foreground flex items-center gap-1.5">
-              <span>{isAr ? r.guardianNameAr : r.guardianNameEn}</span>
-              {gCount > 0 ? (
-                <span className="inline-flex items-center gap-0.5 text-[11px] text-primary">
-                  <Users className="h-3 w-3" />
-                  <span className="tabular-nums">{formatNumber(gCount, language)}</span>
-                </span>
-              ) : null}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <StudentAvatar name={isAr ? r.nameAr : r.nameEn} photoUrl={r.photoUrl} size="xs" />
+            <div className="min-w-0">
+              <div className="font-medium text-foreground truncate">{isAr ? r.nameAr : r.nameEn}</div>
+              <div className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <span className="truncate">{isAr ? r.guardianNameAr : r.guardianNameEn}</span>
+                {gCount > 0 ? (
+                  <span className="inline-flex items-center gap-0.5 text-[11px] text-primary shrink-0">
+                    <Users className="h-3 w-3" />
+                    <span className="tabular-nums">{formatNumber(gCount, language)}</span>
+                  </span>
+                ) : null}
+              </div>
             </div>
           </div>
         );
@@ -222,7 +268,8 @@ export function AdmissionsView() {
       header: t.admissions.stage,
       accessor: (r) => r.stage,
       cell: (r) => (
-        <StatusText
+        <ObjectStatus
+          inverted
           tone={
             r.stage === 'enrolled' || r.stage === 'approved'
               ? 'success'
@@ -263,25 +310,9 @@ export function AdmissionsView() {
     },
   ], [isAr, language, t]);
 
-  const handleExistingGuardianSelect = (guardianId: string) => {
-    const grd = guardians.find((g) => g.id === guardianId);
-    if (!grd) {
-      setForm((prev) => ({ ...prev, existingGuardianId: '' }));
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      existingGuardianId: guardianId,
-      guardianNameAr: grd.fullNameAr,
-      guardianNameEn: grd.fullNameEn,
-      guardianPhone: grd.phone,
-      guardianEmail: grd.email,
-    }));
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.nameAr.trim() || !form.nameEn.trim()) return;
+    if (!editing || !form.nameAr.trim() || !form.nameEn.trim()) return;
     const score =
       form.assessmentScore.trim() === ''
         ? null
@@ -302,31 +333,17 @@ export function AdmissionsView() {
       assessmentScore: score !== null && Number.isFinite(score) ? score : null,
       interviewDate: form.interviewDate || undefined,
       notes: form.notes.trim(),
+      photoUrl: form.photoUrl,
     };
     confirmOperation({
-      title: editing
-        ? (isAr ? 'تأكيد تعديل طلب القبول' : 'Confirm Application Update')
-        : (isAr ? 'تأكيد إنشاء طلب قبول جديد' : 'Confirm New Application'),
+      title: isAr ? 'تأكيد تعديل طلب القبول' : 'Confirm Application Update',
       description: isAr
-        ? `${editing ? 'حفظ تعديلات' : 'إنشاء'} طلب القبول للمتقدم "${payload.nameAr}"؟`
-        : `${editing ? 'Save updates to' : 'Create'} admission application for "${payload.nameEn}"?`,
-      confirmLabel: editing ? t.save : (isAr ? 'إنشاء الطلب' : 'Create Application'),
+        ? `حفظ تعديلات طلب القبول للمتقدم "${payload.nameAr}"؟`
+        : `Save updates to admission application for "${payload.nameEn}"?`,
+      confirmLabel: t.save,
       destructive: false,
       onConfirm: async () => {
-        if (editing) {
-          await updateAdmission(editing.id, payload);
-        } else {
-          const createdId = await addAdmission(
-            payload,
-            form.existingGuardianId
-              ? { guardianId: form.existingGuardianId, relationship: form.guardianRelationship }
-              : undefined
-          );
-          setOpen(false);
-          setReviewDefaultTab('documents');
-          setReviewingId(createdId);
-          return;
-        }
+        await updateAdmission(editing.id, payload);
         setOpen(false);
       },
     });
@@ -335,54 +352,143 @@ export function AdmissionsView() {
   const rejectedCount = branchScoped.filter((a) => a.stage === 'rejected').length;
 
   return (
-    <div className="space-y-6">
-      <PageHeader
-        title={t.admissions.title}
-        subtitle={t.admissions.subtitle}
-        actions={
-          <Button onClick={openNew}>
-            <Plus className="h-4 w-4" />
-            <span>{t.admissions.newApplicant}</span>
-          </Button>
-        }
-      />
-
-      {/* Interactive Stage Pipeline Filter Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {PIPELINE_STAGES.map((stage) => {
-          const active = stageFilter === stage;
-          const count = branchScoped.filter((a) => a.stage === stage).length;
-          return (
-            <button
-              key={stage}
-              type="button"
-              onClick={() => setStageFilter(active ? 'all' : stage)}
-              className={`rounded-lg border px-4 py-3 text-start transition-colors cursor-pointer ${
-                active ? 'border-primary bg-primary/5' : 'border-border bg-card hover:bg-muted/40'
-              }`}
-            >
-              <div className="text-xs text-muted-foreground">{t.admissions.stages[stage]}</div>
-              <div className="mt-1 text-xl font-semibold tabular-nums">{formatNumber(count, language)}</div>
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setStageFilter(stageFilter === 'rejected' ? 'all' : 'rejected')}
-          className={`rounded-lg border px-4 py-3 text-start transition-colors cursor-pointer ${
-            stageFilter === 'rejected' ? 'border-[var(--danger)] bg-[var(--danger)]/5' : 'border-border bg-card hover:bg-muted/40'
-          }`}
+    <ListReportFloorplan
+      language={language}
+      breadcrumbs={[
+        { label: t.navGroups.sis },
+        { label: t.admissions.title },
+      ]}
+      title={t.admissions.title}
+      subtitle={t.admissions.subtitle}
+      actions={
+        <Button onClick={openNew}>
+          <Plus className="h-4 w-4" />
+          <span>{t.admissions.newApplicant}</span>
+        </Button>
+      }
+      kpiStrip={
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x rtl:sm:divide-x-reverse divide-border/80">
+          {PIPELINE_STAGES.map((stage) => {
+            const active = stageFilter === stage;
+            const count = branchScoped.filter((a) => a.stage === stage).length;
+            return (
+              <button
+                key={stage}
+                type="button"
+                onClick={() => setStageFilter(active ? 'all' : stage)}
+                className={`px-4 py-3 text-start transition-colors cursor-pointer ${
+                  active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/45'
+                }`}
+              >
+                <div className="text-[11px] font-medium text-muted-foreground">{t.admissions.stages[stage]}</div>
+                <div className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{formatNumber(count, language)}</div>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setStageFilter(stageFilter === 'rejected' ? 'all' : 'rejected')}
+            className={`px-4 py-3 text-start transition-colors cursor-pointer ${
+              stageFilter === 'rejected' ? 'bg-[var(--danger-surface)]' : 'hover:bg-muted/45'
+            }`}
+          >
+            <div className="text-[11px] font-medium text-muted-foreground">{t.admissions.stages.rejected}</div>
+            <div className="mt-0.5 text-lg font-semibold tabular-nums text-[var(--danger)]">{formatNumber(rejectedCount, language)}</div>
+          </button>
+        </div>
+      }
+      messageStrip={
+        savedDraft ? (
+          <MessageStrip
+            tone="info"
+            title={isAr ? 'توجد مسودة طلب قبول غير مكتملة' : 'Unfinished admission draft saved'}
+            action={
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={() => {
+                    clearWizardDraft();
+                    setSavedDraft(null);
+                  }}
+                >
+                  {isAr ? 'مسح المسودة' : 'Discard Draft'}
+                </Button>
+                <Button type="button" size="sm" onClick={() => setWizardOpen(true)}>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{isAr ? 'استكمال المسودة' : 'Resume Draft'}</span>
+                </Button>
+              </>
+            }
+          >
+            {(isAr ? savedDraft.nameAr : savedDraft.nameEn) ? (
+              <span className="me-1.5 font-medium text-foreground">
+                {isAr ? savedDraft.nameAr || savedDraft.nameEn : savedDraft.nameEn || savedDraft.nameAr} ·
+              </span>
+            ) : null}
+            <span className="tabular-nums">
+              {isAr
+                ? `الخطوة ${savedDraft.step} من 4 · آخر حفظ ${formatDraftTime(savedDraft.savedAt, language)}`
+                : `Step ${savedDraft.step} of 4 · Last saved ${formatDraftTime(savedDraft.savedAt, language)}`}
+            </span>
+          </MessageStrip>
+        ) : undefined
+      }
+      filterBar={
+        <FilterBar
+          language={language}
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder={t.students.search}
+          activeFilterCount={activeFilterCount}
+          onResetFilters={() => {
+            setStageFilter('all');
+            setSearchQuery('');
+            setActiveVariantId('all');
+          }}
+          density={theme.density}
+          onDensityToggle={() => updateTheme({ density: theme.density === 'compact' ? 'comfortable' : 'compact' })}
+          variantManager={
+            <VariantManager
+              language={language}
+              scopeKey="admissions"
+              builtInVariants={builtInVariants}
+              activeVariantId={activeVariantId}
+              currentFilters={currentFilters}
+              onSelectVariant={(variant) => {
+                setActiveVariantId(variant.id);
+                setStageFilter((variant.filters.stage as AdmissionStage | 'all') || 'all');
+                setSearchQuery(variant.filters.query ?? '');
+              }}
+            />
+          }
         >
-          <div className="text-xs text-muted-foreground">{t.admissions.stages.rejected}</div>
-          <div className="mt-1 text-xl font-semibold tabular-nums">{formatNumber(rejectedCount, language)}</div>
-        </button>
-      </div>
-
+          <div className="w-full sm:w-44">
+            <NativeSelect
+              aria-label={t.admissions.stage}
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value as AdmissionStage | 'all')}
+              className="h-8 text-xs"
+            >
+              <option value="all">{isAr ? 'جميع المراحل' : 'All Stages'}</option>
+              {PIPELINE_STAGES.map((st) => (
+                <option key={st} value={st}>{t.admissions.stages[st]}</option>
+              ))}
+              <option value="rejected">{t.admissions.stages.rejected}</option>
+            </NativeSelect>
+          </div>
+        </FilterBar>
+      }
+    >
       <DataTable
         data={scoped}
         columns={columns}
         searchPlaceholder={t.students.search}
         searchAccessor={(r) => `${r.nameAr} ${r.nameEn} ${r.applicantNo} ${r.guardianNameAr} ${r.guardianNameEn}`}
+        externalQuery={searchQuery}
+        hideSearchInput
         onRowClick={(r) => openReview(r, 'overview')}
         exportFilename="manara-admissions"
         toolbarRight={
@@ -406,17 +512,27 @@ export function AdmissionsView() {
         }}
       />
 
-      {/* New / Edit Application Dialog */}
+      {/* Multi-Step Student Admission Wizard */}
+      <AdmissionWizardDialog
+        open={wizardOpen}
+        onOpenChange={(nextOpen) => {
+          setWizardOpen(nextOpen);
+          if (!nextOpen) {
+            window.setTimeout(() => setSavedDraft(loadWizardDraft()), 0);
+          }
+        }}
+        defaultBranchId={selectedBranchId}
+        onDraftChange={setSavedDraft}
+        onCreated={(createdId) => {
+          setReviewDefaultTab('overview');
+          setReviewingId(createdId);
+        }}
+      />
+
+      {/* Edit Application Dialog */}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          title={editing ? (isAr ? 'تعديل طلب القبول' : 'Edit Application') : t.admissions.newApplicant}
-          description={
-            editing
-              ? undefined
-              : isAr
-                ? 'بعد إنشاء الطلب يمكنك رفع المستندات وربط أولياء أمور إضافيين مباشرة من نافذة المراجعة.'
-                : 'After submission, you can upload documents and link additional guardians in the review drawer.'
-          }
+          title={isAr ? 'تعديل طلب القبول' : 'Edit Application'}
           className="max-w-2xl"
         >
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5">
@@ -424,6 +540,13 @@ export function AdmissionsView() {
               <div className="text-xs font-semibold text-primary">
                 {isAr ? '1. بيانات المتقدم' : '1. Applicant Information'}
               </div>
+              <StudentPhotoField
+                name={isAr ? form.nameAr || form.nameEn : form.nameEn || form.nameAr}
+                gender={form.gender}
+                photoUrl={form.photoUrl}
+                language={language}
+                onChange={(nextUrl) => setForm((prev) => ({ ...prev, photoUrl: nextUrl }))}
+              />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><Label>{t.students.nameAr}</Label><Input value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} required /></div>
                 <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} required /></div>
@@ -440,35 +563,8 @@ export function AdmissionsView() {
 
             <div className="space-y-3 border-t border-border pt-4">
               <div className="text-xs font-semibold text-primary">
-                {isAr ? '2. ولي الأمر الرئيسي (ربط أو إدخال جديد)' : '2. Primary Guardian (Link Existing or Enter New)'}
+                {isAr ? '2. بيانات ولي الأمر الرئيسي' : '2. Primary Guardian Details'}
               </div>
-              {!editing ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <Label>{isAr ? 'اختيار ولي أمر مسجل (اختياري للإخوة)' : 'Link Existing Guardian (Optional for Siblings)'}</Label>
-                    <NativeSelect value={form.existingGuardianId} onChange={(e) => handleExistingGuardianSelect(e.target.value)}>
-                      <option value="">{isAr ? '— إدخال بيانات ولي أمر جديدة —' : '— Enter new guardian details —'}</option>
-                      {guardians.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {isAr ? g.fullNameAr : g.fullNameEn} ({g.phone})
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                  <div>
-                    <Label>{isAr ? 'صلة القرابة' : 'Relationship'}</Label>
-                    <NativeSelect
-                      value={form.guardianRelationship}
-                      onChange={(e) => setForm({ ...form, guardianRelationship: e.target.value as GuardianRelationship })}
-                    >
-                      {(Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[]).map((rel) => (
-                        <option key={rel} value={rel}>{isAr ? RELATIONSHIP_LABELS[rel].ar : RELATIONSHIP_LABELS[rel].en}</option>
-                      ))}
-                    </NativeSelect>
-                  </div>
-                </div>
-              ) : null}
-
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><Label>{t.students.guardianAr}</Label><Input value={form.guardianNameAr} onChange={(e) => setForm({ ...form, guardianNameAr: e.target.value })} /></div>
                 <div><Label>{t.students.guardianEn}</Label><Input dir="ltr" value={form.guardianNameEn} onChange={(e) => setForm({ ...form, guardianNameEn: e.target.value })} /></div>
@@ -480,7 +576,7 @@ export function AdmissionsView() {
 
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" type="button" onClick={() => setOpen(false)}>{t.cancel}</Button>
-              <Button type="submit">{editing ? t.save : (isAr ? 'إنشاء وفتح المراجعة' : 'Create & Open Review')}</Button>
+              <Button type="submit">{t.save}</Button>
             </div>
           </form>
         </DialogContent>
@@ -495,6 +591,6 @@ export function AdmissionsView() {
         cancelLabel={t.cancel}
         onConfirm={() => deleting && deleteAdmission(deleting.id)}
       />
-    </div>
+    </ListReportFloorplan>
   );
 }

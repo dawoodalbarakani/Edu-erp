@@ -235,7 +235,7 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
 
     await waitFor(() => expect(listModelsSpy).toHaveBeenCalledTimes(1));
     expect(listRecordsSpy).toHaveBeenCalledWith('inventory.item');
-    expect(listRecordsSpy).toHaveBeenCalledWith('school.student');
+    expect(listRecordsSpy).not.toHaveBeenCalledWith('school.student');
     expect(listDocsSpy).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Connected to NestJS / Prisma')).toBeInTheDocument();
     expect(await screen.findByText('Live Synced 3D Lab Printer')).toBeInTheDocument();
@@ -250,14 +250,14 @@ describe('Core & SIS Modules — English LTR Parity', () => {
     const coreNav = screen.getByRole('navigation');
     expect(coreNav.className).toContain('flex-nowrap');
     expect(coreNav.className).toContain('overflow-x-auto');
-    expect(within(coreNav).getByText('Identity & RBAC')).toBeInTheDocument();
+    expect(within(coreNav).getByText('Identity')).toBeInTheDocument();
     unmount();
 
     renderWithErp(<SisSubnav />, { language: 'en' });
     const sisNav = screen.getByRole('navigation');
     expect(sisNav.className).toContain('flex-nowrap');
     expect(sisNav.className).toContain('overflow-x-auto');
-    expect(within(sisNav).getByText(/Student Directory & 360/i)).toBeInTheDocument();
+    expect(within(sisNav).getByText('Students')).toBeInTheDocument();
   });
 
   it('renders all Core module pages cleanly in English LTR mode', async () => {

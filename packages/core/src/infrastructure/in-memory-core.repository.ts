@@ -113,10 +113,17 @@ export class InMemoryCoreRepository implements CoreRepository {
   }
 
   async upsertConfig(entry: GlobalConfigEntry): Promise<GlobalConfigEntry> {
-    const idx = this.state.configs.findIndex((c) => c.id === entry.id || c.key === entry.key);
+    const idx = this.state.configs.findIndex((c) => c.id === entry.id || (c.key === entry.key && c.branchId === entry.branchId));
     if (idx >= 0) this.state.configs[idx] = structuredClone(entry);
     else this.state.configs.push(structuredClone(entry));
     return structuredClone(entry);
+  }
+
+  async deleteConfig(key: string): Promise<boolean> {
+    const idx = this.state.configs.findIndex((c) => c.key === key);
+    if (idx < 0) return false;
+    this.state.configs.splice(idx, 1);
+    return true;
   }
 
   async upsertVariable(entry: GlobalVariableEntry): Promise<GlobalVariableEntry> {
@@ -126,6 +133,13 @@ export class InMemoryCoreRepository implements CoreRepository {
     return structuredClone(entry);
   }
 
+  async deleteVariable(key: string): Promise<boolean> {
+    const idx = this.state.variables.findIndex((v) => v.key === key);
+    if (idx < 0) return false;
+    this.state.variables.splice(idx, 1);
+    return true;
+  }
+
   async upsertLocalizationOverride(entry: LocalizationOverrideEntry): Promise<LocalizationOverrideEntry> {
     const idx = this.state.localizationOverrides.findIndex((l) => l.id === entry.id || l.key === entry.key);
     if (idx >= 0) this.state.localizationOverrides[idx] = structuredClone(entry);
@@ -133,11 +147,25 @@ export class InMemoryCoreRepository implements CoreRepository {
     return structuredClone(entry);
   }
 
+  async deleteLocalizationOverride(key: string): Promise<boolean> {
+    const idx = this.state.localizationOverrides.findIndex((l) => l.key === key);
+    if (idx < 0) return false;
+    this.state.localizationOverrides.splice(idx, 1);
+    return true;
+  }
+
   async upsertSystemMessage(entry: SystemMessageEntry): Promise<SystemMessageEntry> {
     const idx = this.state.systemMessages.findIndex((m) => m.id === entry.id || m.code === entry.code);
     if (idx >= 0) this.state.systemMessages[idx] = structuredClone(entry);
     else this.state.systemMessages.unshift(structuredClone(entry));
     return structuredClone(entry);
+  }
+
+  async deleteSystemMessage(code: string): Promise<boolean> {
+    const idx = this.state.systemMessages.findIndex((m) => m.code === code);
+    if (idx < 0) return false;
+    this.state.systemMessages.splice(idx, 1);
+    return true;
   }
 
   async upsertWorkflow(wf: ApprovalWorkflowDef): Promise<ApprovalWorkflowDef> {

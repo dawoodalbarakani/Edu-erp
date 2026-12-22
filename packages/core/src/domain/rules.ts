@@ -4,10 +4,18 @@ import type {
   ApprovalRequestItem,
   ApprovalWorkflowDef,
   AuditFieldDiff,
+  ConfigValidationResult,
+  CoreSnapshot,
   ErpModuleDef,
+  GlobalConfigEntry,
   GlobalVariableEntry,
+  LocalizationOverrideEntry,
   RoleActionGrant,
+  SecurityPolicyConfig,
   SequenceRule,
+  SettingsBundlePayload,
+  SystemMessageEntry,
+  TemplateInterpolationReport,
   UserGroup,
 } from './entities';
 
@@ -74,16 +82,173 @@ export function allocateNextSequence(
   };
 }
 
+const SAFE_KEY_PATTERN = /^[a-z][a-z0-9_.-]{1,79}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export const REDACTED_SECRET_MARKER = '[REDACTED]';
+
+export function isSafeConfigKey(key: string): boolean {
+  const trimmed = key.trim();
+  if (!SAFE_KEY_PATTERN.test(trimmed)) return false;
+  const segments = trimmed.split('.');
+  return !segments.some((seg) => !seg || FORBIDDEN_KEYS.has(seg));
+}
+
+export function maskSecretValue(value: string, isSecret?: boolean): string {
+  if (!isSecret) return value;
+  if (!value) return '';
+  if (value === REDACTED_SECRET_MARKER) return '••••••••';
+  const tail = value.length > 4 ? value.slice(-4) : '';
+  return tail ? `••••••••${tail}` : '••••••••';
+}
+
+export function validateConfigEntry(entry: Partial<GlobalConfigEntry>): ConfigValidationResult {
+  const errorsEn: string[] = [];
+  const errorsAr: string[] = [];
+  const key = (entry.key ?? '').trim();
+
+  if (!key) {
+    errorsEn.push('Configuration key is required.');
+    errorsAr.push('مفتاح الإعداد مطلوب.');
+  } else if (!isSafeConfigKey(key)) {
+    errorsEn.push('Key must start with a lowercase letter and contain only a-z, 0-9, dots, hyphens, or underscores.');
+    errorsAr.push('يجب أن يبدأ المفتاح بحرف إنجليزي صغير ويحتوي فقط على أحرف صغيرة أو أرقام أو نقاط أو شرطات.');
+  }
+
+  if (!(entry.labelEn ?? '').trim()) {
+    errorsEn.push('English label is required.');
+    errorsAr.push('الوصف بالإنجليزية مطلوب.');
+  }
+  if (!(entry.labelAr ?? '').trim()) {
+    errorsEn.push('Arabic label is required.');
+    errorsAr.push('الوصف بالعربية مطلوب.');
+  }
+
+  const rawValue = String(entry.value ?? '').trim();
+  const valueType = entry.valueType ?? 'string';
+  if (valueType === 'number') {
+    const parsed = Number(rawValue);
+    if (!rawValue || !Number.isFinite(parsed)) {
+      errorsEn.push('Value must be a valid finite number.');
+      errorsAr.push('يجب أن تكون القيمة رقماً صالحاً.');
+    }
+  } else if (valueType === 'boolean') {
+    if (rawValue !== 'true' && rawValue !== 'false') {
+      errorsEn.push('Boolean value must be strictly "true" or "false".');
+      errorsAr.push('يجب أن تكون القيمة المنطقية "true" أو "false".');
+    }
+  } else if (valueType === 'json') {
+    if (!rawValue) {
+      errorsEn.push('JSON value cannot be empty.');
+      errorsAr.push('لا يمكن أن تكون قيمة JSON فارغة.');
+    } else {
+      try {
+        JSON.parse(rawValue);
+      } catch {
+        errorsEn.push('Value must be valid JSON syntax.');
+        errorsAr.push('يجب أن تكون القيمة بتنسيق JSON صالح.');
+      }
+    }
+  } else if (!rawValue) {
+    errorsEn.push('Configuration value is required.');
+    errorsAr.push('قيمة الإعداد مطلوبة.');
+  }
+
+  return { valid: errorsEn.length === 0, errorsEn, errorsAr };
+}
+
+export function validateGlobalVariableEntry(entry: Partial<GlobalVariableEntry>): ConfigValidationResult {
+  const errorsEn: string[] = [];
+  const errorsAr: string[] = [];
+  const key = (entry.key ?? '').trim();
+
+  if (!key) {
+    errorsEn.push('Variable key is required.');
+    errorsAr.push('رمز المتغير مطلوب.');
+  } else if (!isSafeConfigKey(key)) {
+    errorsEn.push('Variable key must start with a lowercase letter and contain only a-z, 0-9, dots, hyphens, or underscores.');
+    errorsAr.push('يجب أن يبدأ رمز المتغير بحرف إنجليزي صغير ويحتوي فقط على أحرف صغيرة أو أرقام أو نقاط أو شرطات.');
+  }
+
+  if (!(entry.labelEn ?? '').trim()) {
+    errorsEn.push('English label is required.');
+    errorsAr.push('الاسم بالإنجليزية مطلوب.');
+  }
+  if (!(entry.labelAr ?? '').trim()) {
+    errorsEn.push('Arabic label is required.');
+    errorsAr.push('الاسم بالعربية مطلوب.');
+  }
+
+  const defaultVal = String(entry.value ?? '');
+  if (key && extractTemplateVarKeys(defaultVal).includes(key)) {
+    errorsEn.push(`Variable "{{${key}}}" cannot reference itself.`);
+    errorsAr.push(`لا يمكن للمتغير "{{${key}}}" الإشارة إلى نفسه.`);
+  }
+
+  if (entry.branchOverride && typeof entry.branchOverride === 'object') {
+    for (const [bId, bVal] of Object.entries(entry.branchOverride)) {
+      if (FORBIDDEN_KEYS.has(bId)) {
+        errorsEn.push(`Invalid branch override key "${bId}".`);
+        errorsAr.push(`معرّف فرع غير صالح "${bId}".`);
+      }
+      if (key && extractTemplateVarKeys(String(bVal ?? '')).includes(key)) {
+        errorsEn.push(`Branch override for "${bId}" cannot reference "{{${key}}}".`);
+        errorsAr.push(`لا يمكن لتخصيص الفرع "${bId}" الإشارة إلى "{{${key}}}".`);
+      }
+    }
+  }
+
+  return { valid: errorsEn.length === 0, errorsEn, errorsAr };
+}
+
+export function resolveConfigEntry(
+  configs: GlobalConfigEntry[],
+  key: string,
+  branchId?: string
+): GlobalConfigEntry | undefined {
+  if (branchId && branchId !== 'all') {
+    const branchMatch = configs.find((c) => c.key === key && c.branchId === branchId);
+    if (branchMatch) return branchMatch;
+  }
+  return configs.find((c) => c.key === key && c.branchId === 'all') ?? configs.find((c) => c.key === key);
+}
+
+export function coerceConfigValue(entry?: GlobalConfigEntry): string | number | boolean | unknown {
+  if (!entry) return undefined;
+  if (entry.valueType === 'number') return Number(entry.value);
+  if (entry.valueType === 'boolean') return entry.value === 'true';
+  if (entry.valueType === 'json') {
+    try {
+      return JSON.parse(entry.value);
+    } catch {
+      return entry.value;
+    }
+  }
+  return entry.value;
+}
+
 export function buildVariablesMap(
   variables: GlobalVariableEntry[],
-  branchId?: string
+  branchId?: string,
+  options?: { maskSecrets?: boolean }
 ): Record<string, string> {
   const map: Record<string, string> = {};
   for (const entry of variables) {
-    const branchVal = branchId && branchId !== 'all' ? entry.branchOverride[branchId] : undefined;
-    map[entry.key] = branchVal ?? entry.value;
+    if (FORBIDDEN_KEYS.has(entry.key)) continue;
+    const branchVal = branchId && branchId !== 'all' ? entry.branchOverride?.[branchId] : undefined;
+    const raw = branchVal !== undefined && branchVal !== '' ? branchVal : entry.value;
+    map[entry.key] = options?.maskSecrets && entry.isSecret ? maskSecretValue(raw, true) : raw;
   }
   return map;
+}
+
+export function extractTemplateVarKeys(template: string): string[] {
+  if (!template) return [];
+  const seen = new Set<string>();
+  const matches = template.matchAll(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g);
+  for (const m of matches) {
+    if (m[1]) seen.add(m[1]);
+  }
+  return Array.from(seen);
 }
 
 export function interpolateTemplateVars(
@@ -97,6 +262,138 @@ export function interpolateTemplateVars(
     }
     return raw;
   });
+}
+
+export function analyzeTemplateInterpolation(
+  template: string,
+  variablesMap: Record<string, string>
+): TemplateInterpolationReport {
+  const usedKeys = extractTemplateVarKeys(template);
+  const resolvedKeys: string[] = [];
+  const unresolvedKeys: string[] = [];
+  for (const key of usedKeys) {
+    if (Object.prototype.hasOwnProperty.call(variablesMap, key)) {
+      resolvedKeys.push(key);
+    } else {
+      unresolvedKeys.push(key);
+    }
+  }
+  return {
+    output: interpolateTemplateVars(template, variablesMap),
+    usedKeys,
+    resolvedKeys,
+    unresolvedKeys,
+  };
+}
+
+export function sanitizeVariableForExport(entry: GlobalVariableEntry): GlobalVariableEntry {
+  if (!entry.isSecret) return structuredClone(entry);
+  const maskedOverrides: Record<string, string> = {};
+  for (const bId of Object.keys(entry.branchOverride ?? {})) {
+    maskedOverrides[bId] = REDACTED_SECRET_MARKER;
+  }
+  return {
+    ...structuredClone(entry),
+    value: REDACTED_SECRET_MARKER,
+    branchOverride: maskedOverrides,
+  };
+}
+
+export function buildSettingsBundle(
+  snapshot: Pick<CoreSnapshot, 'configs' | 'variables' | 'localizationOverrides' | 'systemMessages' | 'securityPolicy'>
+): SettingsBundlePayload {
+  return {
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    configs: structuredClone(snapshot.configs),
+    variables: snapshot.variables.map(sanitizeVariableForExport),
+    localizationOverrides: structuredClone(snapshot.localizationOverrides),
+    systemMessages: structuredClone(snapshot.systemMessages),
+    securityPolicy: structuredClone(snapshot.securityPolicy),
+  };
+}
+
+export function validateSettingsBundle(raw: unknown): {
+  valid: boolean;
+  bundle?: SettingsBundlePayload;
+  errorsEn: string[];
+  errorsAr: string[];
+} {
+  const errorsEn: string[] = [];
+  const errorsAr: string[] = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {
+      valid: false,
+      errorsEn: ['Import file must be a JSON object.'],
+      errorsAr: ['يجب أن يكون ملف الاستيراد كائن JSON صالحاً.'],
+    };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (obj.schemaVersion !== 1) {
+    errorsEn.push('Unsupported schemaVersion; expected 1.');
+    errorsAr.push('إصدار المخطط غير مدعوم؛ المتوقع 1.');
+  }
+
+  const configs: GlobalConfigEntry[] = Array.isArray(obj.configs) ? (obj.configs as GlobalConfigEntry[]) : [];
+  const variables: GlobalVariableEntry[] = Array.isArray(obj.variables) ? (obj.variables as GlobalVariableEntry[]) : [];
+  const localizationOverrides: LocalizationOverrideEntry[] = Array.isArray(obj.localizationOverrides)
+    ? (obj.localizationOverrides as LocalizationOverrideEntry[])
+    : [];
+  const systemMessages: SystemMessageEntry[] = Array.isArray(obj.systemMessages)
+    ? (obj.systemMessages as SystemMessageEntry[])
+    : [];
+
+  configs.forEach((cfg, idx) => {
+    const res = validateConfigEntry(cfg);
+    if (!res.valid) {
+      errorsEn.push(`Config #${idx + 1} (${cfg?.key || 'unnamed'}): ${res.errorsEn.join(' ')}`);
+      errorsAr.push(`الإعداد #${idx + 1} (${cfg?.key || 'بدون اسم'}): ${res.errorsAr.join(' ')}`);
+    }
+  });
+
+  variables.forEach((v, idx) => {
+    const res = validateGlobalVariableEntry(v);
+    if (!res.valid) {
+      errorsEn.push(`Variable #${idx + 1} (${v?.key || 'unnamed'}): ${res.errorsEn.join(' ')}`);
+      errorsAr.push(`المتغير #${idx + 1} (${v?.key || 'بدون اسم'}): ${res.errorsAr.join(' ')}`);
+    }
+  });
+
+  localizationOverrides.forEach((l, idx) => {
+    if (!l || !String(l.key ?? '').trim()) {
+      errorsEn.push(`Localization override #${idx + 1}: key is required.`);
+      errorsAr.push(`ترجمة مخصصة #${idx + 1}: المفتاح مطلوب.`);
+    }
+  });
+
+  systemMessages.forEach((m, idx) => {
+    if (!m || !String(m.code ?? '').trim()) {
+      errorsEn.push(`System message #${idx + 1}: code is required.`);
+      errorsAr.push(`رسالة نظام #${idx + 1}: الرمز مطلوب.`);
+    }
+  });
+
+  if (errorsEn.length > 0) {
+    return { valid: false, errorsEn, errorsAr };
+  }
+
+  return {
+    valid: true,
+    bundle: {
+      schemaVersion: 1,
+      exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
+      configs,
+      variables,
+      localizationOverrides,
+      systemMessages,
+      securityPolicy:
+        obj.securityPolicy && typeof obj.securityPolicy === 'object'
+          ? (obj.securityPolicy as SecurityPolicyConfig)
+          : undefined,
+    },
+    errorsEn: [],
+    errorsAr: [],
+  };
 }
 
 export function resolveEffectivePermissions(input: {

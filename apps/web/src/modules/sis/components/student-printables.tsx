@@ -3,9 +3,10 @@
 import * as React from 'react';
 import { Award, Phone, Printer, QrCode, ShieldCheck } from 'lucide-react';
 import { Button, Dialog, DialogContent, StatusText } from '@/components/ui/primitives';
-import { formatNumber } from '@manara/domain';
-import type { OfficialTranscriptSummary, StudentIdCardPayload } from '@manara/sis';
+import { formatCurrency, formatNumber } from '@manara/domain';
+import type { LeavingCertificatePayload, OfficialTranscriptSummary, StudentIdCardPayload } from '@manara/sis';
 import { useErp } from '@/components/erp/store';
+import { StudentAvatar } from '@/components/erp/student-avatar';
 import { useCore } from '@/modules/core/hooks/use-core-store';
 
 export function StudentIdCardDialog({
@@ -71,13 +72,12 @@ export function StudentIdCardDialog({
 
             <div className="relative p-5 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="h-16 w-16 rounded-lg border border-border bg-muted/60 flex items-center justify-center text-lg font-semibold text-foreground shrink-0">
-                  {(language === 'ar' ? payload.nameAr : payload.nameEn)
-                    .split(' ')
-                    .slice(0, 2)
-                    .map((w) => w[0])
-                    .join('')}
-                </div>
+                <StudentAvatar
+                  name={language === 'ar' ? payload.nameAr : payload.nameEn}
+                  photoUrl={payload.photoUrl}
+                  size="xl"
+                  className="bg-muted/60 text-foreground"
+                />
                 <div className="min-w-0 space-y-1">
                   <div className="text-base font-semibold text-foreground truncate">
                     {language === 'ar' ? payload.nameAr : payload.nameEn}
@@ -115,7 +115,7 @@ export function StudentIdCardDialog({
               </div>
               <div>
                 <div className="text-[11px] text-muted-foreground">{language === 'ar' ? 'هاتف الطوارئ' : 'Emergency Phone'}</div>
-                <div dir="ltr" className="inline-flex items-center gap-1 font-mono text-foreground tabular-nums">
+                <div dir="ltr" className="inline-flex items-center gap-1 font-mono text-foreground tabular-nums whitespace-nowrap">
                   <Phone className="h-3 w-3 shrink-0" />
                   <span>{payload.emergencyPhone}</span>
                 </div>
@@ -309,3 +309,137 @@ export function OfficialTranscriptDialog({
     </Dialog>
   );
 }
+
+export function LeavingCertificateDialog({
+  open,
+  onOpenChange,
+  certificate,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  certificate: LeavingCertificatePayload | null;
+}) {
+  const { language, organization, theme } = useErp();
+
+  if (!certificate) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        title={language === 'ar' ? 'شهادة إخلاء الطرف والمغادرة / النقل' : 'Official Leaving & Transfer Certificate'}
+        description={`${certificate.studentNo} · ${certificate.verificationCode}`}
+        className="max-w-2xl"
+      >
+        <div className="space-y-5 print-area">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+            <div className="flex items-center gap-3">
+              <img
+                src={theme.logoUrl || '/images/manara-emblem.jpg'}
+                alt={organization.nameEn}
+                className="h-10 w-10 rounded-md object-cover border border-border"
+              />
+              <div>
+                <div className="text-sm font-semibold text-foreground">
+                  {language === 'ar' ? organization.nameAr : organization.nameEn}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {language === 'ar' ? certificate.branchNameAr : certificate.branchNameEn}
+                  {' · '}
+                  <span dir="ltr">{certificate.academicYear}</span>
+                </div>
+              </div>
+            </div>
+            <div className="text-end">
+              <StatusText
+                tone={certificate.clearanceStatus === 'cleared' ? 'success' : 'warning'}
+                label={
+                  certificate.clearanceStatus === 'cleared'
+                    ? (language === 'ar' ? 'مُخلى الطرف رسمياً' : 'Cleared & Verified')
+                    : (language === 'ar' ? 'قيد استكمال الإجراءات' : 'Clearance Pending')
+                }
+              />
+              <div className="font-mono text-[11px] text-muted-foreground mt-0.5">
+                <span dir="ltr">{certificate.serialCode}</span>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {language === 'ar'
+              ? `تشهد إدارة ${organization.nameAr} بأن الطالب/الطالبة الموضحة بياناته أدناه كان مقيداً بالمنشأة خلال العام الدراسي ${certificate.academicYear}، وتُمنح هذه الوثيقة بناءً على طلب ولي الأمر لأغراض النقل أو استكمال التسجيل.`
+              : `This certifies that the student detailed below was formally enrolled at ${organization.nameEn} for academic year ${certificate.academicYear}. This official record summarizes academic standing, conduct, and clearance status.`}
+          </p>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-md border border-border bg-muted/20 p-4 text-xs">
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'اسم الطالب' : 'Student Name'}</div>
+              <div className="font-semibold text-foreground mt-0.5">
+                {language === 'ar' ? certificate.nameAr : certificate.nameEn}
+              </div>
+            </div>
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'الرقم الطلابي' : 'Student No'}</div>
+              <div className="font-mono font-semibold text-foreground mt-0.5">
+                <span dir="ltr">{certificate.studentNo}</span>
+              </div>
+            </div>
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'آخر صف / شعبة' : 'Last Grade / Section'}</div>
+              <div className="font-medium text-foreground mt-0.5">
+                <span dir="ltr">{certificate.lastGradeLevel} · {certificate.section}</span>
+              </div>
+            </div>
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'تاريخ الالتحاق' : 'Enrolled Date'}</div>
+              <div dir="ltr" className="font-mono text-foreground tabular-nums text-start mt-0.5">{certificate.enrolledDate}</div>
+            </div>
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'تاريخ الإصدار' : 'Issue Date'}</div>
+              <div dir="ltr" className="font-mono text-foreground tabular-nums text-start mt-0.5">{certificate.leavingDate}</div>
+            </div>
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'المعدل والحضور' : 'GPA & Attendance'}</div>
+              <div className="font-semibold text-foreground tabular-nums mt-0.5">
+                {formatNumber(certificate.gpa, language, 2)} · {formatNumber(certificate.attendanceRate, language, 1)}%
+              </div>
+            </div>
+            <div className="col-span-2">
+              <div className="text-muted-foreground">{language === 'ar' ? 'السلوك والمواظبة' : 'Conduct Standing'}</div>
+              <div className="font-medium text-foreground mt-0.5">
+                {language === 'ar' ? certificate.conductStandingAr : certificate.conductStandingEn}
+              </div>
+            </div>
+            <div>
+              <div className="text-muted-foreground">{language === 'ar' ? 'الرصيد المتبقي' : 'Outstanding Balance'}</div>
+              <div className={certificate.outstandingBalance > 0 ? 'font-semibold text-[var(--warning)] tabular-nums mt-0.5' : 'font-semibold text-[var(--success)] tabular-nums mt-0.5'}>
+                {formatCurrency(certificate.outstandingBalance, organization.currency, language)}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3 text-xs text-muted-foreground">
+            <div className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+              <span>{language === 'ar' ? `رمز التحقق: ` : `Verification Code: `}<span dir="ltr" className="font-mono text-foreground">{certificate.verificationCode}</span></span>
+            </div>
+            <div className="inline-flex items-center gap-2">
+              <QrCode className="h-5 w-5 text-foreground shrink-0" />
+              <span>{certificate.issuedBy}</span>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 no-print">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              {language === 'ar' ? 'إغلاق' : 'Close'}
+            </Button>
+            <Button onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />
+              <span>{language === 'ar' ? 'طباعة الشهادة' : 'Print Certificate'}</span>
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+

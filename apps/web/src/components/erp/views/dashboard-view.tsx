@@ -2,25 +2,45 @@
 
 import * as React from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowUpRight, CalendarCheck2, Check, GraduationCap, Megaphone, Plus, Receipt, UserPlus, Users, Wallet, X } from 'lucide-react';
-import { Button, Card, CardContent, CardHeader, CardTitle, KpiTile, StatusText } from '@/components/ui/primitives';
+import { ArrowUpRight, CalendarCheck2, Check, Megaphone, Plus, Receipt, X } from 'lucide-react';
+import {
+  Button, Card, CardContent, CardHeader, CardTitle,
+  FacetGrid, type FacetItemData, OverviewPageFloorplan, StatusText,
+} from '@manara/ui';
 import { calculateInvoiceNetAmount, computeExecutiveKpis, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { cn } from '@/lib/utils';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
 export function DashboardView() {
   const {
     language, t, organization, branches, students, admissions, invoices, paymentReceipts, staff, leaves,
-    purchaseOrders, auditLogs, selectedBranchId, setActiveSection, convertAdmissionToStudent,
+    purchaseOrders, auditLogs, selectedBranchId, setSelectedBranchId, setActiveSection, convertAdmissionToStudent,
     updateLeaveStatus, approvePurchaseOrder,
   } = useErp();
   const { confirmOperation } = useOperationConfirm();
 
-  const kpis = React.useMemo(() => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }), [admissions, invoices, selectedBranchId, staff, students]);
-  const scopedBranches = React.useMemo(() => (selectedBranchId === 'all' ? branches : branches.filter((b) => b.id === selectedBranchId)), [branches, selectedBranchId]);
-  const pendingLeaves = React.useMemo(() => filterByBranch(leaves, selectedBranchId).filter((l) => l.status === 'pending'), [leaves, selectedBranchId]);
-  const pendingAdmissions = React.useMemo(() => filterByBranch(admissions, selectedBranchId).filter((a) => a.stage === 'approved'), [admissions, selectedBranchId]);
-  const pendingPos = React.useMemo(() => filterByBranch(purchaseOrders, selectedBranchId).filter((p) => p.status === 'pending'), [purchaseOrders, selectedBranchId]);
+  const kpis = React.useMemo(
+    () => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }),
+    [admissions, invoices, selectedBranchId, staff, students]
+  );
+  const scopedBranches = React.useMemo(
+    () => (selectedBranchId === 'all' ? branches : branches.filter((b) => b.id === selectedBranchId)),
+    [branches, selectedBranchId]
+  );
+  const pendingLeaves = React.useMemo(
+    () => filterByBranch(leaves, selectedBranchId).filter((l) => l.status === 'pending'),
+    [leaves, selectedBranchId]
+  );
+  const pendingAdmissions = React.useMemo(
+    () => filterByBranch(admissions, selectedBranchId).filter((a) => a.stage === 'approved'),
+    [admissions, selectedBranchId]
+  );
+  const pendingPos = React.useMemo(
+    () => filterByBranch(purchaseOrders, selectedBranchId).filter((p) => p.status === 'pending'),
+    [purchaseOrders, selectedBranchId]
+  );
+  const totalPending = pendingLeaves.length + pendingAdmissions.length + pendingPos.length;
 
   const chartData = React.useMemo(() => {
     const scopedInvoices = filterByBranch(invoices, selectedBranchId);
@@ -28,7 +48,9 @@ export function DashboardView() {
     const activityDates = [
       ...scopedInvoices.map((invoice) => invoice.dueDate),
       ...scopedReceipts.map((receipt) => receipt.paidAt),
-    ].filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+    ]
+      .filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date))
+      .sort();
     const latestDate = activityDates[activityDates.length - 1];
     const anchor = latestDate ? new Date(`${latestDate.slice(0, 7)}-01T00:00:00Z`) : new Date();
     const monthKeys = Array.from({ length: 4 }, (_, index) => {
@@ -41,68 +63,187 @@ export function DashboardView() {
 
     return monthKeys.map(({ key, label }) => ({
       month: label,
-      billed: Math.round(scopedInvoices.filter((invoice) => invoice.dueDate.startsWith(key)).reduce((total, invoice) => total + calculateInvoiceNetAmount(invoice), 0) / 1000),
-      collected: Math.round(scopedReceipts.filter((receipt) => receipt.paidAt.startsWith(key)).reduce((total, receipt) => total + receipt.amount, 0) / 1000),
+      billed: Math.round(
+        scopedInvoices
+          .filter((invoice) => invoice.dueDate.startsWith(key))
+          .reduce((total, invoice) => total + calculateInvoiceNetAmount(invoice), 0) / 1000
+      ),
+      collected: Math.round(
+        scopedReceipts
+          .filter((receipt) => receipt.paidAt.startsWith(key))
+          .reduce((total, receipt) => total + receipt.amount, 0) / 1000
+      ),
     }));
   }, [invoices, language, paymentReceipts, selectedBranchId]);
-  const branchSummary = React.useMemo(() => scopedBranches.map((branch) => ({ branch, ...computeExecutiveKpis({ students, admissions, invoices, staff, branchId: branch.id }) })), [admissions, invoices, scopedBranches, staff, students]);
+
+  const branchSummary = React.useMemo(
+    () =>
+      branches.map((branch) => ({
+        branch,
+        ...computeExecutiveKpis({ students, admissions, invoices, staff, branchId: branch.id }),
+      })),
+    [admissions, branches, invoices, staff, students]
+  );
+
+  const metricStripItems: FacetItemData[] = [
+    {
+      key: 'students',
+      label: t.dashboard.kpiStudents,
+      value: formatNumber(kpis.totalStudents, language),
+      hint: `${t.dashboard.avgGpa}: ${formatNumber(kpis.avgGpa, language, 2)}`,
+      tone: 'default',
+    },
+    {
+      key: 'attendance',
+      label: t.dashboard.kpiAttendance,
+      value: `${formatNumber(kpis.avgAttendance, language, 1)}%`,
+      hint: `${formatNumber(kpis.activeStudents, language)} ${language === 'ar' ? 'منتظم' : 'active'}`,
+      tone: 'success',
+    },
+    {
+      key: 'collected',
+      label: t.dashboard.kpiCollected,
+      value: formatCurrency(kpis.totalCollected, organization.currency, language),
+      hint: `${t.dashboard.collectionRate}: ${formatNumber(kpis.collectionRate, language, 1)}%`,
+      tone: 'success',
+    },
+    {
+      key: 'outstanding',
+      label: t.dashboard.kpiOutstanding,
+      value: formatCurrency(kpis.totalOutstanding, organization.currency, language),
+      hint: language === 'ar' ? 'مستحق هذا الفصل' : 'Due this term',
+      tone: kpis.totalOutstanding > 0 ? 'warning' : 'success',
+    },
+    {
+      key: 'admissions',
+      label: t.dashboard.kpiAdmissions,
+      value: formatNumber(kpis.openAdmissions, language),
+      hint: language === 'ar' ? 'قيد المتابعة' : 'In pipeline',
+      tone: 'default',
+    },
+    {
+      key: 'staff',
+      label: t.dashboard.kpiStaff,
+      value: formatNumber(kpis.staffCount, language),
+      hint: `${formatNumber(pendingLeaves.length, language)} ${language === 'ar' ? 'إجازة معلقة' : 'pending leaves'}`,
+      tone: 'default',
+    },
+  ];
+
+  const activeBranchLabel =
+    selectedBranchId === 'all'
+      ? null
+      : scopedBranches[0]
+        ? language === 'ar'
+          ? scopedBranches[0].nameAr
+          : scopedBranches[0].nameEn
+        : null;
 
   return (
-    <div className="space-y-6">
-      <div className="relative overflow-hidden rounded-lg border border-border bg-card">
-        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          <div className="lg:col-span-8 p-5 flex flex-col justify-center gap-3.5 text-start">
-            <div className="space-y-1">
-              <div className="text-xs font-medium text-muted-foreground tabular-nums">
-                {language === 'ar' ? organization.currentTermAr : organization.currentTermEn} · <span dir="ltr">{organization.academicYear}</span>
+    <OverviewPageFloorplan
+      meta={
+        <>
+          {language === 'ar' ? organization.currentTermAr : organization.currentTermEn}
+          <span className="mx-1.5" aria-hidden="true">·</span>
+          <span dir="ltr">{organization.academicYear}</span>
+          {activeBranchLabel ? (
+            <>
+              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span className="text-primary">{activeBranchLabel}</span>
+            </>
+          ) : null}
+        </>
+      }
+      title={t.dashboard.title}
+      subtitle={t.dashboard.subtitle}
+      actions={
+        <>
+          <Button size="sm" onClick={() => setActiveSection('students')}>
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t.dashboard.addStudent}</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setActiveSection('finance')}>
+            <Receipt className="h-3.5 w-3.5" />
+            <span>{t.dashboard.newInvoice}</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setActiveSection('attendance')}>
+            <CalendarCheck2 className="h-3.5 w-3.5" />
+            <span>{t.dashboard.takeAttendance}</span>
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setActiveSection('communication')}>
+            <Megaphone className="h-3.5 w-3.5" />
+            <span>{t.dashboard.newAnnouncement}</span>
+          </Button>
+        </>
+      }
+      asideBanner={
+        <>
+          <img
+            src="/images/campus-riyadh.jpg"
+            alt="Manara Riyadh Main Campus"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent flex items-end p-5">
+            <div className="text-white text-start">
+              <div className="text-xs opacity-85">{language === 'ar' ? organization.nameAr : organization.nameEn}</div>
+              <div className="text-sm font-semibold tabular-nums mt-0.5">
+                {formatNumber(branches.length, language)} {language === 'ar' ? 'فروع نشطة' : 'Active Branches'}
               </div>
-              <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">{t.dashboard.title}</h1>
-              <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">{t.dashboard.subtitle}</p>
-            </div>
-            <div className="flex flex-wrap items-center justify-start gap-2 no-print">
-              <Button size="sm" onClick={() => setActiveSection('students')}><Plus className="h-3.5 w-3.5" /><span>{t.dashboard.addStudent}</span></Button>
-              <Button variant="outline" size="sm" onClick={() => setActiveSection('finance')}><Receipt className="h-3.5 w-3.5" /><span>{t.dashboard.newInvoice}</span></Button>
-              <Button variant="outline" size="sm" onClick={() => setActiveSection('attendance')}><CalendarCheck2 className="h-3.5 w-3.5" /><span>{t.dashboard.takeAttendance}</span></Button>
-              <Button variant="ghost" size="sm" onClick={() => setActiveSection('communication')}><Megaphone className="h-3.5 w-3.5" /><span>{t.dashboard.newAnnouncement}</span></Button>
             </div>
           </div>
-          <div className="relative hidden lg:block lg:col-span-4 min-h-[156px] overflow-hidden border-s border-border">
-            <img src="/images/campus-riyadh.jpg" alt="Manara Riyadh Main Campus" className="h-full w-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-slate-950/20 to-transparent flex items-end p-4">
-              <div className="text-white text-start">
-                <div className="text-xs opacity-85">{language === 'ar' ? organization.nameAr : organization.nameEn}</div>
-                <div className="text-sm font-semibold tabular-nums">{formatNumber(branches.length, language)} {language === 'ar' ? 'فروع نشطة' : 'Active Branches'}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-        <KpiTile label={t.dashboard.kpiStudents} value={formatNumber(kpis.totalStudents, language)} meta={`${t.dashboard.avgGpa}: ${formatNumber(kpis.avgGpa, language, 2)}`} icon={GraduationCap} />
-        <KpiTile label={t.dashboard.kpiAttendance} value={`${formatNumber(kpis.avgAttendance, language, 1)}%`} meta={`${formatNumber(kpis.activeStudents, language)} ${language === 'ar' ? 'طالب منتظم' : 'active students'}`} icon={CalendarCheck2} tone="success" />
-        <KpiTile label={t.dashboard.kpiCollected} value={formatCurrency(kpis.totalCollected, organization.currency, language)} meta={`${t.dashboard.collectionRate}: ${formatNumber(kpis.collectionRate, language, 1)}%`} icon={Wallet} tone="success" />
-        <KpiTile label={t.dashboard.kpiOutstanding} value={formatCurrency(kpis.totalOutstanding, organization.currency, language)} meta={language === 'ar' ? 'مستحق التحصيل هذا الفصل' : 'Receivables due this term'} icon={Receipt} tone={kpis.totalOutstanding > 0 ? 'warning' : 'success'} />
-        <KpiTile label={t.dashboard.kpiAdmissions} value={formatNumber(kpis.openAdmissions, language)} meta={language === 'ar' ? 'طلبات قيد المتابعة والاعتماد' : 'Applicants in active pipeline'} icon={UserPlus} />
-        <KpiTile label={t.dashboard.kpiStaff} value={formatNumber(kpis.staffCount, language)} meta={`${formatNumber(pendingLeaves.length, language)} ${language === 'ar' ? 'طلبات إجازة معلقة' : 'pending leaves'}`} icon={Users} />
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <Card className="xl:col-span-7">
-          <CardHeader className="flex-row items-center justify-between">
-            <div>
+        </>
+      }
+      kpiStrip={
+        <section aria-label={language === 'ar' ? 'المؤشرات التنفيذية الرئيسية' : 'Key executive metrics'}>
+          <FacetGrid items={metricStripItems} columns={6} />
+        </section>
+      }
+    >
+      {/* Primary Analytics + Pending Action Queue */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        <Card className="xl:col-span-7 flex flex-col">
+          <CardHeader className="flex-row items-start sm:items-center justify-between gap-3">
+            <div className="min-w-0">
               <CardTitle>{t.dashboard.trendTitle}</CardTitle>
-              <p className="text-xs text-muted-foreground mt-0.5">{t.dashboard.trendSub} ({language === 'ar' ? `بالآلاف · ${organization.currency}` : `thousands · ${organization.currency}`})</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {t.dashboard.trendSub} · {language === 'ar' ? `بالآلاف (${organization.currency})` : `thousands (${organization.currency})`}
+              </p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setActiveSection('reports')}><span>{t.nav.reports}</span><ArrowUpRight className="h-3.5 w-3.5" /></Button>
+            <div className="flex items-center gap-3 shrink-0">
+              <div className="hidden sm:flex items-center gap-3 text-[11px] text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-border inline-block" aria-hidden="true" />
+                  <span>{language === 'ar' ? 'المفوتر' : 'Billed'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-primary inline-block" aria-hidden="true" />
+                  <span>{language === 'ar' ? 'المحصل' : 'Collected'}</span>
+                </span>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setActiveSection('reports')}>
+                <span>{t.nav.reports}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent className="h-[260px]" dir="ltr">
+          <CardContent className="h-[268px] flex-1 pt-4" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} barGap={6} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
+              <BarChart data={chartData} barGap={6} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                 <XAxis dataKey="month" tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} width={48} />
-                <Tooltip cursor={{ fill: 'var(--muted)', opacity: 0.45 }} contentStyle={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)', borderRadius: '6px', fontSize: '12px', color: 'var(--foreground)' }} />
+                <YAxis tick={{ fill: 'var(--muted-foreground)', fontSize: 12 }} axisLine={false} tickLine={false} width={44} />
+                <Tooltip
+                  cursor={{ fill: 'var(--muted)', opacity: 0.45 }}
+                  contentStyle={{
+                    backgroundColor: 'var(--card)',
+                    borderColor: 'var(--border)',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    color: 'var(--foreground)',
+                    boxShadow: '0 4px 12px rgba(15,23,42,0.08)',
+                  }}
+                />
                 <Bar dataKey="billed" name={language === 'ar' ? 'المفوتر' : 'Billed'} fill="var(--border)" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="collected" name={language === 'ar' ? 'المحصل' : 'Collected'} fill="var(--primary)" radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -110,24 +251,33 @@ export function DashboardView() {
           </CardContent>
         </Card>
 
-        <Card className="xl:col-span-5">
-          <CardHeader><CardTitle>{t.dashboard.approvalsTitle}</CardTitle></CardHeader>
-          <CardContent className="p-0 divide-y divide-border">
-            {pendingLeaves.length === 0 && pendingAdmissions.length === 0 && pendingPos.length === 0 ? (
-              <div className="p-6 text-center text-sm text-muted-foreground">{language === 'ar' ? 'لا توجد اعتمادات معلقة حالياً' : 'All approvals are up to date.'}</div>
+        <Card className="xl:col-span-5 flex flex-col overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <CardTitle>{t.dashboard.approvalsTitle}</CardTitle>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {formatNumber(totalPending, language)} {language === 'ar' ? 'معلّق' : 'pending'}
+            </span>
+          </CardHeader>
+          <CardContent className="p-0 divide-y divide-border/80 flex-1 overflow-y-auto max-h-[300px]">
+            {totalPending === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                {language === 'ar' ? 'لا توجد اعتمادات معلقة حالياً' : 'All approvals are up to date.'}
+              </div>
             ) : (
               <>
                 {pendingLeaves.map((lv) => (
-                  <div key={lv.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                  <div key={lv.id} className="flex items-center justify-between gap-3 px-6 py-3.5 hover:bg-muted/25 transition-colors">
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{language === 'ar' ? lv.staffNameAr : lv.staffNameEn}</div>
-                      <div className="text-xs text-muted-foreground tabular-nums">{language === 'ar' ? `طلب إجازة · ${formatNumber(lv.days, language)} أيام` : `Leave · ${lv.days} days`} · <span dir="ltr">{lv.startDate}</span></div>
+                      <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
+                        {language === 'ar' ? `طلب إجازة · ${formatNumber(lv.days, language)} أيام` : `Leave · ${lv.days} days`} · <span dir="ltr">{lv.startDate}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <Button
                         variant="outline"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-8 w-8"
                         onClick={() =>
                           confirmOperation({
                             title: language === 'ar' ? 'تأكيد اعتماد طلب الإجازة' : 'Confirm Leave Approval',
@@ -148,7 +298,7 @@ export function DashboardView() {
                       <Button
                         variant="outline"
                         size="icon"
-                        className="h-7 w-7"
+                        className="h-8 w-8"
                         onClick={() =>
                           confirmOperation({
                             title: language === 'ar' ? 'تأكيد رفض طلب الإجازة' : 'Confirm Leave Rejection',
@@ -169,10 +319,12 @@ export function DashboardView() {
                   </div>
                 ))}
                 {pendingAdmissions.map((adm) => (
-                  <div key={adm.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                  <div key={adm.id} className="flex items-center justify-between gap-3 px-6 py-3.5 hover:bg-muted/25 transition-colors">
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-foreground truncate">{language === 'ar' ? adm.nameAr : adm.nameEn}</div>
-                      <div className="text-xs text-muted-foreground">{language === 'ar' ? 'قبول جاهز للقيد' : 'Approved applicant'} · <span dir="ltr">{adm.targetGrade}</span></div>
+                      <div className="text-xs text-muted-foreground mt-0.5">
+                        {language === 'ar' ? 'قبول جاهز للقيد' : 'Approved applicant'} · <span dir="ltr">{adm.targetGrade}</span>
+                      </div>
                     </div>
                     <Button
                       variant="outline"
@@ -197,10 +349,14 @@ export function DashboardView() {
                   </div>
                 ))}
                 {pendingPos.map((po) => (
-                  <div key={po.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                  <div key={po.id} className="flex items-center justify-between gap-3 px-6 py-3.5 hover:bg-muted/25 transition-colors">
                     <div className="min-w-0">
-                      <div className="text-sm font-medium text-foreground truncate"><span dir="ltr">{po.poNo}</span> · {language === 'ar' ? po.vendorAr : po.vendorEn}</div>
-                      <div className="text-xs text-muted-foreground tabular-nums">{formatCurrency(po.amount, organization.currency, language)}</div>
+                      <div className="text-sm font-medium text-foreground truncate">
+                        <span dir="ltr">{po.poNo}</span> · {language === 'ar' ? po.vendorAr : po.vendorEn}
+                      </div>
+                      <div className="text-xs text-muted-foreground tabular-nums mt-0.5">
+                        {formatCurrency(po.amount, organization.currency, language)}
+                      </div>
                     </div>
                     <Button
                       variant="outline"
@@ -228,60 +384,100 @@ export function DashboardView() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      {/* Interactive Branch Performance Matrix + Recent Activity */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <Card className="xl:col-span-7 overflow-hidden">
-          <CardHeader><CardTitle>{t.dashboard.branchCompareTitle}</CardTitle></CardHeader>
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle>{t.dashboard.branchCompareTitle}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {language === 'ar' ? 'انقر على أي فرع لتصفية المؤشرات حسب نطاقه' : 'Click any branch row to filter dashboard metrics'}
+              </p>
+            </div>
+            {selectedBranchId !== 'all' ? (
+              <Button variant="ghost" size="sm" onClick={() => setSelectedBranchId('all')}>
+                {t.allBranches}
+              </Button>
+            ) : null}
+          </CardHeader>
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground">
-                  <th className="px-5 py-2.5 text-start font-medium">{t.branch}</th>
+                <tr className="border-b border-border/80 bg-muted/30 text-xs text-muted-foreground">
+                  <th className="px-6 py-2.5 text-start font-medium">{t.branch}</th>
                   <th className="px-4 py-2.5 text-end font-medium">{t.nav.students}</th>
                   <th className="px-4 py-2.5 text-end font-medium">{t.dashboard.collectionRate}</th>
                   <th className="px-4 py-2.5 text-end font-medium">{t.dashboard.kpiAttendance}</th>
-                  <th className="px-5 py-2.5 text-start font-medium">{t.status}</th>
+                  <th className="px-6 py-2.5 text-start font-medium">{t.status}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border">
-                {branchSummary.map(({ branch, totalStudents, collectionRate, avgAttendance }) => (
-                  <tr key={branch.id} className="hover:bg-muted/35 transition-colors">
-                    <td className="px-5 py-3">
-                      <div className="font-medium text-foreground">{language === 'ar' ? branch.nameAr : branch.nameEn}</div>
-                      <div dir="ltr" className="text-xs text-muted-foreground font-mono text-start">{branch.code}</div>
-                    </td>
-                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(totalStudents, language)}</td>
-                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(collectionRate, language, 1)}%</td>
-                    <td className="px-4 py-3 text-end tabular-nums">{formatNumber(avgAttendance, language, 1)}%</td>
-                    <td className="px-5 py-3">
-                      <StatusText tone={branch.status === 'active' ? 'success' : 'neutral'} label={branch.status === 'active' ? (language === 'ar' ? 'نشط' : 'Active') : (language === 'ar' ? 'موقوف' : 'Inactive')} />
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-border/80">
+                {branchSummary.map(({ branch, totalStudents, collectionRate, avgAttendance }) => {
+                  const isSelected = selectedBranchId === branch.id;
+                  return (
+                    <tr
+                      key={branch.id}
+                      onClick={() => setSelectedBranchId(isSelected ? 'all' : branch.id)}
+                      className={cn(
+                        'cursor-pointer transition-colors',
+                        isSelected ? 'bg-accent/55 hover:bg-accent/70' : 'hover:bg-muted/35'
+                      )}
+                    >
+                      <td className="px-6 py-3">
+                        <div className="font-medium text-foreground">{language === 'ar' ? branch.nameAr : branch.nameEn}</div>
+                        <div dir="ltr" className="text-[11px] text-muted-foreground font-mono text-start">{branch.code}</div>
+                      </td>
+                      <td className="px-4 py-3 text-end tabular-nums">{formatNumber(totalStudents, language)}</td>
+                      <td className="px-4 py-3 text-end tabular-nums">{formatNumber(collectionRate, language, 1)}%</td>
+                      <td className="px-4 py-3 text-end tabular-nums">{formatNumber(avgAttendance, language, 1)}%</td>
+                      <td className="px-6 py-3">
+                        <StatusText
+                          tone={branch.status === 'active' ? 'success' : 'neutral'}
+                          label={
+                            branch.status === 'active'
+                              ? language === 'ar' ? 'نشط' : 'Active'
+                              : language === 'ar' ? 'موقوف' : 'Inactive'
+                          }
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </Card>
 
-        <Card className="xl:col-span-5">
-          <CardHeader><CardTitle>{t.dashboard.auditTitle}</CardTitle></CardHeader>
-          <CardContent className="p-0 divide-y divide-border">
+        <Card className="xl:col-span-5 flex flex-col overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <CardTitle>{t.dashboard.auditTitle}</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => setActiveSection('core_observability')}>
+              <span>{t.nav.core_observability}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0 divide-y divide-border/80 flex-1">
             {auditLogs.length === 0 ? (
-              <div className="px-5 py-8 text-center text-sm text-muted-foreground">
+              <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                 {language === 'ar' ? 'لا توجد أنشطة مسجلة حتى الآن.' : 'No activity has been recorded yet.'}
               </div>
-            ) : auditLogs.slice(0, 5).map((entry) => (
-              <div key={entry.id} className="px-5 py-3 space-y-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-primary">{entry.module}</span>
-                  <span dir="ltr" className="text-[11px] font-mono text-muted-foreground tabular-nums">{entry.timestamp}</span>
+            ) : (
+              auditLogs.slice(0, 5).map((entry) => (
+                <div key={entry.id} className="px-6 py-3.5 space-y-0.5 hover:bg-muted/20 transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-primary">{entry.module}</span>
+                    <span dir="ltr" className="text-[11px] font-mono text-muted-foreground tabular-nums">{entry.timestamp}</span>
+                  </div>
+                  <p className="text-xs text-foreground leading-relaxed">
+                    {language === 'ar' && entry.summaryAr ? entry.summaryAr : entry.summary}
+                  </p>
+                  <div className="text-[11px] text-muted-foreground">{entry.actorName}</div>
                 </div>
-                <p className="text-xs text-foreground">{language === 'ar' && entry.summaryAr ? entry.summaryAr : entry.summary}</p>
-                <div className="text-[11px] text-muted-foreground">{entry.actorName}</div>
-              </div>
-            ))}
+              ))
+            )}
           </CardContent>
         </Card>
       </div>
-    </div>
+    </OverviewPageFloorplan>
   );
 }

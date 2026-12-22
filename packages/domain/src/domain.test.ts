@@ -19,6 +19,7 @@ import {
   detectPotentialSiblingLinks,
   detectTimetableConflict,
   escapeCsvCell,
+  evaluateWizardDocumentPreVerification,
   filterByBranch,
   findMatchingGuardians,
   generateSystemAlerts,
@@ -33,6 +34,7 @@ import {
   sanitizeUploadFileName,
   unlinkGuardianFromList,
   validateAdmissionTransition,
+  validateAdmissionWizardStep,
   validateDoubleEntryBalance,
   validateUploadFile,
 } from './domain';
@@ -324,3 +326,110 @@ test('trial balance, income statement, and fee aging reports balance and categor
     Math.round((aging.current + aging.days_1_30 + aging.days_31_60 + aging.days_60_plus) * 100) / 100
   );
 });
+
+test('admission wizard evaluates document pre-verification readiness and excludes errored files', () => {
+  const empty = evaluateWizardDocumentPreVerification([]);
+  assert.equal(empty.requiredTotal, 4);
+  assert.equal(empty.uploadedRequiredCount, 0);
+  assert.equal(empty.preVerifiedRequiredCount, 0);
+  assert.equal(empty.readinessPercent, 0);
+  assert.equal(empty.allRequiredUploaded, false);
+
+  const mixed = evaluateWizardDocumentPreVerification([
+    { category: 'birth_certificate', preVerified: true },
+    { category: 'national_id', preVerified: false },
+    { category: 'transcript', preVerified: false, validationError: 'invalid_type' },
+  ]);
+  assert.equal(mixed.uploadedRequiredCount, 2);
+  assert.equal(mixed.preVerifiedRequiredCount, 1);
+  assert.equal(mixed.pendingCount, 1);
+  assert.equal(mixed.errorCount, 1);
+  assert.equal(mixed.readinessPercent, 38);
+  assert.deepEqual(mixed.missingCategories, ['transcript', 'immunization']);
+
+  const full = evaluateWizardDocumentPreVerification([
+    { category: 'birth_certificate', preVerified: true },
+    { category: 'national_id', preVerified: true },
+    { category: 'transcript', preVerified: true },
+    { category: 'immunization', preVerified: true },
+    { category: 'photo', preVerified: false },
+  ]);
+  assert.equal(full.allRequiredUploaded, true);
+  assert.equal(full.allRequiredPreVerified, true);
+  assert.equal(full.readinessPercent, 100);
+});
+
+test('admission wizard step validation enforces required fields, score bounds, guardian details, and doc integrity', () => {
+  const invalidStep1 = validateAdmissionWizardStep(1, {
+    nameAr: '',
+    nameEn: 'Laila',
+    branchId: 'br-riyadh',
+    targetGrade: 'Grade 10',
+    assessmentScore: '120',
+    guardianMode: 'existing',
+    linkedGuardiansCount: 0,
+    newGuardian: { fullNameAr: '', fullNameEn: '', phone: '', email: '' },
+    documents: [],
+  });
+  assert.equal(invalidStep1.valid, false);
+  assert.equal(invalidStep1.errors.nameAr, 'required');
+  assert.equal(invalidStep1.errors.assessmentScore, 'invalid_score');
+
+  const invalidStep2Existing = validateAdmissionWizardStep(2, {
+    nameAr: 'ليلى',
+    nameEn: 'Laila',
+    branchId: 'br-riyadh',
+    targetGrade: 'Grade 10',
+    assessmentScore: '88',
+    guardianMode: 'existing',
+    linkedGuardiansCount: 0,
+    newGuardian: { fullNameAr: '', fullNameEn: '', phone: '', email: '' },
+    documents: [],
+  });
+  assert.equal(invalidStep2Existing.valid, false);
+  assert.equal(invalidStep2Existing.errors.guardian, 'guardian_required');
+
+  const invalidStep2New = validateAdmissionWizardStep(2, {
+    nameAr: 'ليلى',
+    nameEn: 'Laila',
+    branchId: 'br-riyadh',
+    targetGrade: 'Grade 10',
+    assessmentScore: '88',
+    guardianMode: 'new',
+    linkedGuardiansCount: 0,
+    newGuardian: { fullNameAr: 'خالد', fullNameEn: 'Khaled', phone: '123', email: 'bad-email' },
+    documents: [],
+  });
+  assert.equal(invalidStep2New.valid, false);
+  assert.equal(invalidStep2New.errors.guardianPhone, 'invalid_phone');
+  assert.equal(invalidStep2New.errors.guardianEmail, 'invalid_email');
+
+  const invalidStep3 = validateAdmissionWizardStep(3, {
+    nameAr: 'ليلى',
+    nameEn: 'Laila',
+    branchId: 'br-riyadh',
+    targetGrade: 'Grade 10',
+    assessmentScore: '88',
+    guardianMode: 'existing',
+    linkedGuardiansCount: 1,
+    newGuardian: { fullNameAr: '', fullNameEn: '', phone: '', email: '' },
+    documents: [{ category: 'birth_certificate', preVerified: false, validationError: 'too_large' }],
+  });
+  assert.equal(invalidStep3.valid, false);
+  assert.equal(invalidStep3.errors.documents, 'doc_errors');
+
+  const validAll = validateAdmissionWizardStep(4, {
+    nameAr: 'ليلى العتيبي',
+    nameEn: 'Laila Al-Otaibi',
+    branchId: 'br-riyadh',
+    targetGrade: 'Grade 10',
+    assessmentScore: '92',
+    guardianMode: 'existing',
+    linkedGuardiansCount: 1,
+    newGuardian: { fullNameAr: '', fullNameEn: '', phone: '', email: '' },
+    documents: [{ category: 'birth_certificate', preVerified: true }],
+  });
+  assert.equal(validAll.valid, true);
+  assert.deepEqual(validAll.errors, {});
+});
+

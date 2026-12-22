@@ -37,9 +37,13 @@ export interface CoreRepository {
   upsertSequence(rule: SequenceRule): Promise<SequenceRule>;
   saveSequenceState(rule: SequenceRule): Promise<void>;
   upsertConfig(entry: GlobalConfigEntry): Promise<GlobalConfigEntry>;
+  deleteConfig(key: string): Promise<boolean>;
   upsertVariable(entry: GlobalVariableEntry): Promise<GlobalVariableEntry>;
+  deleteVariable(key: string): Promise<boolean>;
   upsertLocalizationOverride(entry: LocalizationOverrideEntry): Promise<LocalizationOverrideEntry>;
+  deleteLocalizationOverride(key: string): Promise<boolean>;
   upsertSystemMessage(entry: SystemMessageEntry): Promise<SystemMessageEntry>;
+  deleteSystemMessage(code: string): Promise<boolean>;
   upsertWorkflow(wf: ApprovalWorkflowDef): Promise<ApprovalWorkflowDef>;
   saveApprovalRequest(req: ApprovalRequestItem): Promise<ApprovalRequestItem>;
   updatePrintTemplate(code: PrintDocumentType, patch: Partial<PrintTemplateDef>): Promise<PrintTemplateDef | null>;

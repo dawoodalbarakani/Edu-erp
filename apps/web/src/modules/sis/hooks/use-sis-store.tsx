@@ -18,13 +18,21 @@ import {
   computeClearanceReadiness,
   computeHouseholdSummaries,
   computeOfficialTranscript,
+  computeSisOverviewMetrics,
   computeVaccinationCompliance,
+  evaluateCohortPromotions,
   filterVisibleCounselorNotes,
   findHouseholdSiblings,
+  generateLeavingCertificatePayload,
   generateStudentIdCardPayload,
+  verifyPickupAuthorization,
   type ClinicVisit,
   type CounselorNote,
   type GuardianHouseholdSummary,
+  type LeavingCertificatePayload,
+  type PickupVerificationResult,
+  type PromotionCohortSummary,
+  type SisOverviewMetrics,
   type Student360Bundle,
   type StudentBehaviorRecord,
   type StudentClearance,
@@ -47,10 +55,12 @@ interface SisContextValue {
   clearances: StudentClearance[];
   transfers: StudentTransferRecord[];
   households: GuardianHouseholdSummary[];
+  overview: SisOverviewMetrics;
   getStudent360: (studentId: string) => Student360Bundle | null;
   recordBehavior: (input: Omit<StudentBehaviorRecord, 'id'>) => Promise<void>;
   updateBehaviorStatus: (id: string, status: StudentBehaviorRecord['status'], actionTaken?: string) => Promise<void>;
   addCounselorNote: (input: Omit<CounselorNote, 'id' | 'createdAt' | 'authorName' | 'authorRole'>) => Promise<void>;
+  deleteCounselorNote: (id: string) => Promise<void>;
   upsertHealthProfile: (input: Omit<StudentHealthProfile, 'id'>) => Promise<void>;
   addVaccination: (input: Omit<StudentVaccination, 'id'>) => Promise<void>;
   toggleVaccinationVerified: (id: string) => Promise<void>;
@@ -60,6 +70,10 @@ interface SisContextValue {
   deleteStudentDocument: (id: string) => Promise<void>;
   updateClearance: (input: Omit<StudentClearance, 'id' | 'status'> & { signOff?: boolean }) => Promise<void>;
   addTransferLog: (input: Omit<StudentTransferRecord, 'id'>) => void;
+  recordTransfer: (input: { studentId: string; toBranchId: string; toSection: string; reason: string; transferDate?: string }) => Promise<StudentTransferRecord>;
+  evaluatePromotions: (params?: { gradeFilter?: string; minGpa?: number; minAttendanceRate?: number; branchId?: string }) => PromotionCohortSummary;
+  getLeavingCertificate: (studentId: string) => LeavingCertificatePayload | null;
+  verifyPickup: (studentId: string, identifier: string) => PickupVerificationResult | null;
   resetSisData: () => void;
 }
 
@@ -165,6 +179,22 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
     [guardians, invoices, students]
   );
 
+  const overview = React.useMemo(
+    () =>
+      computeSisOverviewMetrics({
+        students,
+        guardians,
+        behaviorRecords,
+        healthProfiles,
+        vaccinations,
+        documents: studentDocuments,
+        clearances,
+        transfers,
+        invoices,
+      }),
+    [behaviorRecords, clearances, guardians, healthProfiles, invoices, studentDocuments, students, transfers, vaccinations]
+  );
+
   const getStudent360 = React.useCallback(
     (studentId: string): Student360Bundle | null => {
       const student = students.find((s) => s.id === studentId);
@@ -256,6 +286,16 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
     toast.success(language === 'ar' ? 'تم حفظ ملاحظة المرشد الطلابي' : 'Counselor note saved');
   }, [activeRole, buildUseCases, language, tryApiSync]);
 
+  const deleteCounselorNote = React.useCallback(async (id: string) => {
+    const note = counselorNotes.find((n) => n.id === id);
+    if (!note) return;
+    const { repo, useCases } = buildUseCases();
+    await useCases.deleteCounselorNote(id, note.branchId);
+    setCounselorNotes(repo.db.counselorNotes);
+    void tryApiSync(() => erpApi.sis.deleteCounselorNote(id));
+    toast.success(language === 'ar' ? 'تم حذف الملاحظة الإرشادية' : 'Counselor note deleted');
+  }, [buildUseCases, counselorNotes, language, tryApiSync]);
+
   const upsertHealthProfile = React.useCallback(async (input: Omit<StudentHealthProfile, 'id'>) => {
     const { repo, useCases } = buildUseCases();
     await useCases.upsertHealthProfile(input);
@@ -273,9 +313,15 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
   }, [buildUseCases, language, tryApiSync]);
 
   const toggleVaccinationVerified = React.useCallback(async (id: string) => {
-    setVaccinations((prev) => prev.map((v) => (v.id === id ? { ...v, verified: !v.verified } : v)));
+    const vac = vaccinations.find((v) => v.id === id);
+    if (!vac) return;
+    const nextVerified = !vac.verified;
+    const { repo, useCases } = buildUseCases();
+    await useCases.verifyVaccination(id, nextVerified, vac.branchId);
+    setVaccinations(repo.db.vaccinations);
+    void tryApiSync(() => erpApi.sis.verifyVaccination(id, nextVerified));
     toast.success(language === 'ar' ? 'تم تحديث حالة اعتماد التطعيم' : 'Vaccination verification updated');
-  }, [language]);
+  }, [buildUseCases, language, tryApiSync, vaccinations]);
 
   const logClinicVisit = React.useCallback(async (input: Omit<ClinicVisit, 'id'>) => {
     const { repo, useCases } = buildUseCases();
@@ -309,9 +355,14 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
   }, [buildUseCases, language, studentDocuments, tryApiSync]);
 
   const deleteStudentDocument = React.useCallback(async (id: string) => {
-    setStudentDocuments((prev) => prev.filter((d) => d.id !== id));
+    const doc = studentDocuments.find((d) => d.id === id);
+    if (!doc) return;
+    const { repo, useCases } = buildUseCases();
+    await useCases.deleteStudentDocument(id, doc.branchId);
+    setStudentDocuments(repo.db.documents);
+    void tryApiSync(() => erpApi.sis.deleteDocument(id));
     toast.success(language === 'ar' ? 'تم حذف المستند' : 'Document deleted');
-  }, [language]);
+  }, [buildUseCases, language, studentDocuments, tryApiSync]);
 
   const updateClearance = React.useCallback(async (input: Omit<StudentClearance, 'id' | 'status'> & { signOff?: boolean }) => {
     const { repo, useCases } = buildUseCases();
@@ -334,6 +385,68 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
     const created: StudentTransferRecord = { ...input, id: `trf-${Date.now()}` };
     setTransfers((prev) => [created, ...prev]);
   }, []);
+
+  const recordTransfer = React.useCallback(async (input: {
+    studentId: string;
+    toBranchId: string;
+    toSection: string;
+    reason: string;
+    transferDate?: string;
+  }): Promise<StudentTransferRecord> => {
+    const { repo, useCases } = buildUseCases();
+    const actor = language === 'ar' ? 'شؤون الطلاب' : 'Registrar Office';
+    const created = await useCases.executeTransfer(input, actor);
+    setTransfers(repo.db.transfers);
+    void tryApiSync(() => erpApi.sis.createTransfer(input));
+    toast.success(language === 'ar' ? 'تم توثيق نقل الطالب في السجل الرسمي' : 'Student transfer recorded');
+    return created;
+  }, [buildUseCases, language, tryApiSync]);
+
+  const evaluatePromotions = React.useCallback(
+    (params?: { gradeFilter?: string; minGpa?: number; minAttendanceRate?: number; branchId?: string }): PromotionCohortSummary => {
+      const scoped = params?.branchId && params.branchId !== 'all'
+        ? students.filter((s) => s.branchId === params.branchId)
+        : students;
+      return evaluateCohortPromotions({
+        students: scoped,
+        behaviorRecords,
+        invoices,
+        clearances,
+        gradeFilter: params?.gradeFilter,
+        minGpa: params?.minGpa,
+        minAttendanceRate: params?.minAttendanceRate,
+      });
+    },
+    [behaviorRecords, clearances, invoices, students]
+  );
+
+  const getLeavingCertificate = React.useCallback(
+    (studentId: string): LeavingCertificatePayload | null => {
+      const student = students.find((s) => s.id === studentId);
+      if (!student) return null;
+      const branch = branches.find((b) => b.id === student.branchId);
+      const clearance = clearances.find((c) => c.studentId === student.id) ?? null;
+      return generateLeavingCertificatePayload({
+        student,
+        branch,
+        behaviorRecords,
+        clearance,
+        invoices,
+        academicYear: organization.academicYear,
+        issuedBy: language === 'ar' ? 'مكتب شؤون الطلاب' : 'Registrar Office',
+      });
+    },
+    [behaviorRecords, branches, clearances, invoices, language, organization.academicYear, students]
+  );
+
+  const verifyPickup = React.useCallback(
+    (studentId: string, identifier: string): PickupVerificationResult | null => {
+      const student = students.find((s) => s.id === studentId);
+      if (!student) return null;
+      return verifyPickupAuthorization({ student, guardians, identifier });
+    },
+    [guardians, students]
+  );
 
   const resetSisData = React.useCallback(() => {
     setBehaviorRecords(INITIAL_BEHAVIOR_RECORDS);
@@ -361,10 +474,12 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
     clearances,
     transfers,
     households,
+    overview,
     getStudent360,
     recordBehavior,
     updateBehaviorStatus,
     addCounselorNote,
+    deleteCounselorNote,
     upsertHealthProfile,
     addVaccination,
     toggleVaccinationVerified,
@@ -374,12 +489,18 @@ export function SisProvider({ children }: { children: React.ReactNode }) {
     deleteStudentDocument,
     updateClearance,
     addTransferLog,
+    recordTransfer,
+    evaluatePromotions,
+    getLeavingCertificate,
+    verifyPickup,
     resetSisData,
   }), [
     addCounselorNote, addStudentDocument, addTransferLog, addVaccination, behaviorRecords, clearances,
-    clinicVisits, counselorNotes, deleteStudentDocument, getStudent360, healthProfiles, households,
-    logClinicVisit, recordBehavior, resetSisData, studentDocuments, toggleVaccinationVerified,
-    transfers, updateBehaviorStatus, updateClearance, upsertHealthProfile, vaccinations, verifyStudentDocument,
+    clinicVisits, counselorNotes, deleteCounselorNote, deleteStudentDocument, evaluatePromotions,
+    getLeavingCertificate, getStudent360, healthProfiles, households, logClinicVisit, overview,
+    recordBehavior, recordTransfer, resetSisData, studentDocuments, toggleVaccinationVerified,
+    transfers, updateBehaviorStatus, updateClearance, upsertHealthProfile, vaccinations,
+    verifyPickup, verifyStudentDocument,
   ]);
 
   return <SisContext.Provider value={value}>{children}</SisContext.Provider>;

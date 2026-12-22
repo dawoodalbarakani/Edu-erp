@@ -119,27 +119,60 @@ export interface SequenceRule {
   lastResetKey: string;
 }
 
+export type GlobalConfigValueType = 'string' | 'number' | 'boolean' | 'json';
+
 export interface GlobalConfigEntry {
   id: string;
   key: string;
   category: 'general' | 'academic' | 'finance' | 'security' | 'ui';
   labelEn: string;
   labelAr: string;
-  valueType: 'string' | 'number' | 'boolean';
+  valueType: GlobalConfigValueType;
   value: string;
   branchId: string | 'all';
+  descriptionEn?: string;
+  descriptionAr?: string;
+  isSystem?: boolean;
   updatedAt: string;
 }
+
+export type GlobalVariableCategory = 'org' | 'academic' | 'finance' | 'comms' | 'security' | 'custom';
 
 export interface GlobalVariableEntry {
   id: string;
   key: string;
+  category?: GlobalVariableCategory;
   labelEn: string;
   labelAr: string;
   value: string;
   branchOverride: Record<string, string>;
+  isSecret?: boolean;
   descriptionEn: string;
   descriptionAr: string;
+  updatedAt?: string;
+}
+
+export interface ConfigValidationResult {
+  valid: boolean;
+  errorsEn: string[];
+  errorsAr: string[];
+}
+
+export interface TemplateInterpolationReport {
+  output: string;
+  usedKeys: string[];
+  resolvedKeys: string[];
+  unresolvedKeys: string[];
+}
+
+export interface SettingsBundlePayload {
+  schemaVersion: 1;
+  exportedAt: string;
+  configs: GlobalConfigEntry[];
+  variables: GlobalVariableEntry[];
+  localizationOverrides: LocalizationOverrideEntry[];
+  systemMessages: SystemMessageEntry[];
+  securityPolicy?: SecurityPolicyConfig;
 }
 
 export interface LocalizationOverrideEntry {

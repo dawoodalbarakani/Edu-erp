@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { DirectionProvider } from '@/components/ui/primitives';
 import { AuthProvider, useAuth } from './modules/auth/auth-provider';
-import { BootstrapPage, LoginPage } from './modules/auth/auth-pages';
+import { BootstrapPage, ForgotPasswordPage, LoginPage } from './modules/auth/auth-pages';
 import { ErpWorkspace } from './components/erp/erp-workspace';
 import type { SystemRole } from '@/lib/erp/types';
 
@@ -12,7 +12,16 @@ function AuthenticatedRoutes() {
   const ar = i18n.language === 'ar';
   const dir = ar ? 'rtl' : 'ltr';
 
-  if (!required) return <Routes><Route path="/*" element={<ErpWorkspace />} /></Routes>;
+  if (!required) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/setup" element={<BootstrapPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/*" element={<ErpWorkspace />} />
+      </Routes>
+    );
+  }
   if (loading) {
     return (
       <DirectionProvider dir={dir}>
@@ -33,6 +42,7 @@ function AuthenticatedRoutes() {
     <Routes>
       <Route path="/login" element={needsBootstrap ? <Navigate to="/setup" replace /> : user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/setup" element={needsBootstrap && !user ? <BootstrapPage /> : <Navigate to={user ? '/' : '/login'} replace />} />
+      <Route path="/forgot-password" element={user ? <Navigate to="/" replace /> : <ForgotPasswordPage />} />
       <Route path="/*" element={needsBootstrap ? <Navigate to="/setup" replace /> : user ? <ErpWorkspace initialRole={user.role as SystemRole} /> : <Navigate to="/login" replace />} />
     </Routes>
   );

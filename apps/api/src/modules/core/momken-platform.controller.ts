@@ -122,15 +122,37 @@ export class MomkenPlatformController {
     return { ...baseModel, fields };
   }
 
-  private async assertModuleInstalled(tenantId: string, modelCode: string): Promise<void> {
+  private static readonly ALLOWED_FIELD_TYPES = new Set([
+    'string',
+    'text',
+    'integer',
+    'decimal',
+    'boolean',
+    'date',
+    'datetime',
+    'selection',
+    'many2one',
+    'one2many',
+    'many2many',
+    'json',
+  ]);
+
+  private async assertModuleInstalledForModel(tenantId: string, modelCode: string): Promise<void> {
     const model = this.models.getModel(modelCode);
     if (!model) throw new NotFoundException('Requested metadata model was not found.');
-    if (!model.isDynamicOnly) throw new BadRequestException('This model is backed by a relational entity and cannot use dynamic records.');
     const installation = await this.prisma.tenantModuleInstallation.findFirst({
       where: { tenantId, moduleCode: model.moduleCode, status: 'installed' },
       select: { id: true },
     });
     if (!installation) throw new ForbiddenException('The requested module is not installed for this tenant.');
+  }
+
+  private async assertDynamicModelReady(tenantId: string, modelCode: string): Promise<void> {
+    await this.assertModuleInstalledForModel(tenantId, modelCode);
+    const model = this.models.getModel(modelCode);
+    if (!model?.isDynamicOnly) {
+      throw new BadRequestException('This model is backed by a relational entity and cannot use dynamic records.');
+    }
   }
 
   private resolveTenantId(req: ScopedRequest): string {
@@ -218,6 +240,17 @@ export class MomkenPlatformController {
     @Req() req: ScopedRequest
   ) {
     const tenantId = this.resolveTenantId(req);
+    if (
+      !field ||
+      typeof field !== 'object' ||
+      typeof field.name !== 'string' ||
+      typeof field.labelEn !== 'string' ||
+      typeof field.labelAr !== 'string' ||
+      typeof field.fieldType !== 'string' ||
+      !MomkenPlatformController.ALLOWED_FIELD_TYPES.has(field.fieldType)
+    ) {
+      throw new BadRequestException('Invalid custom field payload.');
+    }
     const model = await this.getTenantModel(tenantId, code);
     if (!model) throw new NotFoundException('Metadata model not found in the active tenant.');
     if (!model.supportsCustomFields) throw new BadRequestException('This model does not permit custom fields.');
@@ -228,7 +261,7 @@ export class MomkenPlatformController {
       select: { id: true },
     });
     if (!dbModel) throw new NotFoundException('The model has not been provisioned for this tenant.');
-    await this.assertModuleInstalled(tenantId, code);
+    await this.assertModuleInstalledForModel(tenantId, code);
     await this.prisma.irField.create({
       data: {
         modelId: dbModel.id,
@@ -253,8 +286,8 @@ export class MomkenPlatformController {
 
   private async loadRulesForModel(modelCode: string, tenantId: string) {
     const [rawRecordRules, rawFieldRules] = await Promise.all([
-      this.prisma.irRecordRule.findMany({ where: { tenantId, modelCode, isActive: true } }).catch(() => []),
-      this.prisma.irFieldRule.findMany({ where: { tenantId, modelCode } }).catch(() => []),
+      this.prisma.irRecordRule.findMany({ where: { tenantId, modelCode, isActive: true } }),
+      this.prisma.irFieldRule.findMany({ where: { tenantId, modelCode } }),
     ]);
 
     const recordRules: IrRecordRule[] = rawRecordRules.flatMap((r) => ([
@@ -281,7 +314,7 @@ export class MomkenPlatformController {
   @RequirePermissions('settings.read')
   async listDynamicRecords(@Param('modelCode') modelCode: string, @Req() req: ScopedRequest) {
     const tenantId = this.resolveTenantId(req);
-    await this.assertModuleInstalled(tenantId, modelCode);
+    await this.assertDynamicModelReady(tenantId, modelCode);
     const model = await this.getTenantModel(tenantId, modelCode);
     if (!model) throw new NotFoundException('Metadata model not found.');
     const { recordRules, fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
@@ -306,7 +339,7 @@ export class MomkenPlatformController {
     });
     const branchWhere = { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } };
     const rows = await this.prisma.dynamicRecord.findMany({
-      where: { AND: [recordWhere, branchWhere] } as never,
+      where: { AND: [{ modelCode }, recordWhere, branchWhere] } as never,
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
@@ -339,7 +372,10 @@ export class MomkenPlatformController {
     @Req() req: ScopedRequest
   ) {
     const tenantId = this.resolveTenantId(req);
-    await this.assertModuleInstalled(tenantId, modelCode);
+    if (!body || typeof body.data !== 'object' || body.data === null || Array.isArray(body.data)) {
+      throw new BadRequestException('Record data payload must be a JSON object.');
+    }
+    await this.assertDynamicModelReady(tenantId, modelCode);
     const model = await this.getTenantModel(tenantId, modelCode);
     if (!model) throw new NotFoundException('Metadata model not found.');
     const { fieldRules } = await this.loadRulesForModel(modelCode, tenantId);
@@ -355,16 +391,20 @@ export class MomkenPlatformController {
       isSuperAdmin: req.user.role === 'super_admin',
     };
     try {
-      assertWritableFields(body.data || {}, modelCode, fieldRules, securityContext);
+      assertWritableFields(body.data, modelCode, fieldRules, securityContext);
     } catch (error) {
       if (error instanceof Error) throw new ForbiddenException(error.message);
       throw error;
     }
-    const branchId = body.branchId || req.activeBranchId;
-    if (branchId && !req.user.branchIds.includes(branchId)) {
+    const requestedBranchId = typeof body.branchId === 'string' && body.branchId.trim() ? body.branchId.trim() : undefined;
+    const branchId = requestedBranchId || req.activeBranchId || (req.user.branchIds.length === 1 ? req.user.branchIds[0] : undefined);
+    if (!branchId) {
+      throw new BadRequestException('A target branchId is required to create a dynamic record.');
+    }
+    if (!req.user.branchIds.includes(branchId)) {
       throw new ForbiddenException('You cannot create records in an unassigned branch.');
     }
-    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data || {}, { branchId }, model);
+    const inserted = this.models.insertDynamicRecord(tenantId, modelCode, body.data, { branchId }, model);
     if (!inserted.ok) throw new BadRequestException(inserted.error);
     const persisted = await this.prisma.dynamicRecord.create({
       data: {
@@ -420,7 +460,7 @@ export class MomkenPlatformController {
       throw new BadRequestException(parsed.error.issues.map((i) => i.message).join('; '));
     }
     const tenantId = this.resolveTenantId(req);
-    await this.assertModuleInstalled(tenantId, parsed.data.modelCode);
+    await this.assertModuleInstalledForModel(tenantId, parsed.data.modelCode);
     const model = await this.getTenantModel(tenantId, parsed.data.modelCode);
     if (!model) throw new BadRequestException(`Unknown modelCode "${parsed.data.modelCode}".`);
     if (parsed.data.moduleCode !== model.moduleCode) {
@@ -494,8 +534,12 @@ export class MomkenPlatformController {
     const tenantId = this.resolveTenantId(req);
     const document = await this.prisma.uiDocument.findUnique({ where: { tenantId_code: { tenantId, code } } });
     if (!document) throw new NotFoundException('UI document not found.');
+    const versionNumber = Number(body?.version);
+    if (!Number.isInteger(versionNumber) || versionNumber <= 0) {
+      throw new BadRequestException('A valid positive integer version is required.');
+    }
     const version = await this.prisma.uiDocumentVersion.findUnique({
-      where: { documentId_version: { documentId: document.id, version: Number(body.version) } },
+      where: { documentId_version: { documentId: document.id, version: versionNumber } },
     });
     if (!version) throw new NotFoundException('UI document version not found.');
     const rolled = await this.prisma.uiDocument.update({
@@ -522,7 +566,7 @@ export class MomkenPlatformController {
     @Body() body: { key: string; scope?: string; value: string },
     @Req() req: ScopedRequest
   ) {
-    if (!body?.key?.trim() || !body?.value) {
+    if (typeof body?.key !== 'string' || !body.key.trim() || typeof body?.value !== 'string' || !body.value) {
       throw new BadRequestException('Secret key and value are required.');
     }
     const tenantId = this.resolveTenantId(req);

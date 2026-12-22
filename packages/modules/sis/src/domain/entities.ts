@@ -211,6 +211,7 @@ export interface StudentIdCardPayload {
   primaryGuardianAr: string;
   status: Student['status'];
   serialCode: string;
+  photoUrl?: string;
 }
 
 export interface Student360Bundle {
@@ -231,3 +232,84 @@ export interface Student360Bundle {
   transcript: OfficialTranscriptSummary;
   invoices: Invoice[];
 }
+
+export type PromotionDecision = 'promote' | 'graduate' | 'hold_back' | 'blocked';
+
+export interface TransferValidationResult {
+  valid: boolean;
+  errorEn?: string;
+  errorAr?: string;
+}
+
+export interface PromotionEvaluationItem {
+  student: Student;
+  currentGrade: string;
+  nextGrade: string;
+  gpa: number;
+  attendanceRate: number;
+  unresolvedHighSeverity: number;
+  outstandingBalance: number;
+  clearanceStatus: StudentClearance['status'] | 'not_started';
+  decision: PromotionDecision;
+  reasonsEn: string[];
+  reasonsAr: string[];
+}
+
+export interface PromotionCohortSummary {
+  total: number;
+  promoteCount: number;
+  graduateCount: number;
+  holdBackCount: number;
+  blockedCount: number;
+  items: PromotionEvaluationItem[];
+}
+
+export interface SisOverviewMetrics {
+  totalStudents: number;
+  activeStudents: number;
+  graduatedStudents: number;
+  transferredStudents: number;
+  inactiveStudents: number;
+  totalGuardians: number;
+  siblingHouseholds: number;
+  allergyFlaggedCount: number;
+  vaccinationCompliancePercent: number;
+  openHighSeverityIncidents: number;
+  pendingDocuments: number;
+  pendingClearances: number;
+  totalTransfers: number;
+  promotionEligibleCount: number;
+}
+
+export interface PickupVerificationResult {
+  authorized: boolean;
+  matchedGuardian?: Guardian;
+  relationship?: LinkedGuardian['relationship'];
+  reasonEn: string;
+  reasonAr: string;
+}
+
+export interface LeavingCertificatePayload {
+  serialCode: string;
+  verificationCode: string;
+  studentId: string;
+  studentNo: string;
+  nameEn: string;
+  nameAr: string;
+  branchNameEn: string;
+  branchNameAr: string;
+  lastGradeLevel: string;
+  section: string;
+  status: Student['status'];
+  academicYear: string;
+  enrolledDate: string;
+  leavingDate: string;
+  gpa: number;
+  attendanceRate: number;
+  conductStandingEn: string;
+  conductStandingAr: string;
+  clearanceStatus: StudentClearance['status'] | 'not_started';
+  outstandingBalance: number;
+  issuedBy: string;
+}
+

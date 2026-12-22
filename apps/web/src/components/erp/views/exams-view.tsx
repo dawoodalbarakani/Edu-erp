@@ -11,7 +11,7 @@ import { ControlRoomTab } from '@/modules/smart-school/control-room-tab';
 import { LmsTab } from '@/modules/smart-school/lms-tab';
 
 export function ExamsView() {
-  const { language, t, organization, branches, students, grades, examSchedule, selectedBranchId, updateGradeScore, addExamSchedule, updateExamSchedule, deleteExamSchedule } = useErp();
+  const { language, t, organization, branches, students, grades, examSchedule, selectedBranchId, updateGradeScore, addExamSchedule, updateExamSchedule, deleteExamSchedule, setActiveSection } = useErp();
   const { confirmOperation } = useOperationConfirm();
   const scopedStudents = React.useMemo(() => filterByBranch(students, selectedBranchId), [selectedBranchId, students]);
   const [reportStudentId, setReportStudentId] = React.useState(scopedStudents[0]?.id || 'stu-001');
@@ -67,7 +67,17 @@ export function ExamsView() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t.exams.title} subtitle={t.exams.subtitle} />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <PageHeader title={t.exams.title} subtitle={t.exams.subtitle} />
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => setActiveSection('analytics_grades')}
+          className="cursor-pointer shrink-0"
+        >
+          <span>{language === 'ar' ? 'لوحة التحليلات المرئية (ALP)' : 'Visual Analytics (ALP)'}</span>
+        </Button>
+      </div>
       <Tabs defaultValue="scores">
         <TabsList className="no-print">
           <TabsTrigger value="scores">{t.exams.tabScores}</TabsTrigger>

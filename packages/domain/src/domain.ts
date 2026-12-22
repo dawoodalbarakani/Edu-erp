@@ -320,6 +320,7 @@ export const NAV_SECTION_PERMISSION: Record<NavSectionId, PermissionModuleKey | 
   sis_behavior: 'students',
   sis_health: 'students',
   sis_documents: 'students',
+  sis_transfers: 'students',
   academics: 'academics',
   attendance: 'academics',
   exams: 'academics',
@@ -335,6 +336,8 @@ export const NAV_SECTION_PERMISSION: Record<NavSectionId, PermissionModuleKey | 
   core_observability: 'settings',
   portals: null,
   reports: null,
+  object_page: null,
+  analytics_grades: 'academics',
   settings: 'settings',
 };
 
@@ -611,6 +614,141 @@ export function computeAdmissionChecklist(admission: Admission): AdmissionCheckl
     readyForEnrollment,
   };
 }
+
+export interface WizardDocumentDraftItem {
+  category: AdmissionDocumentCategory;
+  preVerified: boolean;
+  validationError?: string;
+}
+
+export interface WizardDocumentPreVerificationSummary {
+  requiredTotal: number;
+  uploadedRequiredCount: number;
+  preVerifiedRequiredCount: number;
+  pendingCount: number;
+  errorCount: number;
+  missingCategories: AdmissionDocumentCategory[];
+  readinessPercent: number;
+  allRequiredUploaded: boolean;
+  allRequiredPreVerified: boolean;
+}
+
+export function evaluateWizardDocumentPreVerification(
+  docs: WizardDocumentDraftItem[]
+): WizardDocumentPreVerificationSummary {
+  const validDocs = docs.filter((d) => !d.validationError);
+  const errorCount = docs.filter((d) => Boolean(d.validationError)).length;
+  const uploadedCategories = new Set(validDocs.map((d) => d.category));
+  const preVerifiedCategories = new Set(validDocs.filter((d) => d.preVerified).map((d) => d.category));
+
+  const missingCategories = REQUIRED_ADMISSION_DOC_CATEGORIES.filter((cat) => !uploadedCategories.has(cat));
+  const requiredTotal = REQUIRED_ADMISSION_DOC_CATEGORIES.length;
+  const uploadedRequiredCount = requiredTotal - missingCategories.length;
+  const preVerifiedRequiredCount = REQUIRED_ADMISSION_DOC_CATEGORIES.filter((cat) => preVerifiedCategories.has(cat)).length;
+  const pendingCount = validDocs.filter((d) => !d.preVerified).length;
+
+  // Each required doc grants 50% credit when uploaded and 100% when pre-verified
+  const weighted = uploadedRequiredCount * 0.5 + preVerifiedRequiredCount * 0.5;
+  const readinessPercent = Math.round((weighted / requiredTotal) * 100);
+
+  return {
+    requiredTotal,
+    uploadedRequiredCount,
+    preVerifiedRequiredCount,
+    pendingCount,
+    errorCount,
+    missingCategories,
+    readinessPercent,
+    allRequiredUploaded: uploadedRequiredCount === requiredTotal,
+    allRequiredPreVerified: preVerifiedRequiredCount === requiredTotal,
+  };
+}
+
+export type AdmissionWizardStepNumber = 1 | 2 | 3 | 4;
+
+export interface AdmissionWizardDraftInput {
+  nameAr: string;
+  nameEn: string;
+  branchId: string;
+  targetGrade: string;
+  assessmentScore: string;
+  guardianMode: 'existing' | 'new';
+  linkedGuardiansCount: number;
+  newGuardian: {
+    fullNameAr: string;
+    fullNameEn: string;
+    phone: string;
+    email?: string;
+  };
+  documents: WizardDocumentDraftItem[];
+}
+
+export type AdmissionWizardErrorKey =
+  | 'required'
+  | 'invalid_score'
+  | 'guardian_required'
+  | 'invalid_phone'
+  | 'invalid_email'
+  | 'doc_errors';
+
+export function validateAdmissionWizardStep(
+  step: AdmissionWizardStepNumber,
+  draft: AdmissionWizardDraftInput
+): { valid: boolean; errors: Record<string, AdmissionWizardErrorKey> } {
+  const errors: Record<string, AdmissionWizardErrorKey> = {};
+
+  const checkStep1 = () => {
+    if (!draft.nameAr.trim()) errors.nameAr = 'required';
+    if (!draft.nameEn.trim()) errors.nameEn = 'required';
+    if (!draft.branchId.trim()) errors.branchId = 'required';
+    if (!draft.targetGrade.trim()) errors.targetGrade = 'required';
+    if (draft.assessmentScore.trim() !== '') {
+      const score = Number(draft.assessmentScore);
+      if (!Number.isFinite(score) || score < 0 || score > 100) {
+        errors.assessmentScore = 'invalid_score';
+      }
+    }
+  };
+
+  const checkStep2 = () => {
+    if (draft.guardianMode === 'existing') {
+      if (draft.linkedGuardiansCount <= 0) {
+        errors.guardian = 'guardian_required';
+      }
+    } else {
+      if (!draft.newGuardian.fullNameAr.trim()) errors.guardianNameAr = 'required';
+      if (!draft.newGuardian.fullNameEn.trim()) errors.guardianNameEn = 'required';
+      const digits = draft.newGuardian.phone.replace(/\D/g, '');
+      if (!draft.newGuardian.phone.trim()) {
+        errors.guardianPhone = 'required';
+      } else if (digits.length < 7) {
+        errors.guardianPhone = 'invalid_phone';
+      }
+      const email = (draft.newGuardian.email || '').trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errors.guardianEmail = 'invalid_email';
+      }
+    }
+  };
+
+  const checkStep3 = () => {
+    if (draft.documents.some((d) => Boolean(d.validationError))) {
+      errors.documents = 'doc_errors';
+    }
+  };
+
+  if (step === 1) checkStep1();
+  else if (step === 2) checkStep2();
+  else if (step === 3) checkStep3();
+  else {
+    checkStep1();
+    checkStep2();
+    checkStep3();
+  }
+
+  return { valid: Object.keys(errors).length === 0, errors };
+}
+
 
 export function linkGuardianToList(existing: LinkedGuardian[], link: LinkedGuardian): LinkedGuardian[] {
   const withoutTarget = existing.filter((item) => item.guardianId !== link.guardianId);

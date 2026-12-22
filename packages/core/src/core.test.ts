@@ -154,3 +154,112 @@ test('CoreUseCases orchestrates module lock protection, RBAC updates, sequence a
   assert.ok(snap.auditDiffs.some((a) => a.action === 'UPDATE_RBAC_ACTION'));
   assert.ok(snap.auditDiffs.some((a) => a.action === 'APPROVE_WORKFLOW_STEP'));
 });
+
+test('global config validation rejects malformed keys, bad types, and prototype pollution', async () => {
+  const { validateConfigEntry, coerceConfigValue, resolveConfigEntry } = await import('./index');
+
+  assert.equal(validateConfigEntry({ key: 'finance.vat_rate', labelEn: 'VAT', labelAr: 'الضريبة', valueType: 'number', value: '15' }).valid, true);
+  assert.equal(validateConfigEntry({ key: 'finance.vat_rate', labelEn: 'VAT', labelAr: 'الضريبة', valueType: 'number', value: 'abc' }).valid, false);
+  assert.equal(validateConfigEntry({ key: 'ui.dark_default', labelEn: 'Dark', labelAr: 'داكن', valueType: 'boolean', value: 'maybe' }).valid, false);
+  assert.equal(validateConfigEntry({ key: 'general.days', labelEn: 'Days', labelAr: 'الأيام', valueType: 'json', value: '["sun","mon"]' }).valid, true);
+  assert.equal(validateConfigEntry({ key: 'general.days', labelEn: 'Days', labelAr: 'الأيام', valueType: 'json', value: '{bad json' }).valid, false);
+  assert.equal(validateConfigEntry({ key: '__proto__.pollute', labelEn: 'Bad', labelAr: 'سيء', valueType: 'string', value: 'x' }).valid, false);
+  assert.equal(validateConfigEntry({ key: 'BadKey', labelEn: 'Bad', labelAr: 'سيء', valueType: 'string', value: 'x' }).valid, false);
+
+  const configs = [
+    { id: 'c1', key: 'finance.grace_days', category: 'finance' as const, labelEn: 'Grace', labelAr: 'مهلة', valueType: 'number' as const, value: '14', branchId: 'all', updatedAt: '2026-12-01' },
+    { id: 'c2', key: 'finance.grace_days', category: 'finance' as const, labelEn: 'Grace', labelAr: 'مهلة', valueType: 'number' as const, value: '21', branchId: 'br-jeddah', updatedAt: '2026-12-01' },
+  ];
+  assert.equal(coerceConfigValue(resolveConfigEntry(configs, 'finance.grace_days', 'br-riyadh')), 14);
+  assert.equal(coerceConfigValue(resolveConfigEntry(configs, 'finance.grace_days', 'br-jeddah')), 21);
+});
+
+test('global variable validation, secret masking, and template interpolation diagnostics', async () => {
+  const { validateGlobalVariableEntry, analyzeTemplateInterpolation, maskSecretValue, REDACTED_SECRET_MARKER } = await import('./index');
+
+  assert.equal(validateGlobalVariableEntry({ key: 'org.motto', labelEn: 'Motto', labelAr: 'الشعار', value: 'Learn {{org.motto}}', branchOverride: {}, descriptionEn: '', descriptionAr: '' }).valid, false);
+  assert.equal(validateGlobalVariableEntry({ key: 'org.motto', labelEn: 'Motto', labelAr: 'الشعار', value: 'Excellence', branchOverride: { 'br-jeddah': 'Global {{org.motto}}' }, descriptionEn: '', descriptionAr: '' }).valid, false);
+  assert.equal(validateGlobalVariableEntry({ key: 'org.motto', labelEn: 'Motto', labelAr: 'الشعار', value: 'Excellence', branchOverride: { 'br-jeddah': 'Future Leaders' }, descriptionEn: '', descriptionAr: '' }).valid, true);
+
+  assert.equal(maskSecretValue('demo-value-9876', true), '••••••••9876');
+  assert.equal(maskSecretValue(REDACTED_SECRET_MARKER, true), '••••••••');
+  assert.equal(maskSecretValue('public-val', false), 'public-val');
+
+  const snap = createInitialCoreSnapshot();
+  const varsMap = buildVariablesMap(snap.variables, 'br-jeddah', { maskSecrets: true });
+  const report = analyzeTemplateInterpolation('{{org.name}} · {{missing.token}}', varsMap);
+  assert.deepEqual(report.usedKeys, ['org.name', 'missing.token']);
+  assert.deepEqual(report.resolvedKeys, ['org.name']);
+  assert.deepEqual(report.unresolvedKeys, ['missing.token']);
+  assert.equal(report.output, 'Manara International — Jeddah · {{missing.token}}');
+});
+
+test('CoreUseCases enforces config protection, masks secrets in audit/export, and imports validated bundles', async () => {
+  const { REDACTED_SECRET_MARKER, validateSettingsBundle } = await import('./index');
+  const repo = new InMemoryCoreRepository();
+  const useCases = new CoreUseCases(repo);
+
+  // Protected system config cannot be deleted
+  await assert.rejects(
+    () => useCases.deleteConfig('academic.current_year', 'Admin', 'super_admin'),
+    /protected and cannot be deleted/
+  );
+
+  // Save & delete custom config
+  await useCases.saveConfig(
+    {
+      id: 'cfg-custom',
+      key: 'general.banner_text',
+      category: 'general',
+      labelEn: 'Banner Text',
+      labelAr: 'نص الشريط',
+      valueType: 'string',
+      value: 'Welcome Back',
+      branchId: 'all',
+      updatedAt: '2026-12-20',
+    },
+    'Admin',
+    'super_admin'
+  );
+  assert.equal(await useCases.deleteConfig('general.banner_text', 'Admin', 'super_admin'), true);
+
+  // Save secret variable and verify audit log + export bundle redact it
+  await useCases.saveVariable(
+    {
+      id: 'var-sec',
+      key: 'comms.gateway_token',
+      category: 'security',
+      labelEn: 'Gateway Token',
+      labelAr: 'رمز البوابة',
+      value: 'sample-token-value-1234',
+      branchOverride: { 'br-jeddah': 'jeddah-sample-5678' },
+      isSecret: true,
+      descriptionEn: 'Sensitive test variable',
+      descriptionAr: 'متغير اختباري سري',
+    },
+    'Admin',
+    'super_admin'
+  );
+
+  const bundle = await useCases.exportSettingsBundle();
+  const exportedSec = bundle.variables.find((v) => v.key === 'comms.gateway_token')!;
+  assert.equal(exportedSec.value, REDACTED_SECRET_MARKER);
+  assert.equal(exportedSec.branchOverride['br-jeddah'], REDACTED_SECRET_MARKER);
+
+  const snapAfterSave = await useCases.getKernelSnapshot();
+  const secAudit = snapAfterSave.auditDiffs.find((a) => a.entityId === 'comms.gateway_token')!;
+  assert.equal(secAudit.afterJson.value, REDACTED_SECRET_MARKER);
+
+  // Re-importing the redacted bundle preserves original stored secret values
+  const importRes = await useCases.importSettingsBundle(bundle, 'Admin', 'super_admin');
+  assert.ok(importRes.importedVariables >= 1);
+  const snapAfterImport = await useCases.getKernelSnapshot();
+  const restored = snapAfterImport.variables.find((v) => v.key === 'comms.gateway_token')!;
+  assert.equal(restored.value, 'sample-token-value-1234');
+  assert.equal(restored.branchOverride['br-jeddah'], 'jeddah-sample-5678');
+
+  // Invalid bundle rejected
+  assert.equal(validateSettingsBundle({ schemaVersion: 99 }).valid, false);
+  assert.equal(await useCases.deleteVariable('comms.gateway_token', 'Admin', 'super_admin'), true);
+});
+

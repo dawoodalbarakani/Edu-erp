@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   NotFoundException,
@@ -9,6 +10,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -16,7 +18,10 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { SystemRole } from '@manara/domain';
 import {
+  analyzeTemplateInterpolation,
+  buildVariablesMap,
   CoreUseCases,
+  sanitizeVariableForExport,
   type ActionPermissionKey,
   type ApprovalWorkflowDef,
   type BatchIoJobRecord,
@@ -66,10 +71,13 @@ export class CoreController {
     @Body() body: { isActive: boolean },
     @Req() req: ScopedRequest
   ) {
+    if (typeof body?.isActive !== 'boolean') {
+      throw new BadRequestException('isActive must be a boolean.');
+    }
     try {
       const updated = await this.useCases.setModuleStatus(
         code,
-        Boolean(body.isActive),
+        body.isActive,
         req.user.email,
         req.user.role as SystemRole
       );
@@ -87,6 +95,9 @@ export class CoreController {
     @Body() body: Partial<NavigationMenuEntry>,
     @Req() req: ScopedRequest
   ) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('Navigation update payload must be an object.');
+    }
     const updated = await this.useCases.updateNavigation(id, body);
     if (!updated) throw new NotFoundException('Navigation item not found.');
     return { success: true, data: updated, correlationId: req.correlationId };
@@ -99,7 +110,10 @@ export class CoreController {
     @Body() body: { isActive: boolean },
     @Req() req: ScopedRequest
   ) {
-    const updated = await this.repo.toggleAction(id, Boolean(body.isActive));
+    if (typeof body?.isActive !== 'boolean') {
+      throw new BadRequestException('isActive must be a boolean.');
+    }
+    const updated = await this.repo.toggleAction(id, body.isActive);
     if (!updated) throw new NotFoundException('Action definition not found.');
     return { success: true, data: updated, correlationId: req.correlationId };
   }
@@ -107,7 +121,7 @@ export class CoreController {
   @Put('users')
   @RequirePermissions('settings.write')
   async upsertUser(@Body() body: CoreUserAccount, @Req() req: ScopedRequest) {
-    if (!body?.email?.trim()) throw new BadRequestException('Email is required.');
+    if (typeof body?.email !== 'string' || !body.email.trim()) throw new BadRequestException('Email is required.');
     const saved = await this.useCases.saveUser(body, req.user.email, req.user.role as SystemRole);
     return { success: true, data: saved, correlationId: req.correlationId };
   }
@@ -115,7 +129,7 @@ export class CoreController {
   @Put('groups')
   @RequirePermissions('settings.write')
   async upsertGroup(@Body() body: UserGroup, @Req() req: ScopedRequest) {
-    if (!body?.code?.trim()) throw new BadRequestException('Group code is required.');
+    if (typeof body?.code !== 'string' || !body.code.trim()) throw new BadRequestException('Group code is required.');
     const saved = await this.useCases.saveGroup(body);
     return { success: true, data: saved, correlationId: req.correlationId };
   }
@@ -126,12 +140,20 @@ export class CoreController {
     @Body() body: { role: SystemRole; moduleCode: string; action: ActionPermissionKey; enabled: boolean },
     @Req() req: ScopedRequest
   ) {
+    if (
+      typeof body?.role !== 'string' ||
+      typeof body?.moduleCode !== 'string' ||
+      typeof body?.action !== 'string' ||
+      typeof body?.enabled !== 'boolean'
+    ) {
+      throw new BadRequestException('role, moduleCode, action, and boolean enabled are required.');
+    }
     try {
       const updated = await this.useCases.setRoleActionPermission(
         body.role,
         body.moduleCode,
         body.action,
-        Boolean(body.enabled),
+        body.enabled,
         req.user.email,
         req.user.role as SystemRole
       );
@@ -153,6 +175,9 @@ export class CoreController {
   @Patch('security-policy')
   @RequirePermissions('settings.write')
   async updateSecurityPolicy(@Body() body: Partial<SecurityPolicyConfig>, @Req() req: ScopedRequest) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('Security policy payload must be an object.');
+    }
     const updated = await this.useCases.updateSecurityPolicy(body);
     return { success: true, data: updated, correlationId: req.correlationId };
   }
@@ -160,7 +185,7 @@ export class CoreController {
   @Put('sequences')
   @RequirePermissions('settings.write')
   async upsertSequence(@Body() body: SequenceRule, @Req() req: ScopedRequest) {
-    if (!body?.key?.trim()) throw new BadRequestException('Sequence key is required.');
+    if (typeof body?.key !== 'string' || !body.key.trim()) throw new BadRequestException('Sequence key is required.');
     const saved = await this.useCases.saveSequenceRule(body);
     return { success: true, data: saved, correlationId: req.correlationId };
   }
@@ -180,37 +205,158 @@ export class CoreController {
     }
   }
 
+  @Get('configs')
+  @RequirePermissions('settings.read')
+  async listConfigs(
+    @Query('category') category: string | undefined,
+    @Query('branchId') branchId: string | undefined,
+    @Req() req: ScopedRequest
+  ) {
+    const snap = await this.useCases.getKernelSnapshot();
+    const filtered = snap.configs.filter((c) => {
+      if (category && category !== 'all' && c.category !== category) return false;
+      if (branchId && branchId !== 'all' && c.branchId !== 'all' && c.branchId !== branchId) return false;
+      return true;
+    });
+    return { success: true, data: filtered, correlationId: req.correlationId };
+  }
+
   @Put('configs')
   @RequirePermissions('settings.write')
   async upsertConfig(@Body() body: GlobalConfigEntry, @Req() req: ScopedRequest) {
-    const saved = await this.useCases.saveConfig(body);
-    return { success: true, data: saved, correlationId: req.correlationId };
+    try {
+      const saved = await this.useCases.saveConfig(body, req.user.email, req.user.role as SystemRole);
+      return { success: true, data: saved, correlationId: req.correlationId };
+    } catch (err) {
+      throw new BadRequestException(err instanceof Error ? err.message : 'Invalid configuration entry.');
+    }
+  }
+
+  @Delete('configs/:key')
+  @RequirePermissions('settings.write')
+  async deleteConfig(@Param('key') key: string, @Req() req: ScopedRequest) {
+    try {
+      const removed = await this.useCases.deleteConfig(key, req.user.email, req.user.role as SystemRole);
+      if (!removed) throw new NotFoundException('Configuration key not found.');
+      return { success: true, data: { key, deleted: true }, correlationId: req.correlationId };
+    } catch (err) {
+      if (err instanceof NotFoundException) throw err;
+      throw new BadRequestException(err instanceof Error ? err.message : 'Unable to delete configuration.');
+    }
+  }
+
+  @Get('variables')
+  @RequirePermissions('settings.read')
+  async listVariables(
+    @Query('category') category: string | undefined,
+    @Req() req: ScopedRequest
+  ) {
+    const snap = await this.useCases.getKernelSnapshot();
+    const data = snap.variables
+      .filter((v) => !category || category === 'all' || (v.category || 'custom') === category)
+      .map(sanitizeVariableForExport);
+    return { success: true, data, correlationId: req.correlationId };
+  }
+
+  @Get('variables/resolved')
+  @RequirePermissions('settings.read')
+  async getResolvedVariables(
+    @Query('branchId') branchId: string | undefined,
+    @Req() req: ScopedRequest
+  ) {
+    const snap = await this.useCases.getKernelSnapshot();
+    const targetBranch = branchId || req.activeBranchId;
+    const map = buildVariablesMap(snap.variables, targetBranch, { maskSecrets: true });
+    return { success: true, data: map, correlationId: req.correlationId };
+  }
+
+  @Post('variables/interpolate')
+  @RequirePermissions('settings.read')
+  async interpolateTemplate(
+    @Body() body: { template: string; branchId?: string },
+    @Req() req: ScopedRequest
+  ) {
+    const snap = await this.useCases.getKernelSnapshot();
+    const map = buildVariablesMap(snap.variables, body?.branchId || req.activeBranchId, { maskSecrets: true });
+    const report = analyzeTemplateInterpolation(String(body?.template || ''), map);
+    return { success: true, data: report, correlationId: req.correlationId };
   }
 
   @Put('variables')
   @RequirePermissions('settings.write')
   async upsertVariable(@Body() body: GlobalVariableEntry, @Req() req: ScopedRequest) {
-    const saved = await this.useCases.saveVariable(body);
-    return { success: true, data: saved, correlationId: req.correlationId };
+    try {
+      const saved = await this.useCases.saveVariable(body, req.user.email, req.user.role as SystemRole);
+      return { success: true, data: sanitizeVariableForExport(saved), correlationId: req.correlationId };
+    } catch (err) {
+      throw new BadRequestException(err instanceof Error ? err.message : 'Invalid global variable.');
+    }
+  }
+
+  @Delete('variables/:key')
+  @RequirePermissions('settings.write')
+  async deleteVariable(@Param('key') key: string, @Req() req: ScopedRequest) {
+    const removed = await this.useCases.deleteVariable(key, req.user.email, req.user.role as SystemRole);
+    if (!removed) throw new NotFoundException('Global variable not found.');
+    return { success: true, data: { key, deleted: true }, correlationId: req.correlationId };
   }
 
   @Put('localization')
   @RequirePermissions('settings.write')
   async upsertLocalization(@Body() body: LocalizationOverrideEntry, @Req() req: ScopedRequest) {
-    const saved = await this.repo.upsertLocalizationOverride(body);
+    if (typeof body?.key !== 'string' || !body.key.trim()) throw new BadRequestException('Localization key is required.');
+    const saved = await this.useCases.saveLocalizationOverride(body);
     return { success: true, data: saved, correlationId: req.correlationId };
+  }
+
+  @Delete('localization/:key')
+  @RequirePermissions('settings.write')
+  async deleteLocalization(@Param('key') key: string, @Req() req: ScopedRequest) {
+    const removed = await this.useCases.deleteLocalizationOverride(key);
+    if (!removed) throw new NotFoundException('Localization override not found.');
+    return { success: true, data: { key, deleted: true }, correlationId: req.correlationId };
   }
 
   @Put('messages')
   @RequirePermissions('settings.write')
   async upsertMessage(@Body() body: SystemMessageEntry, @Req() req: ScopedRequest) {
-    const saved = await this.repo.upsertSystemMessage(body);
+    if (typeof body?.code !== 'string' || !body.code.trim()) throw new BadRequestException('Message code is required.');
+    const saved = await this.useCases.saveSystemMessage(body);
     return { success: true, data: saved, correlationId: req.correlationId };
+  }
+
+  @Delete('messages/:code')
+  @RequirePermissions('settings.write')
+  async deleteMessage(@Param('code') code: string, @Req() req: ScopedRequest) {
+    const removed = await this.useCases.deleteSystemMessage(code);
+    if (!removed) throw new NotFoundException('System message not found.');
+    return { success: true, data: { code, deleted: true }, correlationId: req.correlationId };
+  }
+
+  @Get('settings/export')
+  @RequirePermissions('settings.read')
+  async exportSettings(@Req() req: ScopedRequest) {
+    const bundle = await this.useCases.exportSettingsBundle();
+    return { success: true, data: bundle, correlationId: req.correlationId };
+  }
+
+  @Post('settings/import')
+  @RequirePermissions('settings.write')
+  async importSettings(@Body() body: unknown, @Req() req: ScopedRequest) {
+    try {
+      const result = await this.useCases.importSettingsBundle(body, req.user.email, req.user.role as SystemRole);
+      return { success: true, data: result, correlationId: req.correlationId };
+    } catch (err) {
+      throw new BadRequestException(err instanceof Error ? err.message : 'Invalid settings bundle.');
+    }
   }
 
   @Put('workflows')
   @RequirePermissions('settings.write')
   async upsertWorkflow(@Body() body: ApprovalWorkflowDef, @Req() req: ScopedRequest) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('Workflow payload must be an object.');
+    }
     const saved = await this.useCases.saveWorkflow(body);
     return { success: true, data: saved, correlationId: req.correlationId };
   }
@@ -229,7 +375,7 @@ export class CoreController {
       name: req.user.email,
       role: req.user.role as SystemRole,
       decision: body.decision,
-      comment: body.comment || '',
+      comment: typeof body.comment === 'string' ? body.comment : '',
     });
     return { success: true, data: updated, correlationId: req.correlationId };
   }
@@ -241,6 +387,9 @@ export class CoreController {
     @Body() body: Partial<PrintTemplateDef>,
     @Req() req: ScopedRequest
   ) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('Print template payload must be an object.');
+    }
     const updated = await this.useCases.savePrintTemplate(code, body);
     if (!updated) throw new NotFoundException('Print template not found.');
     return { success: true, data: updated, correlationId: req.correlationId };
@@ -249,6 +398,9 @@ export class CoreController {
   @Put('notification-rules')
   @RequirePermissions('settings.write')
   async upsertNotificationRule(@Body() body: NotificationRuleDef, @Req() req: ScopedRequest) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new BadRequestException('Notification rule payload must be an object.');
+    }
     const saved = await this.repo.upsertNotificationRule(body);
     return { success: true, data: saved, correlationId: req.correlationId };
   }
@@ -267,12 +419,15 @@ export class CoreController {
     },
     @Req() req: ScopedRequest
   ) {
+    if (!body || typeof body.entityType !== 'string' || typeof body.csvText !== 'string') {
+      throw new BadRequestException('entityType and csvText strings are required.');
+    }
     const result = await this.useCases.dryRunCsvImport({
       entityType: body.entityType,
-      fileName: body.fileName || 'upload.csv',
-      csvText: body.csvText || '',
+      fileName: typeof body.fileName === 'string' && body.fileName.trim() ? body.fileName : 'upload.csv',
+      csvText: body.csvText,
       requiredFields: Array.isArray(body.requiredFields) ? body.requiredFields : ['studentNo'],
-      uniqueField: body.uniqueField,
+      uniqueField: typeof body.uniqueField === 'string' ? body.uniqueField : undefined,
       actorName: req.user.email,
       branchId: req.activeBranchId || 'all',
       commit: Boolean(body.commit),

@@ -81,9 +81,9 @@ export function MomkenStudioTab() {
   const [modelsMap, setModelsMap] = React.useState<Record<string, IrModelDef>>(() => ({ ...INITIAL_REGISTERED_MODELS }));
   const [selectedModelCode, setSelectedModelCode] = React.useState('inventory.item');
 
-  // Dynamic inventory & student records (synced from NestJS /core/records/:modelCode)
+  // Dynamic inventory records (synced from NestJS /core/records/:modelCode) & relational student preview
   const [inventoryItems, setInventoryItems] = React.useState<StudioInventoryItem[]>(INITIAL_DEMO_ITEMS);
-  const [studentRecords, setStudentRecords] = React.useState<Array<Record<string, unknown>>>([
+  const [studentRecords] = React.useState<Array<Record<string, unknown>>>([
     {
       studentNo: 'MNR-26-1001',
       nameAr: 'طارق زياد القحطاني',
@@ -146,10 +146,9 @@ export function MomkenStudioTab() {
     setApiMode('loading');
     setApiError(null);
     try {
-      const [modelsRes, invRes, stuRes, docsRes] = await Promise.all([
+      const [modelsRes, invRes, docsRes] = await Promise.all([
         erpApi.corePlatform.listModels(),
         erpApi.corePlatform.listRecords('inventory.item'),
-        erpApi.corePlatform.listRecords('school.student'),
         erpApi.corePlatform.listUiDocuments(),
       ]);
 
@@ -168,10 +167,6 @@ export function MomkenStudioTab() {
 
       if (Array.isArray(invRes.data) && invRes.data.length > 0) {
         setInventoryItems(invRes.data.map((row) => normalizeInventoryRecord(row.id, row.data || {})));
-      }
-
-      if (Array.isArray(stuRes.data) && stuRes.data.length > 0) {
-        setStudentRecords(stuRes.data.map((row) => ({ id: row.id, ...row.data })));
       }
 
       if (Array.isArray(docsRes.data) && docsRes.data.length > 0) {
