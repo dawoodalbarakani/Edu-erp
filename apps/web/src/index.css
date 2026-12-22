@@ -36,6 +36,8 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --color-brand-brass: var(--brand-brass);
+  --color-brand-brass-soft: var(--brand-brass-soft);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
@@ -47,9 +49,11 @@
   --card: #ffffff;
   --card-foreground: #172321;
   --popover: #ffffff;
-  --popover-foreground: #12171d;
+  --popover-foreground: #172321;
   --surface-subtle: #eef2ed;
   --surface-elevated: #ffffff;
+  --brand-brass: #94601c;
+  --brand-brass-soft: #f7eddb;
   --primary: #176b62;
   --primary-foreground: #ffffff;
   --secondary: #eff1f4;
@@ -91,6 +95,8 @@
   --popover-foreground: #f2f5f8;
   --surface-subtle: #151b23;
   --surface-elevated: #222b37;
+  --brand-brass: #d7b36a;
+  --brand-brass-soft: #3a3020;
   --primary: #4db1ff;
   --primary-foreground: #071b2e;
   --secondary: #222b37;
@@ -243,21 +249,42 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Hide scrollbars globally while preserving scroll functionality */
+/* Manara browser surfaces: visible, low-noise scrollbars and intentional selection. */
 @layer base {
-  html,
-  body,
   * {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
   }
 
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
   *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--input);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::selection {
+    color: var(--primary-foreground);
+    background: var(--primary);
+  }
+
+  :focus-visible {
+    caret-color: var(--primary);
   }
 }
 
