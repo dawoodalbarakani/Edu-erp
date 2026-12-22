@@ -467,13 +467,31 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export function EmptyState({ icon: Icon, message, action }: { icon: React.ComponentType<{ className?: string }>; message: string; action?: React.ReactNode }) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  message,
+  action,
+}: {
+  icon?: React.ComponentType<{ className?: string }> | React.ReactNode;
+  title?: string;
+  description?: string;
+  /** @deprecated Use description. Kept for existing consumers. */
+  message?: string;
+  action?: React.ReactNode;
+}) {
+  const IconElement = typeof Icon === 'function' ? <Icon className="h-5 w-5" /> : Icon;
+  const body = description ?? message;
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
-        <Icon className="h-5 w-5" />
-      </div>
-      <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">{message}</p>
+    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
+      {IconElement ? (
+        <div aria-hidden="true" className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+          {IconElement}
+        </div>
+      ) : null}
+      {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
+      {body ? <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">{body}</p> : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );
