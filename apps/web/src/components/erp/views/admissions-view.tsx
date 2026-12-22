@@ -488,6 +488,7 @@ export function AdmissionsView() {
         searchPlaceholder={t.students.search}
         searchAccessor={(r) => `${r.nameAr} ${r.nameEn} ${r.applicantNo} ${r.guardianNameAr} ${r.guardianNameEn}`}
         externalQuery={searchQuery}
+        onExternalQueryChange={setSearchQuery}
         hideSearchInput
         onRowClick={(r) => openReview(r, 'overview')}
         exportFilename="manara-admissions"
