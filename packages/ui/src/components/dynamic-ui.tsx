@@ -307,25 +307,6 @@ export function DynamicDataTable<T extends { id: string }>({
     () => data.filter((row) => selectedIds.includes(row.id)),
     [data, selectedIds]
   );
-  const pageIds = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize).map((row) => row.id);
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
-  const somePageSelected = pageIds.some((id) => selectedIds.includes(id));
-  const updateSelection = (next: string[]) => {
-    setSelectedIds(next);
-    onSelectionChange?.(next);
-  };
-  const togglePageSelection = () => {
-    const next = allPageSelected
-      ? selectedIds.filter((id) => !pageIds.includes(id))
-      : Array.from(new Set([...selectedIds, ...pageIds]));
-    updateSelection(next);
-  };
-  const toggleRowSelection = (id: string) => {
-    updateSelection(selectedIds.includes(id)
-      ? selectedIds.filter((selectedId) => selectedId !== id)
-      : [...selectedIds, id]);
-  };
-
   const [sortCol, setSortCol] = React.useState<string | null>(null);
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc'>('asc');
   const [page, setPage] = React.useState(0);
@@ -363,6 +344,25 @@ export function DynamicDataTable<T extends { id: string }>({
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
   const pageRows = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
+  const pageIds = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize).map((row) => row.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+  const somePageSelected = pageIds.some((id) => selectedIds.includes(id));
+  const updateSelection = (next: string[]) => {
+    setSelectedIds(next);
+    onSelectionChange?.(next);
+  };
+  const togglePageSelection = () => {
+    const next = allPageSelected
+      ? selectedIds.filter((id) => !pageIds.includes(id))
+      : Array.from(new Set([...selectedIds, ...pageIds]));
+    updateSelection(next);
+  };
+  const toggleRowSelection = (id: string) => {
+    updateSelection(selectedIds.includes(id)
+      ? selectedIds.filter((selectedId) => selectedId !== id)
+      : [...selectedIds, id]);
+  };
 
   const toggleCol = (id: string) => {
     setHiddenCols((prev) => {
