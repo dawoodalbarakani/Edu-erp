@@ -54,6 +54,7 @@ export interface AnalyticalVisualFilterGroup {
 export interface AnalyticalListPageProps {
   title: string;
   subtitle?: string;
+  language?: 'ar' | 'en';
   badge?: React.ReactNode;
   breadcrumbs?: React.ReactNode;
   actions?: React.ReactNode;
@@ -78,6 +79,7 @@ export interface AnalyticalListPageProps {
 export function AnalyticalListPage({
   title,
   subtitle,
+  language = 'ar',
   badge,
   breadcrumbs,
   actions,
@@ -99,6 +101,7 @@ export function AnalyticalListPage({
   className,
 }: AnalyticalListPageProps) {
   const [filterBarExpanded, setFilterBarExpanded] = React.useState(true);
+  const isAr = language === 'ar';
 
   return (
     <div className={cn('space-y-4 max-w-full overflow-hidden', className)}>
@@ -126,14 +129,14 @@ export function AnalyticalListPage({
               className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>{filterMode === 'visual' ? 'الفلاتر المصغرة' : 'الفلاتر المرئية (Visual)'}</span>
+              <span>{filterMode === 'visual' ? (isAr ? 'الفلاتر المصغرة' : 'Compact filters') : (isAr ? 'الفلاتر المرئية (Visual)' : 'Visual filters')}</span>
             </button>
             <button
               type="button"
               onClick={() => setFilterBarExpanded((prev) => !prev)}
               aria-expanded={filterBarExpanded}
               className="inline-flex items-center gap-1 rounded-md border border-border bg-background p-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
-              title={filterBarExpanded ? 'طي شريط الفلاتر' : 'توسيع شريط الفلاتر'}
+              title={filterBarExpanded ? (isAr ? 'طي شريط الفلاتر' : 'Collapse filters') : (isAr ? 'توسيع شريط الفلاتر' : 'Expand filters')}
             >
               <Filter className="h-3.5 w-3.5" />
               <ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-200', !filterBarExpanded && '-rotate-90')} />
@@ -192,7 +195,7 @@ export function AnalyticalListPage({
               <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                   <Filter className="h-3.5 w-3.5 text-primary" />
-                  <span>{filterMode === 'visual' ? 'شريط الفلاتر التحليلية التفاعلية' : 'الفلاتر السريعة المباشرة'}</span>
+                  <span>{filterMode === 'visual' ? (isAr ? 'شريط الفلاتر التحليلية التفاعلية' : 'Interactive analytical filters') : (isAr ? 'الفلاتر السريعة المباشرة' : 'Quick filters')}</span>
                   {activeFiltersCount > 0 && (
                     <span className="inline-flex items-center justify-center h-4 px-1.5 rounded-sm bg-primary text-[10px] font-bold text-primary-foreground">
                       {activeFiltersCount}
@@ -206,7 +209,7 @@ export function AnalyticalListPage({
                     className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" />
-                    <span>إعادة ضبط الفلاتر</span>
+                    <span>{isAr ? 'إعادة ضبط الفلاتر' : 'Reset filters'}</span>
                   </button>
                 )}
               </div>
@@ -224,7 +227,7 @@ export function AnalyticalListPage({
                             className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-0.5 cursor-pointer"
                           >
                             <X className="h-2.5 w-2.5" />
-                            <span>إلغاء</span>
+                            <span>{isAr ? 'إلغاء' : 'Clear'}</span>
                           </button>
                         )}
                       </div>
@@ -294,10 +297,10 @@ export function AnalyticalListPage({
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
-              title="عرض مقسم: رسم بياني وجدول تفصيلي"
+              title={isAr ? 'عرض مقسم: رسم بياني وجدول تفصيلي' : 'Split view: chart and detailed table'}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span>مزدوج (Hybrid)</span>
+              <span>{isAr ? 'مزدوج (Hybrid)' : 'Hybrid'}</span>
             </button>
             <button
               type="button"
@@ -308,10 +311,10 @@ export function AnalyticalListPage({
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
-              title="عرض الرسم البياني التحليلي فقط"
+              title={isAr ? 'عرض الرسم البياني التحليلي فقط' : 'Show analytical chart only'}
             >
               <BarChart3 className="h-3.5 w-3.5" />
-              <span>الرسم البياني</span>
+              <span>{isAr ? 'الرسم البياني' : 'Chart'}</span>
             </button>
             <button
               type="button"
@@ -322,10 +325,10 @@ export function AnalyticalListPage({
                   ? 'bg-background text-foreground shadow-xs'
                   : 'text-muted-foreground hover:text-foreground'
               )}
-              title="عرض جدول السجلات فقط"
+              title={isAr ? 'عرض جدول السجلات فقط' : 'Show records table only'}
             >
               <TableIcon className="h-3.5 w-3.5" />
-              <span>الجدول</span>
+              <span>{isAr ? 'الجدول' : 'Table'}</span>
             </button>
           </div>
 
@@ -339,7 +342,7 @@ export function AnalyticalListPage({
                   'p-1 rounded-sm transition-colors cursor-pointer',
                   chartType === 'column' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
                 )}
-                title="أعمدة بيانية"
+                title={isAr ? 'أعمدة بيانية' : 'Column chart'}
               >
                 <BarChart3 className="h-3.5 w-3.5" />
               </button>
@@ -350,7 +353,7 @@ export function AnalyticalListPage({
                   'p-1 rounded-sm transition-colors cursor-pointer',
                   chartType === 'donut' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
                 )}
-                title="توزيع دائري"
+                title={isAr ? 'توزيع دائري' : 'Donut chart'}
               >
                 <PieChart className="h-3.5 w-3.5" />
               </button>
