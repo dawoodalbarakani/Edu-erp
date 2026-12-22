@@ -10,6 +10,8 @@ Copy `.env.example` to `.env` and provide strong values for `POSTGRES_PASSWORD`,
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
+The production Compose stack runs PostgreSQL, Redis (private internal network with persistent AOF storage), API, BullMQ worker, scheduler, and nginx. Redis is not published to the host; only application containers can reach it. The API, worker, and scheduler use the internal `redis:6379` service. Worker and scheduler are separate processes and restart independently.
+
 ## 3. Run Controlled Migrations & Seed
 
 Execute Prisma Migrate once per release before routing traffic (never independently inside every API replica):
