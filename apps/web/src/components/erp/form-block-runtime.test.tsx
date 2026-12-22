@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FormBlockRuntime, defineDataBlock, defineLovRegistry, type FormRecord, type DynamicFormField } from '@manara/ui';
 
 const schema: DynamicFormField[] = [
-  { name: 'studentId', labelEn: 'Student', labelAr: 'الطالب', type: 'lov' },
+  { name: 'studentId', labelEn: 'Student', labelAr: 'الطالب', type: 'lov', lovSource: 'sis.students' },
   { name: 'studentName', labelEn: 'Student name', labelAr: 'اسم الطالب', type: 'text' },
 ];
 
