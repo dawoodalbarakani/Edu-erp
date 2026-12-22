@@ -80,6 +80,8 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
+    // Keep this UI-only scenario deterministic when the API process is absent in CI.
+    await page.route('**/api/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'API unavailable in E2E preview' }) }));
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
