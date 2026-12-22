@@ -46,7 +46,25 @@ function Harness({ onCommit, onMasterDetailChange }: {
 }
 
 describe('FormBlockRuntime', () => {
-  it('disables items that are not allowed in the current operation', async () => {\n    const onCommit = vi.fn();\n    const onMasterDetailChange = vi.fn();\n    function RestrictedHarness() {\n      const [record, setRecord] = useState<FormRecord>({ studentId: '', studentName: '' });\n      const block = defineDataBlock({ id: 'STUDENTS', items: [\n        { name: 'studentId', kind: 'data', required: true, insertAllowed: false },\n        { name: 'studentName', kind: 'data', readOnly: true },\n      ], records: [record] });\n      return <FormBlockRuntime block={block} record={record} schema={schema} language="en" mode="insert" lovRegistry={registry} onRecordChange={setRecord} onRecordCommit={onCommit} />;\n    }\n    render(<RestrictedHarness />);\n    expect(screen.getByRole('button', { name: 'Search Student' })).toBeDisabled();\n    expect(screen.getByDisplayValue('')).toBeDisabled();\n    fireEvent.click(screen.getByRole('button', { name: 'Save' }));\n    await waitFor(() => expect(onCommit).toHaveBeenCalledWith({ studentId: '', studentName: '' }));\n  });\n\n  it('binds LOV return items, detects master changes, and commits the mapped record', async () => {
+  it('disables items that are not allowed in the current operation', async () => {
+    const onCommit = vi.fn();
+    const onMasterDetailChange = vi.fn();
+    function RestrictedHarness() {
+      const [record, setRecord] = useState<FormRecord>({ studentId: '', studentName: '' });
+      const block = defineDataBlock({ id: 'STUDENTS', items: [
+        { name: 'studentId', kind: 'data', required: true, insertAllowed: false },
+        { name: 'studentName', kind: 'data', readOnly: true },
+      ], records: [record] });
+      return <FormBlockRuntime block={block} record={record} schema={schema} language="en" mode="insert" lovRegistry={registry} onRecordChange={setRecord} onRecordCommit={onCommit} />;
+    }
+    render(<RestrictedHarness />);
+    expect(screen.getByRole('button', { name: 'Search Student' })).toBeDisabled();
+    expect(screen.getByDisplayValue('')).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onCommit).toHaveBeenCalledWith({ studentId: '', studentName: '' }));
+  });
+
+  it('binds LOV return items, detects master changes, and commits the mapped record', async () => {
     const onCommit = vi.fn();
     const onMasterDetailChange = vi.fn();
     render(<Harness onCommit={onCommit} onMasterDetailChange={onMasterDetailChange} />);
