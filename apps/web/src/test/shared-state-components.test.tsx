@@ -1,0 +1,53 @@
+import React from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { EmptyState, ErrorState, LoadingState } from '@manara/ui';
+
+function EmptyIcon({ className }: { className?: string }) {
+  return <svg aria-hidden="true" className={className} data-testid="empty-icon" />;
+}
+
+describe('shared data state components', () => {
+  it('renders an accessible page loading state', () => {
+    render(<LoadingState label="Loading students" rows={3} variant="page" />);
+    expect(screen.getByRole('status', { name: 'Loading students' })).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('supports compact inline and table loading variants', () => {
+    const { rerender } = render(<LoadingState label="Refreshing" variant="inline" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Refreshing');
+    rerender(<LoadingState label="Loading records" rows={2} variant="table" />);
+    expect(screen.getByRole('status', { name: 'Loading records' })).toBeInTheDocument();
+  });
+
+  it('supports the enhanced empty state and the legacy message contract', () => {
+    const { rerender } = render(
+      <EmptyState icon={EmptyIcon} title="No students" description="Add a student to get started." />,
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('No students');
+    expect(screen.getByTestId('empty-icon')).toBeInTheDocument();
+
+    rerender(<EmptyState icon={EmptyIcon} message="Nothing here yet" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing here yet');
+  });
+
+  it('renders a recoverable error and invokes retry exactly once per activation', () => {
+    const onRetry = vi.fn();
+    render(
+      <ErrorState
+        title="Could not load students"
+        description="Check your connection."
+        retryLabel="Retry"
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load students');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render a retry action when no retry callback is provided', () => {
+    render(<ErrorState title="Unavailable" />);
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+});
