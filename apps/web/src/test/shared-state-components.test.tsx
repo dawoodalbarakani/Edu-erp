@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { EmptyState, ErrorState, LoadingState, PageHeader } from '@manara/ui';
+import { AnalyticalListPage, EmptyState, ErrorState, LoadingState, PageHeader } from '@manara/ui';
 
 function EmptyIcon({ className }: { className?: string }) {
   return <svg aria-hidden="true" className={className} data-testid="empty-icon" />;
@@ -66,5 +66,36 @@ describe('shared data state components', () => {
     expect(screen.getByText('متابعة سجلات الطلاب')).toBeInTheDocument();
     expect(screen.getByText('الفصل الحالي')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'إضافة طالب' })).toBeInTheDocument();
+  });
+
+  it('supports explicit RTL direction and exposes accessible analytical view state', () => {
+    const onChangeViewMode = vi.fn();
+    const onChangeChartType = vi.fn();
+    render(
+      <AnalyticalListPage
+        title="قائمة الطلاب"
+        dir="rtl"
+        filterMode="visual"
+        onToggleFilterMode={vi.fn()}
+        activeFiltersCount={0}
+        onClearFilters={vi.fn()}
+        viewMode="hybrid"
+        onChangeViewMode={onChangeViewMode}
+        chartType="column"
+        onChangeChartType={onChangeChartType}
+        chartNode={<div>Chart</div>}
+        tableNode={<div>Table</div>}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'قائمة الطلاب' }).closest('[dir="rtl"]')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'وضع عرض البيانات' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'مزدوج (Hybrid)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'أعمدة بيانية' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'الجدول' }));
+    fireEvent.click(screen.getByRole('button', { name: 'توزيع دائري' }));
+    expect(onChangeViewMode).toHaveBeenCalledWith('table');
+    expect(onChangeChartType).toHaveBeenCalledWith('donut');
   });
 });
