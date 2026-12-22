@@ -217,6 +217,7 @@ export function DynamicForm({
                   value={String(fieldVal ?? '')}
                   options={field.lovOptions || lovSource?.options || []}
                   loadOptions={lovSource?.loadOptions}
+                  minQueryLength={lovSource?.minQueryLength}
                   language={language}
                   label={label}
                   placeholder={placeholder}
