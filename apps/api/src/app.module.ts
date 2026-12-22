@@ -11,6 +11,7 @@ import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
 import { AdmissionsController } from './modules/admissions.controller';
 import { NotificationsController } from './modules/notifications.controller';
+import { AiSchoolIntelligenceController } from './modules/ai-school-intelligence.controller';
 import { CoreModule } from './modules/core/core.module';
 import { SisModule } from './modules/sis/sis.module';
 import {
@@ -35,6 +36,7 @@ const jwtFallbackSecret = randomBytes(32).toString('hex');
     HealthController,
     AuthController,
     NotificationsController,
+    AiSchoolIntelligenceController,
     AccessControlController,
     OrganizationController,
     BranchesController,
