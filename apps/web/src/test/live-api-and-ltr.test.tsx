@@ -201,6 +201,8 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
     expect(screen.getByText('Local draft')).toBeInTheDocument();
 
     const requiredToggle = screen.getByLabelText('Required');
+    expect(requiredToggle).toBeChecked();
+    await user.click(requiredToggle);
     expect(requiredToggle).not.toBeChecked();
     await user.click(requiredToggle);
     expect(requiredToggle).toBeChecked();
