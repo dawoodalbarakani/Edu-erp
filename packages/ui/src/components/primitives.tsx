@@ -455,15 +455,53 @@ export function Separator({ className, orientation = 'horizontal', ...props }: R
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
+export interface PageHeaderProps {
+  title: string;
+  subtitle?: string;
+  description?: string;
+  breadcrumbs?: Array<{ label: string; href?: string }>;
+  actions?: React.ReactNode;
+  meta?: React.ReactNode;
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  description,
+  breadcrumbs,
+  actions,
+  meta,
+}: PageHeaderProps) {
+  const supportingText = description ?? subtitle;
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-5 border-b border-border/80 mb-6">
-      <div className="min-w-0">
-        <h1 className="text-start text-[22px] sm:text-2xl font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance]">{title}</h1>
-        {subtitle ? <p className="mt-1.5 text-start text-sm text-muted-foreground max-w-2xl leading-relaxed">{subtitle}</p> : null}
+    <header className="mb-6 flex flex-col gap-3 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0 flex-1">
+        {breadcrumbs?.length ? (
+          <nav aria-label="Breadcrumb" className="mb-2 min-w-0">
+            <ol className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {breadcrumbs.map((crumb, index) => (
+                <li key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-2">
+                  {index > 0 ? <span aria-hidden="true">/</span> : null}
+                  {crumb.href ? (
+                    <a href={crumb.href} className="truncate underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                      {crumb.label}
+                    </a>
+                  ) : (
+                    <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined} className="truncate">
+                      {crumb.label}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : null}
+        <h1 className="text-start text-[22px] font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance] sm:text-2xl">{title}</h1>
+        {supportingText ? <p className="mt-1.5 max-w-2xl text-start text-sm leading-relaxed text-muted-foreground">{supportingText}</p> : null}
+        {meta ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{meta}</div> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">{actions}</div> : null}
-    </div>
+      {actions ? <div className="no-print flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
   );
 }
 
