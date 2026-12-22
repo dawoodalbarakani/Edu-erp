@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { LovField, type LovOption } from '@manara/ui';
 
@@ -44,4 +44,13 @@ it('enforces the minimum query length for remote record groups', async () => {
   fireEvent.change(screen.getByPlaceholderText('Search by code, name, or description...'), { target: { value: 'ab' } });
   expect(await screen.findByRole('button', { name: 'Riyadh Main Campus' })).toBeTruthy();
   expect(loadOptions).toHaveBeenCalledWith('ab', expect.any(AbortSignal));
+});
+
+it('supports sorting record-group columns', () => {
+  render(<LovField value="" options={branches} language="en" label="Branch" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Search Branch' }));
+  const nameHeader = screen.getByRole('columnheader', { name: /Name/ });
+  expect(nameHeader.getAttribute('aria-sort')).toBe('ascending');
+  fireEvent.click(within(nameHeader).getByRole('button'));
+  expect(nameHeader.getAttribute('aria-sort')).toBe('descending');
 });
