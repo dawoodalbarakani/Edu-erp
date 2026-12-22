@@ -157,10 +157,11 @@ export function SettingsView() {
         name: 'defaultBranch',
         labelAr: 'نطاق الاختبار',
         labelEn: 'Scope Target',
-        type: 'select',
-        options: [
-          { value: 'br-riyadh', labelAr: 'مقر الرياض الرئيسي', labelEn: 'Riyadh Main Campus' },
-          { value: 'br-jeddah', labelAr: 'فرع جدة الدولي', labelEn: 'Jeddah International' },
+        type: 'lov',
+        lovOptions: [
+          { value: 'br-riyadh', labelAr: 'مقر الرياض الرئيسي', labelEn: 'Riyadh Main Campus', descriptionAr: 'الرياض · السعودية', descriptionEn: 'Riyadh · Saudi Arabia' },
+          { value: 'br-jeddah', labelAr: 'فرع جدة الدولي', labelEn: 'Jeddah International', descriptionAr: 'جدة · السعودية', descriptionEn: 'Jeddah · Saudi Arabia' },
+          { value: 'br-sanaa', labelAr: 'فرع صنعاء التعليمي', labelEn: 'Sanaa Learning Campus', descriptionAr: 'صنعاء · اليمن', descriptionEn: 'Sanaa · Yemen' },
         ],
       },
       { name: 'autoAudit', labelAr: 'توثيق تلقائي في سجل التدقيق', labelEn: 'Auto-Audit Changes', type: 'switch' },
