@@ -35,7 +35,7 @@ async function main() {
       defaultWorkWeek: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu'],
       settings: {
         create: {
-          themePreset: 'deep-sapphire',
+          themePreset: 'manara-beacon',
           radiusPreset: 'balanced',
           defaultDensity: 'comfortable',
           calendarType: 'gregorian',
