@@ -92,7 +92,7 @@ export function LovField({
   };
 
   return (
-    <div className="space-y-1.5" dir={dir}>
+    <div className="space-y-1.5" dir={dir} onKeyDown={(event) => { if (event.key === 'F9' && !disabled) { event.preventDefault(); setOpen(true); } }}>
       <span className="block text-xs font-medium text-foreground">
         {label}{required ? <span className="ms-1 text-destructive" aria-hidden="true">*</span> : null}
       </span>
@@ -112,9 +112,8 @@ export function LovField({
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-[70] bg-slate-950/45" />
           <Dialog.Content
-            className="fixed left-1/2 top-1/2 z-[71] flex max-h-[min( min(82vh,720px),720px)] w-[min(94vw,760px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-2xl focus:outline-none"
+            className="fixed left-1/2 top-1/2 z-[71] flex max-h-[82vh] w-[min(94vw,760px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-2xl focus:outline-none"
             onOpenAutoFocus={(event) => { event.preventDefault(); inputRef.current?.focus(); }}
-            onKeyDown={(event) => { if (event.key === 'F9') { event.preventDefault(); setOpen(false); } }}
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
               <div>
