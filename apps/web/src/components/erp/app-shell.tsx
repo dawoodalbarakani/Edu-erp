@@ -445,7 +445,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         ) : null}
                       </div>
                     </div>
-                    <div className="divide-y divide-border max-h-80 overflow-y-auto">
+                    <div
+                      role="region"
+                      aria-label={language === 'ar' ? 'صندوق الإشعارات' : 'Notifications'}
+                      aria-live="polite"
+                      aria-busy={notificationsLoading}
+                      className="divide-y divide-border max-h-80 overflow-y-auto"
+                    >
                       {usingLiveNotifications ? (
                         liveNotifications.length === 0 ? (
                           <div className="px-4 py-6 text-center text-xs text-muted-foreground">
