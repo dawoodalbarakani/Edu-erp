@@ -73,6 +73,8 @@ export interface AnalyticalListPageProps {
   batchActionsNode?: React.ReactNode;
   searchNode?: React.ReactNode;
   className?: string;
+  /** Explicit page direction; defaults to the surrounding document direction. */
+  dir?: 'rtl' | 'ltr';
 }
 
 export function AnalyticalListPage({
@@ -97,11 +99,12 @@ export function AnalyticalListPage({
   batchActionsNode,
   searchNode,
   className,
+  dir,
 }: AnalyticalListPageProps) {
   const [filterBarExpanded, setFilterBarExpanded] = React.useState(true);
 
   return (
-    <div className={cn('space-y-4 max-w-full overflow-hidden', className)}>
+    <div dir={dir} className={cn('space-y-4 max-w-full overflow-hidden', className)}>
       {/* 1. Header & Context */}
       <div className="rounded-lg border border-border bg-card p-4 sm:p-5 shadow-xs">
         {breadcrumbs && <div className="mb-2 text-xs text-muted-foreground">{breadcrumbs}</div>}
@@ -284,10 +287,11 @@ export function AnalyticalListPage({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/80 pb-2 no-print">
         <div className="flex items-center gap-2 flex-wrap">
           {/* Mode Switcher: Hybrid / Chart / Table */}
-          <div className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-xs">
+          <div role="group" aria-label="وضع عرض البيانات" className="inline-flex items-center rounded-md border border-border bg-muted/40 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => onChangeViewMode('hybrid')}
+              aria-pressed={viewMode === 'hybrid'}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors cursor-pointer',
                 viewMode === 'hybrid'
@@ -302,6 +306,7 @@ export function AnalyticalListPage({
             <button
               type="button"
               onClick={() => onChangeViewMode('chart')}
+              aria-pressed={viewMode === 'chart'}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors cursor-pointer',
                 viewMode === 'chart'
@@ -316,6 +321,7 @@ export function AnalyticalListPage({
             <button
               type="button"
               onClick={() => onChangeViewMode('table')}
+              aria-pressed={viewMode === 'table'}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 font-medium transition-colors cursor-pointer',
                 viewMode === 'table'
@@ -335,6 +341,8 @@ export function AnalyticalListPage({
               <button
                 type="button"
                 onClick={() => onChangeChartType('column')}
+                aria-label="أعمدة بيانية"
+                aria-pressed={chartType === 'column'}
                 className={cn(
                   'p-1 rounded-sm transition-colors cursor-pointer',
                   chartType === 'column' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
@@ -346,6 +354,8 @@ export function AnalyticalListPage({
               <button
                 type="button"
                 onClick={() => onChangeChartType('donut')}
+                aria-label="توزيع دائري"
+                aria-pressed={chartType === 'donut'}
                 className={cn(
                   'p-1 rounded-sm transition-colors cursor-pointer',
                   chartType === 'donut' ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground'
