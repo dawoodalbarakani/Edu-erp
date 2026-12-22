@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { Check, ChevronsUpDown, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronsUpDown, Search, X } from 'lucide-react';
 import { cn } from '../utils';
 import { Button, Input } from './primitives';
 
@@ -58,6 +58,8 @@ export function LovField({
   const [loading, setLoading] = React.useState(false);
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [visibleCount, setVisibleCount] = React.useState(pageSize);
+  const [sortKey, setSortKey] = React.useState<'value' | 'label' | 'description'>('label');
+  const [sortDirection, setSortDirection] = React.useState<'asc' | 'desc'>('asc');
   const inputRef = React.useRef<HTMLInputElement>(null);
   const selected = options.concat(remoteOptions).find((item) => item.value === value);
   const visibleOptions = React.useMemo(() => {
@@ -69,6 +71,23 @@ export function LovField({
         .some((part) => String(part).toLocaleLowerCase(isAr ? 'ar' : 'en').includes(normalized))
     );
   }, [isAr, loadOptions, minQueryLength, options, query, remoteOptions]);
+
+  const sortedOptions = React.useMemo(() => {
+    const getSortValue = (option: LovOption) => {
+      if (sortKey === 'value') return option.value;
+      if (sortKey === 'description') return (isAr ? option.descriptionAr : option.descriptionEn) || option.metadata || '';
+      return isAr ? option.labelAr : option.labelEn;
+    };
+    return [...visibleOptions].sort((left, right) => {
+      const comparison = getSortValue(left).localeCompare(getSortValue(right), isAr ? 'ar' : 'en', { numeric: true, sensitivity: 'base' });
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+  }, [isAr, sortDirection, sortKey, visibleOptions]);
+
+  const toggleSort = (key: 'value' | 'label' | 'description') => {
+    if (sortKey === key) setSortDirection((direction) => direction === 'asc' ? 'desc' : 'asc');
+    else { setSortKey(key); setSortDirection('asc'); }
+  };
 
   React.useEffect(() => {
     if (!open || !loadOptions) return;
@@ -147,10 +166,22 @@ export function LovField({
               {loading ? <div role="status" className="p-8 text-center text-sm text-muted-foreground">{isAr ? 'جارٍ تحميل القيم...' : 'Loading values...'}</div> : loadError ? <div role="alert" className="p-8 text-center text-sm text-destructive">{loadError}</div> : loadOptions && query.trim().length < minQueryLength ? <div className="p-8 text-center text-sm text-muted-foreground">{isAr ? `أدخل ${minQueryLength} أحرف على الأقل للبحث.` : `Enter at least ${minQueryLength} characters to search.`}</div> : visibleOptions.length === 0 ? <div className="p-8 text-center text-sm text-muted-foreground">{emptyMessage || (isAr ? 'لا توجد قيم مطابقة.' : 'No matching values.')}</div> : (
                 <table className="w-full border-collapse text-start text-sm">
                   <thead className="sticky top-0 bg-muted/90 text-[11px] text-muted-foreground backdrop-blur">
-                    <tr><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الرمز' : 'Code'}</th><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الاسم' : 'Name'}</th><th scope="col" className="px-4 py-2 text-start font-medium">{isAr ? 'الوصف' : 'Description'}</th><th scope="col" className="w-10 px-3 py-2"><span className="sr-only">{isAr ? 'الحالة' : 'Selection'}</span></th></tr>
+                    <tr>
+                      {(['value', 'label', 'description'] as const).map((key) => {
+                        const title = key === 'value' ? (isAr ? 'الرمز' : 'Code') : key === 'label' ? (isAr ? 'الاسم' : 'Name') : (isAr ? 'الوصف' : 'Description');
+                        const active = sortKey === key;
+                        return <th key={key} scope="col" aria-sort={active ? (sortDirection === 'asc' ? 'ascending' : 'descending') : 'none'} className="px-4 py-2 text-start font-medium">
+                          <button type="button" className="inline-flex items-center gap-1.5 hover:text-foreground focus-visible:underline" onClick={() => toggleSort(key)}>
+                            {title}
+                            {active ? (sortDirection === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : <ArrowUpDown className="h-3 w-3 opacity-50" />}
+                          </button>
+                        </th>;
+                      })}
+                      <th scope="col" className="w-10 px-3 py-2"><span className="sr-only">{isAr ? 'الحالة' : 'Selection'}</span></th>
+                    </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {visibleOptions.slice(0, visibleCount).map((option) => {
+                    {sortedOptions.slice(0, visibleCount).map((option) => {
                       const active = option.value === value;
                       return <tr key={option.value} className={cn('cursor-pointer hover:bg-muted/60 focus-within:bg-muted/60', active && 'bg-accent/60')}>
                         <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground" dir="ltr">{option.value}</td>
