@@ -13,7 +13,9 @@ import {
   MessageStrip,
   ObjectNumber,
   ObjectPageFloorplan,
+  ObjectPageRelatedRecords,
   ObjectStatus,
+  type RelatedRecordItem,
 } from '@manara/ui';
 import {
   calculateAttendanceSummary, calculateInvoiceBalance, calculateLetterGrade,
@@ -171,6 +173,37 @@ export function Student360Page({
   const stuAttendance = attendance.filter((a) => a.studentId === student.id);
   const attSummary = calculateAttendanceSummary(stuAttendance);
   const outstandingBalance = bundle.invoices.reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0);
+  const relatedRecords = React.useMemo<RelatedRecordItem[]>(() => [
+    ...bundle.invoices.map((invoice) => ({
+      id: `invoice:${invoice.id}`,
+      title: invoice.invoiceNo,
+      subtitle: language === 'ar' ? 'فاتورة رسوم دراسية' : 'Tuition invoice',
+      reference: invoice.dueDate,
+      status: {
+        label: t.finance.statuses[invoice.status],
+        tone: invoice.status === 'paid' ? 'success' as const : invoice.status === 'overdue' ? 'danger' as const : 'warning' as const,
+      },
+      metadata: [{
+        label: t.finance.balance,
+        value: formatCurrency(calculateInvoiceBalance(invoice), organization.currency, language),
+        dir: 'ltr' as const,
+      }],
+    })),
+    ...bundle.documents.map((document) => ({
+      id: `document:${document.id}`,
+      title: language === 'ar' ? document.titleAr : document.titleEn,
+      subtitle: document.fileName,
+      reference: document.uploadedAt,
+      status: {
+        label: document.status === 'verified'
+          ? (language === 'ar' ? 'معتمد' : 'Verified')
+          : document.status === 'rejected'
+            ? (language === 'ar' ? 'مرفوض' : 'Rejected')
+            : (language === 'ar' ? 'قيد المراجعة' : 'Pending review'),
+        tone: document.status === 'verified' ? 'success' as const : document.status === 'rejected' ? 'danger' as const : 'warning' as const,
+      },
+    })),
+  ], [bundle.documents, bundle.invoices, language, organization.currency, t.finance.balance, t.finance.statuses]);
   const canSeeCounselor = canViewCounselorNotes(activeRole);
   const hasAllergyAlert = Boolean(
     bundle.healthProfile?.allergiesEn &&
@@ -498,6 +531,8 @@ export function Student360Page({
               </CardContent>
             </Card>
           ) : null}
+
+          <ObjectPageRelatedRecords records={relatedRecords} language={language} />
         </TabsContent>
 
         <TabsContent value="academics">
