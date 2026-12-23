@@ -38,7 +38,7 @@ export function HrView() {
       reference: item.id,
       status: {
         label: language === 'ar' ? (item.status === 'approved' ? 'معتمد' : item.status === 'rejected' ? 'مرفوض' : 'بانتظار الاعتماد') : (item.status === 'approved' ? 'Approved' : item.status === 'rejected' ? 'Rejected' : 'Pending'),
-        tone: (item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : 'warning') as const,
+        tone: item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : 'warning',
       },
       metadata: [{
         label: language === 'ar' ? 'الأيام' : 'Days',
