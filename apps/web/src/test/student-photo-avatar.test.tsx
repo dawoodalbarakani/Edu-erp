@@ -175,6 +175,10 @@ describe('Student profile photo & avatar studio', () => {
       />
     );
 
+    const studentSections = await screen.findByRole('tablist', { name: 'Student record sections' });
+    expect(within(studentSections).getByRole('tab', { name: /Overview & Household/i })).toBeInTheDocument();
+    expect(within(studentSections).getByRole('tab', { name: /Academics/i })).toBeInTheDocument();
+
     const photoTrigger = await screen.findByRole('button', {
       name: /Update student photo/i,
     });
