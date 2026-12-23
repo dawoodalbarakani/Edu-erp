@@ -32,6 +32,7 @@ import {
   StatusText,
   Textarea,
 } from '@/components/ui/primitives';
+import { LovField } from '@manara/ui';
 import {
   REQUIRED_ADMISSION_DOC_CATEGORIES,
   detectPotentialSiblingLinks,
@@ -213,6 +214,7 @@ function AdmissionWizardInner({
     activeRole,
     t,
     branches,
+    classes,
     guardians,
     students,
     addGuardian,
@@ -818,6 +820,16 @@ function AdmissionWizardInner({
   };
 
   const selectedBranch = branches.find((b) => b.id === branchId);
+  const branchOptions = React.useMemo(
+    () => branches.map((branch) => ({ id: branch.id, label: isAr ? branch.nameAr : branch.nameEn })),
+    [branches, isAr]
+  );
+  const gradeOptions = React.useMemo(() => {
+    const catalogGrades = [...new Set(classes.filter((item) => item.branchId === branchId).map((item) => item.gradeLevel))];
+    const availableGrades = catalogGrades.length > 0 ? catalogGrades : [...GRADE_SUGGESTIONS];
+    if (targetGrade && !availableGrades.includes(targetGrade)) availableGrades.push(targetGrade);
+    return availableGrades.map((grade) => ({ id: grade, label: grade }));
+  }, [branchId, classes, targetGrade]);
   const PrevIcon = isAr ? ArrowRight : ArrowLeft;
   const NextIcon = isAr ? ArrowLeft : ArrowRight;
 
@@ -972,36 +984,37 @@ function AdmissionWizardInner({
               </div>
 
               <div>
-                <Label htmlFor="wiz-branch">
-                  {t.branch} <span className="text-[var(--danger)]">*</span>
-                </Label>
-                <NativeSelect
-                  id="wiz-branch"
+                <LovField
                   value={branchId}
-                  onChange={(e) => setBranchId(e.target.value)}
-                >
-                  {branches.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {isAr ? b.nameAr : b.nameEn}
-                    </option>
-                  ))}
-                </NativeSelect>
+                  options={branchOptions}
+                  label={t.branch}
+                  placeholder={isAr ? 'اختر الفرع' : 'Select branch'}
+                  searchPlaceholder={isAr ? 'ابحث عن فرع' : 'Search branches'}
+                  emptyMessage={isAr ? 'لا توجد فروع مطابقة' : 'No matching branches'}
+                  dir={isAr ? 'rtl' : 'ltr'}
+                  required
+                  onValueChange={(option) => {
+                    if (!option) return;
+                    setBranchId(option.id);
+                    const nextGrades = classes.filter((item) => item.branchId === option.id).map((item) => item.gradeLevel);
+                    if (nextGrades.length > 0 && !nextGrades.includes(targetGrade)) setTargetGrade(nextGrades[0]);
+                  }}
+                />
               </div>
 
               <div>
-                <Label htmlFor="wiz-grade">
-                  {t.admissions.targetGrade} <span className="text-[var(--danger)]">*</span>
-                </Label>
-                <NativeSelect
-                  id="wiz-grade"
-                  dir="ltr"
+                <LovField
                   value={targetGrade}
-                  onChange={(e) => setTargetGrade(e.target.value)}
-                >
-                  {GRADE_SUGGESTIONS.map((g) => (
-                    <option key={g} value={g}>{g}</option>
-                  ))}
-                </NativeSelect>
+                  selectedLabel={targetGrade}
+                  options={gradeOptions}
+                  label={t.admissions.targetGrade}
+                  placeholder={isAr ? 'اختر الصف' : 'Select grade'}
+                  searchPlaceholder={isAr ? 'ابحث عن صف' : 'Search grades'}
+                  emptyMessage={isAr ? 'لا توجد صفوف لهذا الفرع' : 'No grades for this branch'}
+                  dir="ltr"
+                  required
+                  onValueChange={(option) => option && setTargetGrade(option.id)}
+                />
               </div>
 
               <div>

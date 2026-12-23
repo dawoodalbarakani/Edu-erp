@@ -136,6 +136,24 @@ describe('Student Admission Wizard (EN LTR & AR RTL parity)', () => {
     expect(confirmTitle).toBeInTheDocument();
   });
 
+  it('uses searchable branch and branch-scoped grade LOV fields', async () => {
+    const user = userEvent.setup();
+    renderAdmissions('en');
+    await user.click(await screen.findByRole('button', { name: /New Application/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    const branchField = within(dialog).getByRole('combobox', { name: /Branch/i });
+    expect(branchField).toHaveTextContent('Riyadh Main Campus');
+    await user.click(branchField);
+    await user.click(await screen.findByRole('option', { name: /Jeddah International Branch/i }));
+
+    const gradeField = within(dialog).getByRole('combobox', { name: /Target Grade/i });
+    expect(gradeField).toHaveTextContent('Grade 9');
+    await user.click(gradeField);
+    expect(await screen.findByRole('option', { name: /Grade 9/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /^Grade 10$/i })).not.toBeInTheDocument();
+  });
+
   it('renders Arabic RTL wizard labels, stepper, and live search cleanly', async () => {
     const user = userEvent.setup();
     renderAdmissions('ar');
