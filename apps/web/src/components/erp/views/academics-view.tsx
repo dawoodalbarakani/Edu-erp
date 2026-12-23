@@ -69,6 +69,40 @@ export function AcademicsView() {
     if (clsForm.gradeLevel && !grades.includes(clsForm.gradeLevel)) grades.push(clsForm.gradeLevel);
     return grades.map((grade) => ({ id: grade, label: grade }));
   }, [classes, clsForm.branchId, clsForm.gradeLevel, clsForm.stageEn]);
+  const subjectGradeOptions = React.useMemo(() => {
+    const values = [...new Set(classes.map((item) => item.gradeLevel.trim()).filter(Boolean))];
+    return values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [classes]);
+  const selectedSubjectGrades = React.useMemo(() => {
+    const tokens = subForm.grades.split(',').map((value) => value.trim()).filter(Boolean);
+    const selected = new Set<string>();
+    for (const token of tokens) {
+      const range = token.match(/^(?:Grade\s*)?(\d+)\s*[–—-]\s*(?:Grade\s*)?(\d+)$/i);
+      if (range) {
+        const start = Number(range[1]);
+        const end = Number(range[2]);
+        const matching = subjectGradeOptions.filter((grade) => {
+          const number = grade.match(/\d+/)?.[0];
+          return number !== undefined && Number(number) >= Math.min(start, end) && Number(number) <= Math.max(start, end);
+        });
+        if (matching.length) matching.forEach((grade) => selected.add(grade));
+        else selected.add(token);
+      } else {
+        const match = subjectGradeOptions.find((grade) => grade.toLocaleLowerCase() === token.toLocaleLowerCase());
+        selected.add(match ?? token);
+      }
+    }
+    return [...selected];
+  }, [subForm.grades, subjectGradeOptions]);
+  const subjectGradeChoices = React.useMemo(
+    () => [...subjectGradeOptions, ...selectedSubjectGrades.filter((grade) => !subjectGradeOptions.includes(grade))],
+    [selectedSubjectGrades, subjectGradeOptions]
+  );
+  const toggleSubjectGrade = (grade: string, checked: boolean) => {
+    const next = checked ? [...selectedSubjectGrades, grade] : selectedSubjectGrades.filter((item) => item !== grade);
+    setSubForm((current) => ({ ...current, grades: next.join(', ') }));
+  };
+
   const timetableClassOptions = React.useMemo(() => {
     const bySection = new Map<string, { id: string; label: string; description?: string }>();
     classes.filter((item) => item.branchId === slotForm.branchId).forEach((item) => {
@@ -342,7 +376,22 @@ export function AcademicsView() {
           <form onSubmit={(e) => void submitSub(e)} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{language === 'ar' ? 'رمز المقرر' : 'Code'}</Label><Input dir="ltr" value={subForm.code} onChange={(e) => setSubForm({ ...subForm, code: e.target.value.toUpperCase() })} required /></div>
-              <div><Label>{language === 'ar' ? 'الصفوف' : 'Grades'}</Label><Input dir="ltr" value={subForm.grades} onChange={(e) => setSubForm({ ...subForm, grades: e.target.value })} required /></div>
+              <div className="sm:col-span-2 space-y-2">
+                <Label>{language === 'ar' ? 'الصفوف المستهدفة' : 'Applicable Grades'}</Label>
+                {subjectGradeChoices.length ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-md border border-border p-3" aria-label={language === 'ar' ? 'اختيار الصفوف' : 'Select grades'}>
+                    {subjectGradeChoices.map((grade) => (
+                      <label key={grade} className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input type="checkbox" checked={selectedSubjectGrades.includes(grade)} onChange={(event) => toggleSubjectGrade(grade, event.target.checked)} className="h-4 w-4 accent-primary" />
+                        <span dir="auto">{grade}</span>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <Input dir="ltr" value={subForm.grades} onChange={(e) => setSubForm({ ...subForm, grades: e.target.value })} required placeholder="Grade 10, Grade 11" />
+                )}
+                <p className="text-xs text-muted-foreground">{language === 'ar' ? 'يتم حفظ الاختيارات بصيغة متوافقة مع البيانات الحالية.' : 'Selections are saved in the existing compatible data format.'}</p>
+              </div>
               <div><Label>{t.students.nameAr}</Label><Input value={subForm.nameAr} onChange={(e) => setSubForm({ ...subForm, nameAr: e.target.value })} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={subForm.nameEn} onChange={(e) => setSubForm({ ...subForm, nameEn: e.target.value })} required /></div>
               <div><Label>{language === 'ar' ? 'القسم (AR)' : 'Department (AR)'}</Label><Input value={subForm.departmentAr} onChange={(e) => setSubForm({ ...subForm, departmentAr: e.target.value })} required /></div>
