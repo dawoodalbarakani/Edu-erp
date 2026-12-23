@@ -10,6 +10,7 @@ import {
   NativeSelect, StatusText, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
 } from '@/components/ui/primitives';
 import {
+  LovField,
   MessageStrip,
   ObjectNumber,
   ObjectPageFloorplan,
@@ -1464,12 +1465,26 @@ export function Student360Page({
               </Button>
             </div>
             {linkForm.mode === 'existing' ? (
-              <div>
-                <Label>{language === 'ar' ? 'اختر ولي الأمر' : 'Select Guardian'}</Label>
-                <NativeSelect value={linkForm.guardianId} onChange={(e) => setLinkForm((p) => ({ ...p, guardianId: e.target.value }))}>
-                  {guardians.map((g) => <option key={g.id} value={g.id}>{language === 'ar' ? g.fullNameAr : g.fullNameEn} ({g.phone})</option>)}
-                </NativeSelect>
-              </div>
+              <LovField
+                label={language === 'ar' ? 'اختر ولي الأمر' : 'Select Guardian'}
+                value={linkForm.guardianId || null}
+                selectedLabel={(() => {
+                  const selected = guardians.find((guardian) => guardian.id === linkForm.guardianId);
+                  return selected ? `${language === 'ar' ? selected.fullNameAr : selected.fullNameEn} (${selected.phone})` : undefined;
+                })()}
+                options={guardians.map((guardian) => ({
+                  id: guardian.id,
+                  label: language === 'ar' ? guardian.fullNameAr : guardian.fullNameEn,
+                  description: guardian.phone,
+                  keywords: [guardian.fullNameAr, guardian.fullNameEn, guardian.phone],
+                }))}
+                onValueChange={(option) => setLinkForm((previous) => ({ ...previous, guardianId: option?.id ?? '' }))}
+                placeholder={language === 'ar' ? 'اختر ولي الأمر' : 'Select a guardian'}
+                searchPlaceholder={language === 'ar' ? 'ابحث بالاسم أو رقم الهاتف' : 'Search by name or phone'}
+                emptyMessage={language === 'ar' ? 'لا توجد نتائج مطابقة' : 'No matching guardians'}
+                dir={language === 'ar' ? 'rtl' : 'ltr'}
+                required
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><Label>{t.students.guardianAr}</Label><Input value={linkForm.fullNameAr} onChange={(e) => setLinkForm((p) => ({ ...p, fullNameAr: e.target.value }))} required /></div>
