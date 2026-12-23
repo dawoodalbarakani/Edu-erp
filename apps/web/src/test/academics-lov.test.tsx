@@ -103,6 +103,15 @@ describe('Academic Structure LOV integration', () => {
     expect(screen.queryByRole('option', { name: /أحمد البيشي/ })).not.toBeInTheDocument();
   });
 
+  it('shows weekly scheduled periods from the staff and timetable catalogs', async () => {
+    renderAcademics();
+    await userEvent.setup().click(screen.getByRole('tab', { name: /الجدول الأسبوعي/ }));
+    const workload = screen.getByRole('region', { name: /عبء المعلمين الأسبوعي/ });
+    const teacherRow = within(workload).getByRole('row', { name: /هدى الفارسي EMP-101/ });
+    expect(teacherRow).toBeInTheDocument();
+    expect(within(teacherRow).getByRole('cell', { name: '2' })).toBeInTheDocument();
+  });
+
   it('selects a catalog subject and fills both timetable subject names', async () => {
     const user = userEvent.setup();
     renderAcademics();

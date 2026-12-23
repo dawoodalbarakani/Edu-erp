@@ -26,6 +26,14 @@ export function AcademicsView() {
 
   const scopedClasses = React.useMemo(() => filterByBranch(classes, selectedBranchId), [classes, selectedBranchId]);
   const scopedTimetable = React.useMemo(() => filterByBranch(timetable, selectedBranchId), [selectedBranchId, timetable]);
+  const teacherWorkload = React.useMemo(() => staff
+    .filter((member) => member.status === 'active' && (selectedBranchId === 'all' || member.branchId === selectedBranchId) && /teacher|educator|معلم|معلمة|مدرس|رئيسة قسم|head of department/i.test(`${member.roleTitleEn} ${member.roleTitleAr}`))
+    .map((member) => {
+      const assignedSlots = scopedTimetable.filter((slot) => slot.branchId === member.branchId && (slot.teacherEn === member.nameEn || slot.teacherAr === member.nameAr));
+      return { ...member, weeklyPeriods: assignedSlots.length, subjects: [...new Set(assignedSlots.map((slot) => language === 'ar' ? slot.subjectAr : slot.subjectEn).filter(Boolean))] };
+    })
+    .sort((a, b) => b.weeklyPeriods - a.weeklyPeriods || a.nameEn.localeCompare(b.nameEn)),
+  [language, scopedTimetable, selectedBranchId, staff]);
   const branchOptions = React.useMemo(
     () => branches.map((branch) => ({ id: branch.id, label: language === 'ar' ? branch.nameAr : branch.nameEn })),
     [branches, language]
@@ -366,6 +374,29 @@ export function AcademicsView() {
             </p>
             <Button size="sm" onClick={() => openNewSlot('Sun', 1)}><Plus className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'إضافة حصة' : 'Add Slot'}</span></Button>
           </div>
+          <section role="region" aria-label={language === 'ar' ? 'عبء المعلمين الأسبوعي' : 'Teacher weekly workload'} className="rounded-lg border border-border bg-card overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">{language === 'ar' ? 'عبء المعلمين الأسبوعي' : 'Teacher weekly workload'}</h3>
+                <p className="text-xs text-muted-foreground mt-0.5">{language === 'ar' ? 'عدد الحصص المجدولة لكل معلم في الفرع المحدد' : 'Scheduled periods per teacher in the selected branch'}</p>
+              </div>
+              <span className="text-xs text-muted-foreground tabular-nums">{formatNumber(teacherWorkload.reduce((sum, teacher) => sum + teacher.weeklyPeriods, 0), language)} {language === 'ar' ? 'حصة' : 'periods'}</span>
+            </div>
+            {teacherWorkload.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="bg-muted/30 text-xs text-muted-foreground"><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'المعلم' : 'Teacher'}</th><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th className="px-4 py-2 text-end font-medium">{language === 'ar' ? 'الحصص الأسبوعية' : 'Weekly periods'}</th></tr></thead>
+                  <tbody className="divide-y divide-border">{teacherWorkload.map((teacher) => (
+                    <tr key={teacher.id}>
+                      <td className="px-4 py-2.5"><div className="font-medium text-foreground">{language === 'ar' ? teacher.nameAr : teacher.nameEn}</div><div className="text-[11px] text-muted-foreground">{teacher.employeeNo}</div></td>
+                      <td className="px-4 py-2.5 text-xs text-muted-foreground">{language === 'ar' ? teacher.departmentAr : teacher.departmentEn}</td>
+                      <td className="px-4 py-2.5 text-end"><span className="inline-flex min-w-8 justify-center rounded-md bg-muted px-2 py-1 font-semibold tabular-nums">{formatNumber(teacher.weeklyPeriods, language)}</span></td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="px-4 py-5 text-sm text-muted-foreground">{language === 'ar' ? 'لا يوجد معلمون نشطون في هذا الفرع' : 'No active teachers in this branch.'}</p>}
+          </section>
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[780px]">
               <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium w-28">{language === 'ar' ? 'الحصة' : 'Period'}</th>{DAYS.map((day) => <th key={day} className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? DAY_LABELS_AR[day] : day}</th>)}</tr></thead>
