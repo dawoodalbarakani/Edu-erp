@@ -181,9 +181,6 @@ export function DynamicFormEngine({
                   id={fieldId}
                   aria-invalid={Boolean(errorMsg)}
                   aria-describedby={errorMsg ? errorId : undefined}
-                  id={fieldId}
-                  aria-invalid={Boolean(errorMsg)}
-                  aria-describedby={errorMsg ? errorId : undefined}
                   {...form.register(binding.field)}
                 />
               ) : (
@@ -191,6 +188,9 @@ export function DynamicFormEngine({
                   type={widget === 'number' || widget === 'currency' ? 'number' : widget === 'date' ? 'date' : widget === 'email' ? 'email' : 'text'}
                   readOnly={isReadonly}
                   placeholder={placeholder}
+                  id={fieldId}
+                  aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? errorId : undefined}
                   {...form.register(binding.field)}
                 />
               )}
