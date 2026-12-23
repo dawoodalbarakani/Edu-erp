@@ -127,7 +127,7 @@ export class OneRosterController {
     const mapped = branches
       .map((b: typeof branches[number]) => ({
         sourcedId: b.id,
-        status: b.isActive ? 'active' : 'tobedeleted',
+        status: b.status === 'active' ? 'active' : 'tobedeleted',
         dateLastModified: new Date().toISOString(),
         name: b.nameEn,
         type: 'school',
@@ -147,7 +147,7 @@ export class OneRosterController {
     await this.verifyScope(auth, 'rostering.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const students = await this.prisma.student.findMany({ take: 500 });
+    const students = await this.prisma.student.findMany({ include: { enrollments: { include: { section: true } } }, take: 500 });
     const mapped = students
       .map((s: typeof students[number]) => ({
         sourcedId: s.id,
@@ -158,7 +158,7 @@ export class OneRosterController {
         identifier: s.studentNo,
         givenName: s.firstNameEn,
         familyName: s.lastNameEn,
-        grades: [s.gradeLevelId],
+        grades: s.enrollments.map((enrollment) => enrollment.section.gradeLevelId),
       }))
       .filter((row: Record<string, unknown>) => matchesOneRosterFilter(row, parsedFilter));
     return { users: mapped.slice(offset, offset + limit) };
@@ -180,7 +180,7 @@ export class OneRosterController {
         sourcedId: sec.id,
         status: 'active',
         dateLastModified: new Date().toISOString(),
-        title: `${sec.gradeLevel.nameEn} - ${sec.name}`,
+        title: `${sec.gradeLevel.nameEn} - ${sec.code}`,
         classType: 'homeroom',
         school: { sourcedId: sec.branchId, type: 'org' },
       }))
@@ -203,7 +203,7 @@ export class OneRosterController {
       .map((enr: typeof enrollments[number]) => ({
         sourcedId: enr.id,
         status: enr.status === 'active' ? 'active' : 'tobedeleted',
-        dateLastModified: enr.createdAt.toISOString(),
+        dateLastModified: enr.enrolledAt.toISOString(),
         role: 'student',
         user: { sourcedId: enr.studentId, type: 'user' },
         class: { sourcedId: enr.sectionId, type: 'class' },
