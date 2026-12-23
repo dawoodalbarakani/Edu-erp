@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
+import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
+import { ListReportFloorplan } from '@manara/ui';
 import { detectTimetableConflict, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ClassSection, SubjectItem, TimetableSlot } from '@/lib/erp/types';
 import { useErp } from '../store';
@@ -164,8 +165,7 @@ export function AcademicsView() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader title={t.academics.title} subtitle={t.academics.subtitle} />
+    <ListReportFloorplan language={language} title={t.academics.title} subtitle={t.academics.subtitle}>
       <Tabs defaultValue="classes">
         <TabsList aria-label={language === 'ar' ? 'أقسام الإدارة الأكاديمية' : 'Academic workspace sections'}>
           <TabsTrigger value="classes">{t.academics.tabClasses}</TabsTrigger>
@@ -348,6 +348,6 @@ export function AcademicsView() {
       <ConfirmDialog open={Boolean(deletingClass)} onOpenChange={(o) => !o && setDeletingClass(null)} title={language === 'ar' ? 'حذف الشعبة' : 'Delete Section'} description={deletingClass ? `${deletingClass.gradeLevel} · ${deletingClass.section}` : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingClass && deleteClassSection(deletingClass.id)} />
       <ConfirmDialog open={Boolean(deletingSub)} onOpenChange={(o) => !o && setDeletingSub(null)} title={language === 'ar' ? 'حذف المقرر' : 'Delete Subject'} description={deletingSub ? (language === 'ar' ? deletingSub.nameAr : deletingSub.nameEn) : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingSub && deleteSubject(deletingSub.id)} />
       <ConfirmDialog open={Boolean(deletingSlot)} onOpenChange={(o) => !o && setDeletingSlot(null)} title={language === 'ar' ? 'حذف الحصة' : 'Delete Slot'} description={deletingSlot ? `${deletingSlot.subjectEn} · ${deletingSlot.day} #${deletingSlot.period}` : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingSlot && deleteTimetableSlot(deletingSlot.id)} />
-    </div>
+    </ListReportFloorplan>
   );
 }
