@@ -8,7 +8,7 @@ import { evaluateSafeExpression, type IrFieldDef } from '@momken/metadata';
 import { Button, Input, Label, NativeSelect, Switch, Textarea, cn } from '@manara/ui';
 import type { UiFieldBinding } from '../schema/ui-document';
 
-function buildZodSchemaForFields(
+export function buildZodSchemaForFields(
   bindings: UiFieldBinding[],
   fieldMap: Map<string, IrFieldDef>,
   language: 'ar' | 'en'
@@ -24,7 +24,11 @@ function buildZodSchemaForFields(
       let numSchema = z.coerce.number();
       if (meta?.min !== undefined) numSchema = numSchema.min(meta.min);
       if (meta?.max !== undefined) numSchema = numSchema.max(meta.max);
-      shape[b.field] = req ? numSchema : numSchema.optional();
+      const numericValue = req ? numSchema : numSchema.optional();
+      shape[b.field] = z.preprocess(
+        (value) => (value === '' || value === null || value === undefined ? undefined : value),
+        numericValue
+      );
     } else {
       const msg = language === 'ar' ? 'هذا الحقل مطلوب' : 'This field is required';
       let str = z.string();
@@ -81,6 +85,7 @@ export function DynamicFormEngine({
   }, [form, serializedDefaults]);
 
   const watchedValues = form.watch();
+  const formId = React.useId();
 
   return (
     <form onSubmit={form.handleSubmit((data) => onSubmit(data))} className="space-y-4">
@@ -124,6 +129,8 @@ export function DynamicFormEngine({
                       : 'text');
 
           const errorMsg = form.formState.errors[binding.field]?.message as string | undefined;
+          const fieldId = `${formId}-${binding.field}`;
+          const errorId = `${fieldId}-error`;
 
           if (widget === 'switch') {
             return (
@@ -147,7 +154,7 @@ export function DynamicFormEngine({
 
           return (
             <div key={binding.field} className={cn(binding.colSpan === 2 && columns === 2 && 'sm:col-span-2')}>
-              <Label>
+              <Label htmlFor={fieldId}>
                 {label}
                 {meta?.required ? <span className="text-destructive ms-1">*</span> : null}
               </Label>
@@ -155,7 +162,10 @@ export function DynamicFormEngine({
                 <NativeSelect
                   disabled={isReadonly}
                   {...form.register(binding.field)}
+                  id={fieldId}
                   aria-label={label}
+                  aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? errorId : undefined}
                 >
                   <option value="">{language === 'ar' ? 'اختر...' : 'Select...'}</option>
                   {(meta?.options ?? []).map((opt) => (
@@ -168,6 +178,12 @@ export function DynamicFormEngine({
                 <Textarea
                   readOnly={isReadonly}
                   placeholder={placeholder}
+                  id={fieldId}
+                  aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? errorId : undefined}
+                  id={fieldId}
+                  aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? errorId : undefined}
                   {...form.register(binding.field)}
                 />
               ) : (
@@ -178,7 +194,7 @@ export function DynamicFormEngine({
                   {...form.register(binding.field)}
                 />
               )}
-              {errorMsg ? <p className="mt-1 text-[11px] text-destructive">{errorMsg}</p> : null}
+              {errorMsg ? <p id={errorId} role="alert" className="mt-1 text-[11px] text-destructive">{errorMsg}</p> : null}
             </div>
           );
         })}
