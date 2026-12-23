@@ -30,20 +30,20 @@ export function HrView() {
       subtitle: language === 'ar' ? 'الفرع' : 'Branch',
       reference: branch.id,
     }] : [];
-    const leaveRecords: RelatedRecordItem[] = relatedLeaves.map((item) => ({
+    const leaveRecords: RelatedRecordItem[] = relatedLeaves.map((item): RelatedRecordItem => ({
       id: `leave:${item.id}`,
-      title: language === 'ar' ? `إجازة ${leaveTypeLabel(item.type)}` : `${leaveTypeLabel(item.type)} leave`,
+      title: language === 'ar' ? `إجازة ${item.type === 'annual' ? 'سنوية' : item.type === 'sick' ? 'مرضية' : item.type === 'emergency' ? 'اضطرارية' : 'أكاديمية'}` : `${item.type} leave`,
       subtitle: `${item.startDate} – ${item.endDate}`,
       description: item.reason,
       reference: item.id,
       status: {
-        label: leaveStatusLabel(item.status),
-        tone: item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : 'warning',
+        label: language === 'ar' ? (item.status === 'approved' ? 'معتمد' : item.status === 'rejected' ? 'مرفوض' : 'بانتظار الاعتماد') : (item.status === 'approved' ? 'Approved' : item.status === 'rejected' ? 'Rejected' : 'Pending'),
+        tone: (item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : 'warning') as const,
       },
       metadata: [{
         label: language === 'ar' ? 'الأيام' : 'Days',
         value: formatNumber(item.days, language),
-        dir: 'ltr',
+        dir: 'ltr' as const,
       }],
     }));
     return [...branchRecord, ...leaveRecords];
