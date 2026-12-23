@@ -32,6 +32,7 @@ export function DataTable<T extends { id: string }>({
   enableRowSelection = false,
   selectedRowIds,
   defaultSelectedRowIds = [],
+  selectionLabelAccessor,
   onSelectedRowIdsChange,
 }: {
   data: T[];
@@ -48,6 +49,7 @@ export function DataTable<T extends { id: string }>({
   enableRowSelection?: boolean;
   selectedRowIds?: string[];
   defaultSelectedRowIds?: string[];
+  selectionLabelAccessor?: (row: T) => string;
   onSelectedRowIdsChange?: (ids: string[]) => void;
 }) {
   const { language, t, theme } = useErp();
@@ -256,7 +258,7 @@ export function DataTable<T extends { id: string }>({
                         checked={selectedIdSet.has(row.id)}
                         onChange={() => toggleRowSelection(row.id)}
                         onClick={(event) => event.stopPropagation()}
-                        aria-label={language === 'ar' ? `تحديد ${row.id}` : `Select ${row.name ?? row.id}`}
+                        aria-label={language === 'ar' ? `تحديد ${selectionLabelAccessor?.(row) ?? row.id}` : `Select ${selectionLabelAccessor?.(row) ?? row.id}`}
                         className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                       />
                     </td>
