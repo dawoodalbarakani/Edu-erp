@@ -13,6 +13,7 @@ import {
   Input,
   Label,
   ListReportFloorplan,
+  LovField,
   NativeSelect,
   ObjectStatus,
   VariantManager,
@@ -31,7 +32,7 @@ import { useSis } from '@/modules/sis/hooks/use-sis-store';
 
 export function StudentsView() {
   const {
-    language, t, theme, updateTheme, branches, students, selectedBranchId, selectedStudent360Id, setSelectedStudent360Id, openStudent360,
+    language, t, theme, updateTheme, branches, students, classes, selectedBranchId, selectedStudent360Id, setSelectedStudent360Id, openStudent360,
     addStudent, updateStudent, transferStudent, promoteActiveStudentsInBranch, deleteStudent,
   } = useErp();
   const { confirmOperation } = useOperationConfirm();
@@ -100,6 +101,29 @@ export function StudentsView() {
 
   const currentFilters = React.useMemo(() => ({ status: statusFilter, query: searchQuery }), [searchQuery, statusFilter]);
   const activeFilterCount = countActiveFilters(currentFilters, { status: 'all', query: '' });
+
+  const branchOptions = React.useMemo(() => branches.map((branch) => ({
+    id: branch.id,
+    label: language === 'ar' ? branch.nameAr : branch.nameEn,
+  })), [branches, language]);
+  const gradeOptions = React.useMemo(() => Array.from(new Set(
+    classes.filter((item) => item.branchId === form.branchId).map((item) => item.gradeLevel)
+  )).sort().map((grade) => ({ id: grade, label: grade })).concat(
+    form.gradeLevel && !classes.some((item) => item.branchId === form.branchId && item.gradeLevel === form.gradeLevel)
+      ? [{ id: form.gradeLevel, label: form.gradeLevel }] : []
+  ), [classes, form.branchId, form.gradeLevel]);
+  const sectionOptions = React.useMemo(() => classes
+    .filter((item) => item.branchId === form.branchId && item.gradeLevel === form.gradeLevel)
+    .map((item) => ({ id: item.section, label: item.section, description: item.room ? `${isAr ? 'الغرفة' : 'Room'}: ${item.room}` : undefined }))
+    .concat(form.section && !classes.some((item) => item.branchId === form.branchId && item.gradeLevel === form.gradeLevel && item.section === form.section)
+      ? [{ id: form.section, label: form.section }] : []),
+  [classes, form.branchId, form.gradeLevel, form.section, isAr]);
+  const transferSectionOptions = React.useMemo(() => classes
+    .filter((item) => item.branchId === transferForm.branchId && item.gradeLevel === (transferTarget?.gradeLevel ?? ''))
+    .map((item) => ({ id: item.section, label: item.section, description: item.room ? `${isAr ? 'الغرفة' : 'Room'}: ${item.room}` : undefined }))
+    .concat(transferForm.section && !classes.some((item) => item.branchId === transferForm.branchId && item.gradeLevel === (transferTarget?.gradeLevel ?? '') && item.section === transferForm.section)
+      ? [{ id: transferForm.section, label: transferForm.section }] : []),
+  [classes, isAr, transferForm.branchId, transferForm.section, transferTarget?.gradeLevel]);
 
   const branchName = React.useCallback((branchId: string) => {
     const b = branches.find((item) => item.id === branchId);
@@ -334,10 +358,10 @@ export function StudentsView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{t.students.nameAr}</Label><Input value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} required /></div>
-              <div><Label>{t.branch}</Label><NativeSelect value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}</NativeSelect></div>
+              <div><LovField label={t.branch} value={form.branchId} options={branchOptions} onValueChange={(option) => setForm((prev) => ({ ...prev, branchId: option?.id ?? '', gradeLevel: '', section: '' }))} placeholder={isAr ? 'اختر الفرع' : 'Select branch'} searchPlaceholder={isAr ? 'ابحث عن فرع...' : 'Search branches...'} dir={isAr ? 'rtl' : 'ltr'} required /></div>
               <div><Label>{t.status}</Label><NativeSelect value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as Student['status'] })}><option value="active">{t.students.active}</option><option value="inactive">{t.students.inactive}</option><option value="graduated">{t.students.graduated}</option><option value="transferred">{t.students.transferred}</option></NativeSelect></div>
-              <div><Label>{t.students.grade}</Label><Input dir="ltr" value={form.gradeLevel} onChange={(e) => setForm({ ...form, gradeLevel: e.target.value })} required /></div>
-              <div><Label>{t.students.section}</Label><Input dir="ltr" value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} required /></div>
+              <div><LovField label={t.students.grade} value={form.gradeLevel} selectedLabel={form.gradeLevel} options={gradeOptions} onValueChange={(option) => setForm((prev) => ({ ...prev, gradeLevel: option?.id ?? '', section: '' }))} placeholder={isAr ? 'اختر الصف' : 'Select grade'} searchPlaceholder={isAr ? 'ابحث عن صف...' : 'Search grades...'} dir="ltr" required /></div>
+              <div><LovField label={t.students.section} value={form.section} selectedLabel={form.section} options={sectionOptions} onValueChange={(option) => setForm((prev) => ({ ...prev, section: option?.id ?? '' }))} placeholder={isAr ? 'اختر الشعبة' : 'Select section'} searchPlaceholder={isAr ? 'ابحث عن شعبة...' : 'Search sections...'} dir="ltr" required disabled={!form.gradeLevel} /></div>
               <div><Label>{t.students.guardianAr}</Label><Input value={form.guardianNameAr} onChange={(e) => setForm({ ...form, guardianNameAr: e.target.value })} required /></div>
               <div><Label>{t.students.guardianEn}</Label><Input dir="ltr" value={form.guardianNameEn} onChange={(e) => setForm({ ...form, guardianNameEn: e.target.value })} /></div>
               <div><Label>{t.students.phone}</Label><Input dir="ltr" value={form.guardianPhone} onChange={(e) => setForm({ ...form, guardianPhone: e.target.value })} /></div>
@@ -365,8 +389,8 @@ export function StudentsView() {
       <Dialog open={Boolean(transferTarget)} onOpenChange={(open) => !open && setTransferTarget(null)}>
         <DialogContent title={language === 'ar' ? 'نقل الطالب إلى فرع آخر' : 'Transfer Student to Branch'} description={transferTarget ? `${language === 'ar' ? transferTarget.nameAr : transferTarget.nameEn} (${transferTarget.studentNo})` : ''}>
           <form onSubmit={(e) => void handleTransfer(e)} className="space-y-4">
-            <div><Label>{language === 'ar' ? 'الفرع الجديد' : 'Target Branch'}</Label><NativeSelect value={transferForm.branchId} onChange={(e) => setTransferForm({ ...transferForm, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}</NativeSelect></div>
-            <div><Label>{language === 'ar' ? 'الشعبة الجديدة' : 'New Section'}</Label><Input dir="ltr" value={transferForm.section} onChange={(e) => setTransferForm({ ...transferForm, section: e.target.value })} required /></div>
+            <div><LovField label={language === 'ar' ? 'الفرع الجديد' : 'Target Branch'} value={transferForm.branchId} options={branchOptions} onValueChange={(option) => setTransferForm((prev) => ({ ...prev, branchId: option?.id ?? '', section: '' }))} placeholder={isAr ? 'اختر الفرع' : 'Select branch'} searchPlaceholder={isAr ? 'ابحث عن فرع...' : 'Search branches...'} dir={isAr ? 'rtl' : 'ltr'} required /></div>
+            <div><LovField label={language === 'ar' ? 'الشعبة الجديدة' : 'New Section'} value={transferForm.section} selectedLabel={transferForm.section} options={transferSectionOptions} onValueChange={(option) => setTransferForm((prev) => ({ ...prev, section: option?.id ?? '' }))} placeholder={isAr ? 'اختر الشعبة' : 'Select section'} searchPlaceholder={isAr ? 'ابحث عن شعبة...' : 'Search sections...'} dir="ltr" required disabled={!transferForm.branchId || transferForm.branchId === transferTarget?.branchId} /></div>
             <div className="flex justify-end gap-2 pt-2"><Button variant="outline" type="button" onClick={() => setTransferTarget(null)}>{t.cancel}</Button><Button type="submit">{language === 'ar' ? 'تأكيد النقل' : 'Confirm Transfer'}</Button></div>
           </form>
         </DialogContent>
