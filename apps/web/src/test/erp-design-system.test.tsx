@@ -33,6 +33,9 @@ import { ErpProvider, useErp } from '@/components/erp/store';
 import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
 import { DashboardView } from '@/components/erp/views/dashboard-view';
+import { AcademicsView } from '@/components/erp/views/academics-view';
+import { AttendanceView } from '@/components/erp/views/attendance-view';
+import { ExamsView } from '@/components/erp/views/exams-view';
 import { AdmissionsView } from '@/components/erp/views/admissions-view';
 import { StudentsView } from '@/components/erp/views/students-view';
 import { FinanceView } from '@/components/erp/views/finance-view';
@@ -140,6 +143,59 @@ function assertCleanFioriDom() {
   expect(document.body.textContent || '').not.toMatch(/[٠-٩]/);
 }
 
+
+
+
+
+describe('exams workspace Manara floorplan', () => {
+  it('exposes localized accessible section navigation and semantic table headers', async () => {
+    const enView = await renderWithErp(<ExamsView />, 'en');
+    expect(screen.getByRole('tablist', { name: 'Exams and assessment sections' })).toBeInTheDocument();
+    for (const table of screen.getAllByRole('table')) {
+      for (const header of within(table).getAllByRole('columnheader')) {
+        expect(header).toHaveAttribute('scope', 'col');
+      }
+    }
+    expect(screen.getByTestId('directional-root')).toHaveAttribute('dir', 'ltr');
+    enView.unmount();
+
+    const arView = await renderWithErp(<ExamsView />, 'ar');
+    expect(screen.getByRole('tablist', { name: 'أقسام الاختبارات والتقييم' })).toBeInTheDocument();
+    expect(screen.getByTestId('directional-root')).toHaveAttribute('dir', 'rtl');
+    arView.unmount();
+  });
+});
+
+describe('attendance workspace Manara floorplan', () => {
+  it('renders in English LTR and Arabic RTL with semantic attendance table headers', async () => {
+    const enView = await renderWithErp(<AttendanceView />, 'en');
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(4);
+    for (const header of within(table).getAllByRole('columnheader')) {
+      expect(header).toHaveAttribute('scope', 'col');
+    }
+    expect(screen.getByTestId('directional-root')).toHaveAttribute('dir', 'ltr');
+    enView.unmount();
+
+    const arView = await renderWithErp(<AttendanceView />, 'ar');
+    expect(screen.getByTestId('directional-root')).toHaveAttribute('dir', 'rtl');
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    arView.unmount();
+  });
+});
+
+describe('academic workspace accessibility', () => {
+  it('exposes a localized tab list and scoped table headers', async () => {
+    await renderWithErp(<AcademicsView />, 'en');
+    expect(screen.getByRole('tablist', { name: 'Academic workspace sections' })).toBeInTheDocument();
+    for (const table of screen.getAllByRole('table')) {
+      for (const header of within(table).getAllByRole('columnheader')) {
+        expect(header).toHaveAttribute('scope', 'col');
+      }
+    }
+  });
+});
 describe('Manara Enterprise Design System (SAP Fiori Horizon)', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -222,6 +278,14 @@ describe('Manara Enterprise Design System (SAP Fiori Horizon)', () => {
 
     render(<Harness />);
     expect(screen.getByTestId('active-stage')).toHaveTextContent('all');
+
+    const filterToggle = screen.getByRole('button', { name: /Hide Filters/ });
+    expect(filterToggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(filterToggle);
+    expect(screen.getByRole('button', { name: /Show Filters/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Filter Inquiry' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Show Filters/ }));
+    expect(screen.getByRole('button', { name: /Hide Filters/ })).toHaveAttribute('aria-expanded', 'true');
 
     await user.click(screen.getByRole('button', { name: 'Filter Inquiry' }));
     expect(screen.getByTestId('active-stage')).toHaveTextContent('inquiry');
@@ -562,4 +626,15 @@ describe('Manara Enterprise Design System (SAP Fiori Horizon)', () => {
     assertCleanFioriDom();
     view.unmount();
   });
+  it('exposes the system audit log as a named region with semantic column headers', async () => {
+    const view = await renderWithErp(<SettingsView />, 'en');
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Audit Log' }));
+    const region = screen.getByRole('region', { name: 'System audit log' });
+    const table = within(region).getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(4);
+    expect(within(table).getByRole('columnheader', { name: 'Actor' })).toHaveAttribute('scope', 'col');
+    expect(within(table).getByRole('columnheader', { name: 'Summary' })).toHaveAttribute('scope', 'col');
+    view.unmount();
+  });
+
 });

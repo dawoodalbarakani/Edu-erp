@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { AlertTriangle, CheckCheck, Save } from 'lucide-react';
-import { Button, Input, PageHeader } from '@/components/ui/primitives';
+import { Button, Input } from '@/components/ui/primitives';
+import { ListReportFloorplan } from '@manara/ui';
 import { calculateAttendanceSummary, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { AttendanceStatus } from '@/lib/erp/types';
 import { cn } from '@/lib/utils';
@@ -39,8 +40,7 @@ export function AttendanceView() {
   ];
 
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <ListReportFloorplan language={language}
         title={t.attendance.title} subtitle={t.attendance.subtitle}
         actions={
           <>
@@ -83,7 +83,7 @@ export function AttendanceView() {
             </Button>
           </>
         }
-      />
+      >
       {lowAttendanceStudents.length > 0 ? (
         <div className="flex items-start gap-3 rounded-lg border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-4 py-3 text-sm">
           <AlertTriangle className="h-4 w-4 text-[var(--warning)] shrink-0 mt-0.5" />
@@ -108,10 +108,10 @@ export function AttendanceView() {
       </div>
       <div className="rounded-lg border border-border bg-card overflow-x-auto">
         <table className="w-full text-sm border-collapse min-w-[640px]">
-          <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">{t.students.studentNo}</th><th className="px-4 py-2.5 text-start font-medium">{t.students.name}</th><th className="px-4 py-2.5 text-start font-medium">{t.students.grade}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th></tr></thead>
+          <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium">{t.students.studentNo}</th><th className="px-4 py-2.5 text-start font-medium">{t.students.name}</th><th className="px-4 py-2.5 text-start font-medium">{t.students.grade}</th><th className="px-4 py-2.5 text-start font-medium">{t.status}</th></tr></thead>
           <tbody className="divide-y divide-border">{dayRecords.map(({ student, status }) => (<tr key={student.id}><td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{student.studentNo}</td><td className="px-4 py-3 font-medium">{language === 'ar' ? student.nameAr : student.nameEn}</td><td dir="ltr" className="px-4 py-3 text-xs text-muted-foreground text-start">{student.gradeLevel} · {student.section}</td><td className="px-4 py-2.5"><div className="inline-flex flex-wrap items-center gap-1.5">{statusButtons.map((btn) => (<button key={btn.value} type="button" aria-pressed={status === btn.value} onClick={() => updateAttendanceStatus(student.id, btn.value, selectedDate)} className={cn('rounded-md border px-2.5 py-1 text-xs transition-colors cursor-pointer', status === btn.value ? btn.activeClass : 'border-border bg-background text-muted-foreground hover:text-foreground hover:bg-muted')}>{btn.label}</button>))}{status === null ? <span className="text-xs text-muted-foreground">{language === 'ar' ? 'غير محدد' : 'Not marked'}</span> : null}</div></td></tr>))}</tbody>
         </table>
       </div>
-    </div>
+    </ListReportFloorplan>
   );
 }

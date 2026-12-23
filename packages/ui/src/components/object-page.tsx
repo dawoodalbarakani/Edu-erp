@@ -1244,6 +1244,7 @@ export function UnifiedObjectPage({
   return (
     <MotionConfig reducedMotion="user">
       <div
+        dir={isAr ? 'rtl' : 'ltr'}
         data-slot="unified-object-page"
         data-object-mode={mode}
         className={cn('space-y-5', chrome.showFooterBar && 'pb-20 md:pb-16', className)}

@@ -15,7 +15,7 @@ import { resolveTabTransitionByValues, type TabSlideOffset } from '../tab-motion
 export const DirectionProvider = DirectionPrimitive.DirectionProvider;
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer shrink-0',
   {
     variants: {
       variant: {
@@ -52,7 +52,7 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
     <input
       ref={ref}
       className={cn(
-        'flex h-9 w-full rounded-md border border-input bg-card px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-9 w-full rounded-md border border-input bg-card px-3 py-1.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50',
         className
       )}
       {...props}
@@ -66,7 +66,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
     <textarea
       ref={ref}
       className={cn(
-        'flex min-h-[84px] w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        'flex min-h-[84px] w-full rounded-md border border-input bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50',
         className
       )}
       {...props}
@@ -80,7 +80,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTML
     <select
       ref={ref}
       className={cn(
-        'flex h-9 w-full rounded-md border border-input bg-card px-3 py-1.5 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-9 w-full rounded-md border border-input bg-card px-3 py-1.5 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50',
         className
       )}
       {...props}
@@ -92,7 +92,7 @@ export const NativeSelect = React.forwardRef<HTMLSelectElement, React.SelectHTML
 NativeSelect.displayName = 'NativeSelect';
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn('block text-xs font-medium text-foreground mb-1.5', className)} {...props} />;
+  return <label className={cn('block text-start text-xs font-medium text-foreground mb-1.5', className)} {...props} />;
 }
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -124,7 +124,7 @@ export function StatusText({ tone = 'neutral', label, className }: { tone?: Stat
   const Icon =
     tone === 'success' ? CheckCircle2 : tone === 'warning' ? Clock : tone === 'danger' ? AlertCircle : Info;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-xs font-medium', toneClass[tone], className)}>
+    <span className={cn('inline-flex items-center gap-1.5 text-start text-xs font-medium', toneClass[tone], className)}>
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
     </span>
@@ -384,7 +384,7 @@ export function TabsTrigger({
     <TabsPrimitive.Trigger
       value={value}
       className={cn(
-        'relative -mb-px px-1 py-2.5 text-sm font-medium text-muted-foreground border-b-2 border-transparent transition-colors duration-150 hover:text-foreground data-[state=active]:text-foreground data-[state=active]:font-semibold whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+        'relative -mb-px px-1 py-2.5 text-sm font-medium text-muted-foreground border-b-2 border-transparent transition-colors duration-150 hover:text-foreground data-[state=active]:text-foreground data-[state=active]:font-semibold whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-1',
         className
       )}
       {...props}
@@ -435,7 +435,7 @@ export function Switch({ className, ...props }: React.ComponentPropsWithoutRef<t
   return (
     <SwitchPrimitive.Root
       className={cn(
-        'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-input transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-primary',
+        'peer inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-input transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring data-[state=checked]:bg-primary',
         className
       )}
       {...props}
@@ -455,25 +455,81 @@ export function Separator({ className, orientation = 'horizontal', ...props }: R
   );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
+export interface PageHeaderProps {
+  title: string;
+  subtitle?: string;
+  description?: string;
+  breadcrumbs?: Array<{ label: string; href?: string }>;
+  actions?: React.ReactNode;
+  meta?: React.ReactNode;
+}
+
+export function PageHeader({
+  title,
+  subtitle,
+  description,
+  breadcrumbs,
+  actions,
+  meta,
+}: PageHeaderProps) {
+  const supportingText = description ?? subtitle;
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between pb-5 border-b border-border/80 mb-6">
-      <div className="min-w-0">
-        <h1 className="text-[22px] sm:text-2xl font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance]">{title}</h1>
-        {subtitle ? <p className="mt-1.5 text-sm text-muted-foreground max-w-2xl leading-relaxed">{subtitle}</p> : null}
+    <header className="mb-6 flex flex-col gap-3 border-b border-border/80 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0 flex-1">
+        {breadcrumbs?.length ? (
+          <nav aria-label="Breadcrumb" className="mb-2 min-w-0">
+            <ol className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {breadcrumbs.map((crumb, index) => (
+                <li key={`${crumb.label}-${index}`} className="inline-flex min-w-0 items-center gap-2">
+                  {index > 0 ? <span aria-hidden="true">/</span> : null}
+                  {crumb.href ? (
+                    <a href={crumb.href} className="truncate underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring">
+                      {crumb.label}
+                    </a>
+                  ) : (
+                    <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined} className="truncate">
+                      {crumb.label}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : null}
+        <h1 className="text-start text-[22px] font-semibold tracking-[-0.02em] text-foreground [text-wrap:balance] sm:text-2xl">{title}</h1>
+        {supportingText ? <p className="mt-1.5 max-w-2xl text-start text-sm leading-relaxed text-muted-foreground">{supportingText}</p> : null}
+        {meta ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{meta}</div> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2 shrink-0 no-print">{actions}</div> : null}
-    </div>
+      {actions ? <div className="no-print flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </header>
   );
 }
 
-export function EmptyState({ icon: Icon, message, action }: { icon: React.ComponentType<{ className?: string }>; message: string; action?: React.ReactNode }) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  message,
+  action,
+}: {
+  icon?: React.ComponentType<{ className?: string }> | React.ReactNode;
+  title?: string;
+  description?: string;
+  /** @deprecated Use description. Kept for existing consumers. */
+  message?: string;
+  action?: React.ReactNode;
+}) {
+  const IconElement = typeof Icon === 'function' ? <Icon className="h-5 w-5" /> : Icon;
+  const body = description ?? message;
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
-        <Icon className="h-5 w-5" />
-      </div>
-      <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">{message}</p>
+    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card px-6 py-14 text-center">
+      {IconElement ? (
+        <div aria-hidden="true" className="mb-3 flex h-11 w-11 items-center justify-center rounded-lg bg-muted/70 text-muted-foreground">
+          {IconElement}
+        </div>
+      ) : null}
+      {title ? <h2 className="text-sm font-semibold text-foreground">{title}</h2> : null}
+      {body ? <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">{body}</p> : null}
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );

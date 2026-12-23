@@ -27,6 +27,7 @@ import { GuardiansPage } from '@/modules/sis/components/guardians-page';
 import { BehaviorPage } from '@/modules/sis/components/behavior-page';
 import { HealthPage } from '@/modules/sis/components/health-page';
 import { DocumentsPage } from '@/modules/sis/components/documents-page';
+import { DataTable, type DataColumn } from '@/components/erp/data-table';
 
 const mockAuthState = {
   required: true,
@@ -174,6 +175,9 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
 
     await user.click(screen.getByTestId('alerts-trigger'));
     expect(await screen.findByText('صندوق إشعارات مباشر')).toBeInTheDocument();
+    const notificationRegion = screen.getByRole('region', { name: 'صندوق الإشعارات' });
+    expect(notificationRegion).toHaveAttribute('aria-live', 'polite');
+    expect(notificationRegion).toHaveAttribute('aria-busy', 'false');
     const itemBtn = await screen.findByRole('button', { name: /اعتماد مجلس الإدارة جاهز/ });
     await user.click(itemBtn);
 
@@ -242,6 +246,108 @@ describe('Mocked Live API Integration — Notifications & Core Studio', () => {
   });
 });
 
+
+describe('Enterprise Application Shell accessibility', () => {
+  it('keeps keyboard focus inside mobile navigation and restores the trigger on Escape', async () => {
+    const user = userEvent.setup();
+    renderWithErp(
+      <AppShell>
+        <main>
+          <h1>Workspace content</h1>
+        </main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    const trigger = screen.getByRole('button', { name: 'Open navigation menu' });
+    await user.click(trigger);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Navigation menu' });
+    const closeButton = within(dialog).getByRole('button', { name: 'Close menu' });
+    await waitFor(() => expect(closeButton).toHaveFocus());
+
+    closeButton.focus();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).not.toBeInTheDocument();
+      expect(trigger).toHaveFocus();
+    });
+  });
+
+  it('exposes named navigation groups and only one current page item', () => {
+    renderWithErp(
+      <AppShell>
+        <main>
+          <h1>Workspace content</h1>
+        </main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
+    const groups = within(navigation).getAllByRole('group');
+    expect(groups.length).toBeGreaterThan(0);
+    groups.forEach((group) => {
+      expect(group).toHaveAttribute('aria-label');
+      expect(group.getAttribute('aria-label')).not.toBe('');
+      expect(group).toHaveAttribute('data-nav-group');
+    });
+    expect(within(navigation).getAllByRole('button', { current: 'page' })).toHaveLength(1);
+  });
+
+  it('exposes the current section through primary navigation semantics', () => {
+    renderWithErp(
+      <AppShell>
+        <main>
+          <h1>Workspace content</h1>
+        </main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    const navigation = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(within(navigation).getByRole('button', { current: 'page' })).toBeInTheDocument();
+  });
+  
+  it('opens an explicitly labelled command input with the active text direction', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWithErp(
+      <AppShell>
+        <main><h1>Workspace content</h1></main>
+      </AppShell>,
+      { language: 'en' }
+    );
+
+    await user.keyboard('{Control>}k{/Control}');
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    const commandRoot = container.querySelector('[cmdk-root]');
+    const commandInput = container.querySelector<HTMLInputElement>('[cmdk-input]');
+    expect(commandRoot).toHaveAttribute('dir', 'ltr');
+    expect(commandInput).toHaveAttribute('aria-label');
+    expect(commandInput?.getAttribute('aria-label')).not.toBe('');
+  });
+
+  it('exposes the workspace branch selector and updates the active branch', async () => {
+    const user = userEvent.setup();
+    renderWithErp(
+      <AppShell><main><h1>Workspace content</h1></main></AppShell>,
+      { language: 'en' }
+    );
+
+    expect(screen.getByTestId('account-organization-context')).toHaveTextContent('Manara Education Group');
+    const branchSelector = screen.getByRole('combobox', { name: 'Branch' });
+    expect(branchSelector).toHaveValue('all');
+    await user.selectOptions(branchSelector, 'br-jeddah');
+    expect(branchSelector).toHaveValue('br-jeddah');
+  });
+
+});
+
 describe('Core & SIS Modules — English LTR Parity', () => {
   it('renders CoreSubnav and SisSubnav in English LTR mode with single-line scrollable nav', () => {
     const { unmount } = renderWithErp(<CoreSubnav />, { language: 'en' });
@@ -300,5 +406,39 @@ describe('Core & SIS Modules — English LTR Parity', () => {
       });
       unmount();
     }
+  });
+});
+
+
+describe('Manara Advanced DataTable semantics', () => {
+  it('announces sortable column state to assistive technology in both directions', async () => {
+    const user = userEvent.setup();
+    type Row = { id: string; name: string; score: number };
+    const rows: Row[] = [
+      { id: 'row-1', name: 'Zayd', score: 20 },
+      { id: 'row-2', name: 'Amal', score: 10 },
+      { id: 'row-3', name: 'Bashir', score: 15 },
+    ];
+    const columns: DataColumn<Row>[] = [
+      { id: 'name', header: 'Name', accessor: (row) => row.name, cell: (row) => row.name, sortable: true },
+      { id: 'score', header: 'Score', accessor: (row) => row.score, cell: (row) => row.score, sortable: true },
+    ];
+
+    renderWithErp(<DataTable data={rows} columns={columns} pageSize={2} />, { language: 'en' });
+
+    const nameHeader = screen.getByRole('columnheader', { name: /Name/ });
+    expect(nameHeader).toHaveAttribute('scope', 'col');
+    expect(nameHeader).toHaveAttribute('aria-sort', 'none');
+
+    await user.click(within(nameHeader).getByRole('button'));
+    expect(nameHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Amal');
+
+    await user.click(within(nameHeader).getByRole('button'));
+    expect(nameHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Zayd');
+
+    await user.click(within(nameHeader).getByRole('button'));
+    expect(nameHeader).toHaveAttribute('aria-sort', 'none');
   });
 });

@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { Pencil, Plus, Printer, Trash2 } from 'lucide-react';
-import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
+import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, StatusText, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
+import { ListReportFloorplan } from '@manara/ui';
 import { calculateGradeTotal, calculateLetterGrade, calculateWeightedGpa, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ExamScheduleItem } from '@/lib/erp/types';
 import { useErp } from '../store';
@@ -66,9 +67,11 @@ export function ExamsView() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <PageHeader title={t.exams.title} subtitle={t.exams.subtitle} />
+    <ListReportFloorplan
+      language={language}
+      title={t.exams.title}
+      subtitle={t.exams.subtitle}
+      actions={
         <Button
           type="button"
           size="sm"
@@ -77,9 +80,10 @@ export function ExamsView() {
         >
           <span>{language === 'ar' ? 'لوحة التحليلات المرئية (ALP)' : 'Visual Analytics (ALP)'}</span>
         </Button>
-      </div>
+      }
+    >
       <Tabs defaultValue="scores">
-        <TabsList className="no-print">
+        <TabsList aria-label={language === 'ar' ? 'أقسام الاختبارات والتقييم' : 'Exams and assessment sections'} className="no-print">
           <TabsTrigger value="scores">{t.exams.tabScores}</TabsTrigger>
           <TabsTrigger value="schedule">{t.exams.tabSchedule}</TabsTrigger>
           <TabsTrigger value="reportCard">{t.exams.tabReportCard}</TabsTrigger>
@@ -89,7 +93,7 @@ export function ExamsView() {
         <TabsContent value="scores">
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[760px]">
-              <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">{t.students.name}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المقرر' : 'Subject'}</th><th className="px-3 py-2.5 text-center font-medium">{t.exams.midterm}</th><th className="px-3 py-2.5 text-center font-medium">{t.exams.coursework}</th><th className="px-3 py-2.5 text-center font-medium">{t.exams.finalExam}</th><th className="px-4 py-2.5 text-end font-medium">{t.exams.totalScore}</th><th className="px-4 py-2.5 text-start font-medium">{t.exams.gradeLetter}</th></tr></thead>
+              <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium">{t.students.name}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المقرر' : 'Subject'}</th><th className="px-3 py-2.5 text-center font-medium">{t.exams.midterm}</th><th className="px-3 py-2.5 text-center font-medium">{t.exams.coursework}</th><th className="px-3 py-2.5 text-center font-medium">{t.exams.finalExam}</th><th className="px-4 py-2.5 text-end font-medium">{t.exams.totalScore}</th><th className="px-4 py-2.5 text-start font-medium">{t.exams.gradeLetter}</th></tr></thead>
               <tbody className="divide-y divide-border">
                 {scopedGrades.map((g) => {
                   const total = calculateGradeTotal(g);
@@ -193,6 +197,6 @@ export function ExamsView() {
         </DialogContent>
       </Dialog>
       <ConfirmDialog open={Boolean(deletingExam)} onOpenChange={(o) => !o && setDeletingExam(null)} title={language === 'ar' ? 'حذف موعد الاختبار' : 'Delete Exam'} description={deletingExam ? deletingExam.code : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingExam && deleteExamSchedule(deletingExam.id)} />
-    </div>
+    </ListReportFloorplan>
   );
 }

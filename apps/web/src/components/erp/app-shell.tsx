@@ -120,7 +120,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     closeButton?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileMenuOpen(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileMenuOpen(false);
+        return;
+      }
+
+      if (event.key !== 'Tab') return;
+      const dialog = document.getElementById('mobile-navigation');
+      if (!dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((element) => element.getAttribute('aria-hidden') !== 'true');
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -273,8 +301,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Primary navigation'} className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3">
         {visibleGroups.map((group) => (
-          <div key={group.groupKey}>
-            {!collapsed ? <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/85">{t.navGroups[group.groupKey]}</div> : null}
+          <div key={group.groupKey} role="group" aria-label={t.navGroups[group.groupKey]} data-nav-group={group.groupKey}>
+            {!collapsed ? <div aria-hidden="true" className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/85">{t.navGroups[group.groupKey]}</div> : null}
             <div className="space-y-0.5">
               {group.items.map(({ id, icon: Icon, label }) => {
                 const isActive = activeSection === id;
@@ -418,7 +446,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         ) : null}
                       </div>
                     </div>
-                    <div className="divide-y divide-border max-h-80 overflow-y-auto">
+                    <div
+                      role="region"
+                      aria-label={language === 'ar' ? 'صندوق الإشعارات' : 'Notifications'}
+                      aria-live="polite"
+                      aria-busy={notificationsLoading}
+                      className="divide-y divide-border max-h-80 overflow-y-auto"
+                    >
                       {usingLiveNotifications ? (
                         liveNotifications.length === 0 ? (
                           <div className="px-4 py-6 text-center text-xs text-muted-foreground">
@@ -497,6 +531,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <div className="border-b border-border pb-2.5">
                       <div className="text-sm font-semibold truncate">{user?.displayName ?? (language === 'ar' ? 'د. طارق المنصور' : 'Dr. Tariq Al-Mansoor')}</div>
                       <div className="text-xs text-muted-foreground truncate">{activeRoleMeta ? (language === 'ar' ? activeRoleMeta.labelAr : activeRoleMeta.labelEn) : 'Super Admin'}</div>
+                      <div data-testid="account-organization-context" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                        <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{language === 'ar' ? theme.orgNameAr : theme.orgNameEn}</span>
+                      </div>
                     </div>
                     {!isAuthenticated ? (<div>
                       <Label className="text-[11px] text-muted-foreground">{language === 'ar' ? 'الدور الفعّال (تطبيق الصلاحيات)' : 'Active Role (RBAC Enforced)'}</Label>
@@ -604,10 +642,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {commandOpen ? (
         <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/45 pt-[12vh] px-4 no-print" onClick={() => setCommandOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label={t.searchPlaceholder} className="w-full max-w-lg rounded-lg border border-border bg-card shadow-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <Command className="w-full">
+            <Command dir={language === 'ar' ? 'rtl' : 'ltr'} className="w-full">
               <div className="flex items-center border-b border-border px-3">
                 <Search className="h-4 w-4 text-muted-foreground shrink-0" />
-                <Command.Input autoFocus placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
+                <Command.Input autoFocus aria-label={t.searchPlaceholder} placeholder={t.searchPlaceholder} className="h-11 w-full bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none" />
                 <button type="button" onClick={() => setCommandOpen(false)} aria-label={language === 'ar' ? 'إغلاق البحث' : 'Close search'} className="rounded p-2 text-muted-foreground hover:bg-muted cursor-pointer"><X className="h-4 w-4" /></button>
               </div>
               <Command.List className="max-h-80 overflow-y-auto p-2">

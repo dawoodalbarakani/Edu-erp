@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
+import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
+import { ListReportFloorplan } from '@manara/ui';
 import { detectTimetableConflict, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ClassSection, SubjectItem, TimetableSlot } from '@/lib/erp/types';
 import { useErp } from '../store';
@@ -164,10 +165,9 @@ export function AcademicsView() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader title={t.academics.title} subtitle={t.academics.subtitle} />
+    <ListReportFloorplan language={language} title={t.academics.title} subtitle={t.academics.subtitle}>
       <Tabs defaultValue="classes">
-        <TabsList>
+        <TabsList aria-label={language === 'ar' ? 'أقسام الإدارة الأكاديمية' : 'Academic workspace sections'}>
           <TabsTrigger value="classes">{t.academics.tabClasses}</TabsTrigger>
           <TabsTrigger value="subjects">{t.academics.tabSubjects}</TabsTrigger>
           <TabsTrigger value="timetable">{t.academics.tabTimetable}</TabsTrigger>
@@ -206,7 +206,7 @@ export function AcademicsView() {
           <div className="flex justify-end"><Button size="sm" onClick={openNewSub}><Plus className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'إضافة مقرر' : 'Add Subject'}</span></Button></div>
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[680px]">
-              <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الرمز' : 'Code'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المقرر الدراسي' : 'Subject'}</th><th className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th className="px-4 py-2.5 text-end font-medium">{t.academics.creditHours}</th><th className="px-4 py-2.5 text-end font-medium">{t.academics.weeklyPeriods}</th><th className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead>
+              <th scope="col"ead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الرمز' : 'Code'}</th><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المقرر الدراسي' : 'Subject'}</th><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.academics.creditHours}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.academics.weeklyPeriods}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead>
               <tbody className="divide-y divide-border">{subjects.map((sub) => (
                 <tr key={sub.id}>
                   <td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{sub.code}</td>
@@ -235,7 +235,7 @@ export function AcademicsView() {
           </div>
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[780px]">
-              <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th className="px-4 py-2.5 text-start font-medium w-28">{language === 'ar' ? 'الحصة' : 'Period'}</th>{DAYS.map((day) => <th key={day} className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? DAY_LABELS_AR[day] : day}</th>)}</tr></thead>
+              <th scope="col"ead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium w-28">{language === 'ar' ? 'الحصة' : 'Period'}</th>{DAYS.map((day) => <th scope="col" key={day} className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? DAY_LABELS_AR[day] : day}</th>)}</tr></thead>
               <tbody className="divide-y divide-border">{PERIODS.map((period) => (
                 <tr key={period}>
                   <td className="px-4 py-3 align-top"><div className="font-medium text-foreground tabular-nums">#{formatNumber(period, language)}</div><div dir="ltr" className="text-[10px] font-mono text-muted-foreground mt-0.5 text-start">{PERIOD_TIMES[period]}</div></td>
@@ -348,6 +348,6 @@ export function AcademicsView() {
       <ConfirmDialog open={Boolean(deletingClass)} onOpenChange={(o) => !o && setDeletingClass(null)} title={language === 'ar' ? 'حذف الشعبة' : 'Delete Section'} description={deletingClass ? `${deletingClass.gradeLevel} · ${deletingClass.section}` : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingClass && deleteClassSection(deletingClass.id)} />
       <ConfirmDialog open={Boolean(deletingSub)} onOpenChange={(o) => !o && setDeletingSub(null)} title={language === 'ar' ? 'حذف المقرر' : 'Delete Subject'} description={deletingSub ? (language === 'ar' ? deletingSub.nameAr : deletingSub.nameEn) : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingSub && deleteSubject(deletingSub.id)} />
       <ConfirmDialog open={Boolean(deletingSlot)} onOpenChange={(o) => !o && setDeletingSlot(null)} title={language === 'ar' ? 'حذف الحصة' : 'Delete Slot'} description={deletingSlot ? `${deletingSlot.subjectEn} · ${deletingSlot.day} #${deletingSlot.period}` : ''} confirmLabel={t.delete} cancelLabel={t.cancel} onConfirm={() => deletingSlot && deleteTimetableSlot(deletingSlot.id)} />
-    </div>
+    </ListReportFloorplan>
   );
 }

@@ -29,6 +29,11 @@ export function DataTable<T extends { id: string }>({
   toolbarRight,
   exportFilename,
   pageSize = 8,
+  enableRowSelection = false,
+  selectedRowIds,
+  defaultSelectedRowIds = [],
+  selectionLabelAccessor,
+  onSelectedRowIdsChange,
 }: {
   data: T[];
   columns: DataColumn<T>[];
@@ -41,12 +46,32 @@ export function DataTable<T extends { id: string }>({
   toolbarRight?: React.ReactNode;
   exportFilename?: string;
   pageSize?: number;
+  enableRowSelection?: boolean;
+  selectedRowIds?: string[];
+  defaultSelectedRowIds?: string[];
+  selectionLabelAccessor?: (row: T) => string;
+  onSelectedRowIdsChange?: (ids: string[]) => void;
 }) {
   const { language, t, theme } = useErp();
   const [query, setQuery] = React.useState('');
   const [sortCol, setSortCol] = React.useState<string | null>(null);
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc'>('asc');
   const [page, setPage] = React.useState(0);
+  const [internalSelectedRowIds, setInternalSelectedRowIds] = React.useState<string[]>(defaultSelectedRowIds);
+  const currentSelectedRowIds = selectedRowIds ?? internalSelectedRowIds;
+  const selectedIdSet = React.useMemo(() => new Set(currentSelectedRowIds), [currentSelectedRowIds]);
+
+  const updateSelectedRowIds = (nextIds: string[]) => {
+    if (selectedRowIds === undefined) setInternalSelectedRowIds(nextIds);
+    onSelectedRowIdsChange?.(nextIds);
+  };
+
+  const toggleRowSelection = (id: string) => {
+    const next = new Set(currentSelectedRowIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    updateSelectedRowIds(Array.from(next));
+  };
 
   const effectiveQuery = externalQuery !== undefined ? externalQuery : query;
 
@@ -72,6 +97,16 @@ export function DataTable<T extends { id: string }>({
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
   const pageRows = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+  const pageSelectedCount = pageRows.filter((row) => selectedIdSet.has(row.id)).length;
+  const allPageRowsSelected = pageRows.length > 0 && pageSelectedCount === pageRows.length;
+  const somePageRowsSelected = pageSelectedCount > 0 && !allPageRowsSelected;
+
+  const togglePageSelection = () => {
+    const next = new Set(currentSelectedRowIds);
+    if (allPageRowsSelected) pageRows.forEach((row) => next.delete(row.id));
+    else pageRows.forEach((row) => next.add(row.id));
+    updateSelectedRowIds(Array.from(next));
+  };
 
   const toggleSort = (col: DataColumn<T>) => {
     if (!col.sortable || !col.accessor) return;
@@ -82,7 +117,7 @@ export function DataTable<T extends { id: string }>({
 
   const handleExport = () => {
     const exportCols = columns.filter((c) => c.exportValue || c.accessor);
-    const csv = `\uFEFF${buildCsvExport(exportCols.map((c) => c.header), sorted.map((row) => exportCols.map((c) => (c.exportValue ? c.exportValue(row) : c.accessor!(row)))))}`;
+    const csv = `\\uFEFF${buildCsvExport(exportCols.map((c) => c.header), sorted.map((row) => exportCols.map((c) => (c.exportValue ? c.exportValue(row) : c.accessor!(row))))) }`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -93,12 +128,14 @@ export function DataTable<T extends { id: string }>({
   };
 
   const padY = theme.density === 'compact' ? 'py-2' : 'py-3';
-
   const showSearch = Boolean(searchAccessor) && !hideSearchInput;
+  const selectedCountLabel = language === 'ar'
+    ? `تم تحديد ${currentSelectedRowIds.length} سجل`
+    : `${currentSelectedRowIds.length} selected`;
 
   return (
     <div className="rounded-xl border border-border bg-card shadow-[var(--shadow-surface)] overflow-hidden">
-      {(showSearch || toolbarRight || exportFilename) ? (
+      {(showSearch || toolbarRight || exportFilename || (enableRowSelection && currentSelectedRowIds.length > 0)) ? (
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-border/80 px-5 py-3 no-print bg-[var(--surface-subtle)]/55">
           {showSearch ? (
             <div className="relative w-full sm:max-w-xs">
@@ -123,10 +160,15 @@ export function DataTable<T extends { id: string }>({
             </div>
           ) : (
             <div className="text-xs text-muted-foreground tabular-nums">
-              {language === 'ar' ? `${sorted.length} سجل مطابق` : `${sorted.length} matching records`}
+              {enableRowSelection && currentSelectedRowIds.length > 0
+                ? selectedCountLabel
+                : language === 'ar' ? `${sorted.length} سجل مطابق` : `${sorted.length} matching records`}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
+            {showSearch && enableRowSelection && currentSelectedRowIds.length > 0 ? (
+              <span role="status" aria-live="polite" className="text-xs text-muted-foreground tabular-nums">{selectedCountLabel}</span>
+            ) : null}
             {toolbarRight}
             {exportFilename ? (
               <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExport}>
@@ -141,11 +183,28 @@ export function DataTable<T extends { id: string }>({
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b border-border/80 bg-[var(--surface-subtle)]/70">
+              {enableRowSelection ? (
+                <th scope="col" className="w-10 px-3 py-2.5 text-start">
+                  <input
+                    type="checkbox"
+                    checked={allPageRowsSelected}
+                    ref={(element) => { if (element) element.indeterminate = somePageRowsSelected; }}
+                    onChange={togglePageSelection}
+                    aria-label={language === 'ar' ? 'تحديد جميع سجلات الصفحة الحالية' : 'Select all rows on this page'}
+                    className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                  />
+                </th>
+              ) : null}
               {columns.map((col) => {
                 const isSorted = sortCol === col.id;
                 const SortIcon = !isSorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
                 return (
-                  <th key={col.id} className={cn('px-4 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap', col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start')}>
+                  <th
+                    key={col.id}
+                    scope="col"
+                    aria-sort={sortCol === col.id ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={cn('px-4 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap', col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start')}
+                  >
                     {col.sortable && col.accessor ? (
                       <button type="button" onClick={() => toggleSort(col)} className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer">
                         <span>{col.header}</span>
@@ -160,7 +219,7 @@ export function DataTable<T extends { id: string }>({
           <tbody>
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="p-4">
+                <td colSpan={columns.length + (enableRowSelection ? 1 : 0)} className="p-4">
                   <IllustratedMessage
                     variant={effectiveQuery.trim().length > 0 ? 'search' : 'empty'}
                     title={t.noData}
@@ -192,6 +251,18 @@ export function DataTable<T extends { id: string }>({
             ) : (
               pageRows.map((row) => (
                 <tr key={row.id} onClick={onRowClick ? () => onRowClick(row) : undefined} className={cn('border-b border-border last:border-b-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-muted/45')}>
+                  {enableRowSelection ? (
+                    <td className="px-3 whitespace-nowrap">
+                      <input
+                        type="checkbox"
+                        checked={selectedIdSet.has(row.id)}
+                        onChange={() => toggleRowSelection(row.id)}
+                        onClick={(event) => event.stopPropagation()}
+                        aria-label={language === 'ar' ? `تحديد ${selectionLabelAccessor?.(row) ?? row.id}` : `Select ${selectionLabelAccessor?.(row) ?? row.id}`}
+                        className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      />
+                    </td>
+                  ) : null}
                   {columns.map((col) => (
                     <td key={col.id} className={cn('px-4 whitespace-nowrap', padY, col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start')}>{col.cell(row)}</td>
                   ))}
