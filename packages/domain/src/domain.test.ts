@@ -25,6 +25,7 @@ import {
   generateSystemAlerts,
   getNextGradeLevel,
   hasExistingEnrolledSibling,
+  hasDuplicateClassSection,
   hasModulePermission,
   isSafePreviewDataUrl,
   isSafeUrl,
@@ -50,6 +51,19 @@ import {
   INITIAL_STUDENTS,
   INITIAL_TIMETABLE,
 } from './seed-data';
+
+test('class section uniqueness is scoped by branch and grade and ignores the current record', () => {
+  const classes = [
+    { id: 'a', branchId: 'north', gradeLevel: 'Grade 10', section: '10-A' },
+    { id: 'b', branchId: 'south', gradeLevel: 'Grade 10', section: '10-A' },
+    { id: 'c', branchId: 'north', gradeLevel: 'Grade 11', section: '10-A' },
+  ];
+  assert.equal(hasDuplicateClassSection(classes, { branchId: 'NORTH', gradeLevel: 'grade 10', section: ' 10-a ' }), true);
+  assert.equal(hasDuplicateClassSection(classes, { branchId: 'east', gradeLevel: 'Grade 10', section: '10-A' }), false);
+  assert.equal(hasDuplicateClassSection(classes, { branchId: 'north', gradeLevel: 'Grade 11', section: '10-A' }), true);
+  assert.equal(hasDuplicateClassSection(classes, { id: 'a', branchId: 'north', gradeLevel: 'Grade 10', section: '10-A' }), false);
+  assert.equal(hasDuplicateClassSection(classes, { branchId: 'north', gradeLevel: 'Grade 10', section: '   ' }), false);
+});
 
 test('grade total and letter grade boundaries evaluate accurately', () => {
   assert.equal(calculateGradeTotal({ midterm: 29, coursework: 19, finalExam: 48 }), 96);

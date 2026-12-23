@@ -31,6 +31,29 @@ import type {
   TrialBalanceRow,
 } from './types';
 
+export interface ClassSectionIdentity {
+  id: string;
+  branchId: string;
+  gradeLevel: string;
+  section: string;
+}
+
+/** Prevent duplicate section labels within the same branch and grade. */
+export function hasDuplicateClassSection(
+  classes: ClassSectionIdentity[],
+  candidate: Omit<ClassSectionIdentity, 'id'> & { id?: string },
+): boolean {
+  const normalize = (value: string) => value.trim().toLocaleLowerCase();
+  const branchId = normalize(candidate.branchId);
+  const gradeLevel = normalize(candidate.gradeLevel);
+  const section = normalize(candidate.section);
+  if (!branchId || !gradeLevel || !section) return false;
+  return classes.some((item) => item.id !== candidate.id
+    && normalize(item.branchId) === branchId
+    && normalize(item.gradeLevel) === gradeLevel
+    && normalize(item.section) === section);
+}
+
 export interface LetterGradeResult {
   total: number;
   letter: string;

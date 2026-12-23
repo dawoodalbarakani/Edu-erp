@@ -12,7 +12,7 @@ import {
 import {
   allocatePaymentToInstallments, buildInstallmentSchedule, calculateGradeTotal, calculateNetSalary,
   canAccessSection, computeInvoiceStatus, detectTimetableConflict, generateSystemAlerts, getNextGradeLevel,
-  hasExistingEnrolledSibling, hasModulePermission, linkGuardianToList, matchFeePlansForEnrollment,
+  hasExistingEnrolledSibling, hasDuplicateClassSection, hasModulePermission, linkGuardianToList, matchFeePlansForEnrollment,
   sanitizeCodeId, unlinkGuardianFromList, validateAdmissionTransition,
 } from '@/lib/erp/domain';
 import { getDictionary } from '@/lib/erp/i18n';
@@ -1172,18 +1172,29 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
 
   // --- Academics & Timetable ---
   const addClassSection = React.useCallback(async (input: Omit<ClassSection, 'id'>) => {
+    if (hasDuplicateClassSection(classes, input)) {
+      toast.error(language === 'ar' ? 'هذه الشعبة موجودة بالفعل في الفرع والصف المحددين' : 'This section already exists in the selected branch and grade');
+      return;
+    }
     const id = `cls-${Date.now()}`;
-    const record: ClassSection = { ...input, id };
+    const record: ClassSection = { ...input, section: input.section.trim(), id };
     setClasses((prev) => [...prev, record]);
     await persistCreate('classes', id, { ...record });
     toast.success(language === 'ar' ? 'تمت إضافة الشعبة الدراسية' : 'Class section created');
-  }, [language, persistCreate]);
+  }, [classes, language, persistCreate]);
 
   const updateClassSection = React.useCallback(async (id: string, patch: Partial<Omit<ClassSection, 'id'>>) => {
-    setClasses((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
-    await persistUpdate('classes', id, { ...patch });
+    const current = classes.find((item) => item.id === id);
+    if (!current) return;
+    const candidate = { ...current, ...patch, section: (patch.section ?? current.section).trim() };
+    if (hasDuplicateClassSection(classes, candidate)) {
+      toast.error(language === 'ar' ? 'لا يمكن تعديل الشعبة: توجد شعبة أخرى بالاسم نفسه في الفرع والصف' : 'Cannot update section: another section has the same name in this branch and grade');
+      return;
+    }
+    setClasses((prev) => prev.map((c) => (c.id === id ? candidate : c)));
+    await persistUpdate('classes', id, { ...patch, ...(patch.section !== undefined ? { section: candidate.section } : {}) });
     toast.success(language === 'ar' ? 'تم تحديث بيانات الشعبة' : 'Class section updated');
-  }, [language, persistUpdate]);
+  }, [classes, language, persistUpdate]);
 
   const deleteClassSection = React.useCallback(async (id: string) => {
     setClasses((prev) => prev.filter((c) => c.id !== id));
