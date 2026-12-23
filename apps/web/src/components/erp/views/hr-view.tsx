@@ -7,6 +7,7 @@ import { calculateNetSalary, filterByBranch, formatCurrency, formatNumber } from
 import type { LeaveRequest, StaffMember } from '@/lib/erp/types';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
+import { ObjectPageRelatedRecords, type RelatedRecordItem } from '@manara/ui';
 
 export function HrView() {
   const {
@@ -19,6 +20,34 @@ export function HrView() {
   const scopedStaff = React.useMemo(() => filterByBranch(staff, selectedBranchId), [selectedBranchId, staff]);
   const scopedLeaves = React.useMemo(() => filterByBranch(leaves, selectedBranchId), [leaves, selectedBranchId]);
   const totalPayroll = React.useMemo(() => scopedStaff.reduce((sum, m) => sum + calculateNetSalary(m).net, 0), [scopedStaff]);
+  const staffRelatedRecords = React.useMemo<RelatedRecordItem[]>(() => {
+    if (!editingStaff) return [];
+    const branch = branches.find((item) => item.id === editingStaff.branchId);
+    const relatedLeaves = leaves.filter((item) => item.staffId === editingStaff.id);
+    const branchRecord: RelatedRecordItem[] = branch ? [{
+      id: `branch:${branch.id}`,
+      title: language === 'ar' ? branch.nameAr : branch.nameEn,
+      subtitle: language === 'ar' ? 'الفرع' : 'Branch',
+      reference: branch.id,
+    }] : [];
+    const leaveRecords: RelatedRecordItem[] = relatedLeaves.map((item) => ({
+      id: `leave:${item.id}`,
+      title: language === 'ar' ? `إجازة ${leaveTypeLabel(item.type)}` : `${leaveTypeLabel(item.type)} leave`,
+      subtitle: `${item.startDate} – ${item.endDate}`,
+      description: item.reason,
+      reference: item.id,
+      status: {
+        label: leaveStatusLabel(item.status),
+        tone: item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'danger' : 'warning',
+      },
+      metadata: [{
+        label: language === 'ar' ? 'الأيام' : 'Days',
+        value: formatNumber(item.days, language),
+        dir: 'ltr',
+      }],
+    }));
+    return [...branchRecord, ...leaveRecords];
+  }, [branches, editingStaff, language, leaves]);
 
   const [staffOpen, setStaffOpen] = React.useState(false);
   const [editingStaff, setEditingStaff] = React.useState<StaffMember | null>(null);
@@ -207,6 +236,14 @@ export function HrView() {
             </div>
             <div className="flex justify-end gap-2 pt-2"><Button variant="outline" type="button" onClick={() => setStaffOpen(false)}>{t.cancel}</Button><Button type="submit">{editingStaff ? t.save : t.create}</Button></div>
           </form>
+          {editingStaff ? (
+            <ObjectPageRelatedRecords
+              records={staffRelatedRecords}
+              language={language}
+              title={language === 'ar' ? 'السجلات المرتبطة بالموظف' : 'Employee Related Records'}
+              emptyLabel={language === 'ar' ? 'لا توجد سجلات مرتبطة بهذا الموظف.' : 'No related records for this employee.'}
+            />
+          ) : null}
         </DialogContent>
       </Dialog>
 
