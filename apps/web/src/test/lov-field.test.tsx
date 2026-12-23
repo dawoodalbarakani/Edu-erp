@@ -25,10 +25,10 @@ describe('LovField', () => {
     const onValueChange = vi.fn();
     render(<LovField label="Student" value={null} options={options} onValueChange={onValueChange} />);
     await user.click(screen.getByRole('combobox'));
-    await user.type(screen.getByRole('combobox', { name: 'Search…' }), 'Sara');
+    await user.type(screen.getByPlaceholderText('Search…'), 'Sara');
     expect(await screen.findByText('Sara Omar')).toBeInTheDocument();
     expect(screen.queryByText('Ahmed Ali')).not.toBeInTheDocument();
-    await user.clear(screen.getByRole('combobox', { name: 'Search…' }));
+    await user.clear(screen.getByPlaceholderText('Search…'));
     await user.click(await screen.findByText('Mona Saleh'));
     expect(onValueChange).not.toHaveBeenCalled();
   });
@@ -38,7 +38,7 @@ describe('LovField', () => {
     const onValueChange = vi.fn();
     render(<LovField label="Student" value="student-001" selectedLabel="Ahmed Ali" options={options} onValueChange={onValueChange} />);
     await user.click(screen.getByRole('combobox'));
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Search…' }), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByPlaceholderText('Search…'), { key: 'Escape' });
     await waitFor(() => expect(screen.getByRole('combobox')).toHaveAttribute('aria-expanded', 'false'));
     expect(screen.getByRole('combobox')).toHaveTextContent('Ahmed Ali');
     expect(onValueChange).not.toHaveBeenCalled();
