@@ -38,6 +38,17 @@ export interface ClassSectionIdentity {
   section: string;
 }
 
+/** Detect duplicate subject codes while allowing an update to retain its own code. */
+export function hasDuplicateSubjectCode(
+  subjects: Array<{ id: string; code: string }>,
+  candidate: { id?: string; code: string },
+): boolean {
+  const code = candidate.code.trim().toLocaleUpperCase();
+  if (!code) return false;
+  return subjects.some((subject) => subject.id !== candidate.id
+    && subject.code.trim().toLocaleUpperCase() === code);
+}
+
 /** Prevent duplicate section labels within the same branch and grade. */
 export function hasDuplicateClassSection(
   classes: ClassSectionIdentity[],

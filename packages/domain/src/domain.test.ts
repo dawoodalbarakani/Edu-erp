@@ -26,6 +26,7 @@ import {
   getNextGradeLevel,
   hasExistingEnrolledSibling,
   hasDuplicateClassSection,
+  hasDuplicateSubjectCode,
   hasModulePermission,
   isSafePreviewDataUrl,
   isSafeUrl,
@@ -51,6 +52,14 @@ import {
   INITIAL_STUDENTS,
   INITIAL_TIMETABLE,
 } from './seed-data';
+
+test('subject codes are unique case-insensitively and updates ignore their own record', () => {
+  const subjects = [{ id: 'math', code: 'MATH-10' }, { id: 'arabic', code: 'AR-10' }];
+  assert.equal(hasDuplicateSubjectCode(subjects, { code: ' math-10 ' }), true);
+  assert.equal(hasDuplicateSubjectCode(subjects, { code: 'SCI-10' }), false);
+  assert.equal(hasDuplicateSubjectCode(subjects, { id: 'math', code: 'math-10' }), false);
+  assert.equal(hasDuplicateSubjectCode(subjects, { code: '   ' }), false);
+});
 
 test('class section uniqueness is scoped by branch and grade and ignores the current record', () => {
   const classes = [

@@ -12,7 +12,7 @@ import {
 import {
   allocatePaymentToInstallments, buildInstallmentSchedule, calculateGradeTotal, calculateNetSalary,
   canAccessSection, computeInvoiceStatus, detectTimetableConflict, generateSystemAlerts, getNextGradeLevel,
-  hasExistingEnrolledSibling, hasDuplicateClassSection, hasModulePermission, linkGuardianToList, matchFeePlansForEnrollment,
+  hasExistingEnrolledSibling, hasDuplicateClassSection, hasDuplicateSubjectCode, hasModulePermission, linkGuardianToList, matchFeePlansForEnrollment,
   sanitizeCodeId, unlinkGuardianFromList, validateAdmissionTransition,
 } from '@/lib/erp/domain';
 import { getDictionary } from '@/lib/erp/i18n';
@@ -1203,18 +1203,29 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
   }, [language, persistDelete]);
 
   const addSubject = React.useCallback(async (input: Omit<SubjectItem, 'id'>) => {
+    if (hasDuplicateSubjectCode(subjects, input)) {
+      toast.error(language === 'ar' ? 'رمز المقرر مستخدم بالفعل. اختر رمزاً آخر.' : 'Subject code already exists. Choose a unique code.');
+      return;
+    }
     const id = `sub-${Date.now()}`;
-    const record: SubjectItem = { ...input, id };
+    const record: SubjectItem = { ...input, code: input.code.trim().toLocaleUpperCase(), id };
     setSubjects((prev) => [...prev, record]);
     await persistCreate('subjects', id, { ...record });
     toast.success(language === 'ar' ? 'تمت إضافة المقرر الدراسي' : 'Subject added');
-  }, [language, persistCreate]);
+  }, [language, persistCreate, subjects]);
 
   const updateSubject = React.useCallback(async (id: string, patch: Partial<Omit<SubjectItem, 'id'>>) => {
-    setSubjects((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-    await persistUpdate('subjects', id, { ...patch });
+    const current = subjects.find((subject) => subject.id === id);
+    if (!current) return;
+    const candidate = { ...current, ...patch, code: (patch.code ?? current.code).trim().toLocaleUpperCase() };
+    if (hasDuplicateSubjectCode(subjects, candidate)) {
+      toast.error(language === 'ar' ? 'لا يمكن حفظ المقرر: رمز المقرر مستخدم بالفعل.' : 'Cannot save subject: this subject code is already in use.');
+      return;
+    }
+    setSubjects((prev) => prev.map((s) => (s.id === id ? candidate : s)));
+    await persistUpdate('subjects', id, { ...patch, ...(patch.code !== undefined ? { code: candidate.code } : {}) });
     toast.success(language === 'ar' ? 'تم تحديث المقرر' : 'Subject updated');
-  }, [language, persistUpdate]);
+  }, [language, persistUpdate, subjects]);
 
   const deleteSubject = React.useCallback(async (id: string) => {
     setSubjects((prev) => prev.filter((s) => s.id !== id));
