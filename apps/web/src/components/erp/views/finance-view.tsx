@@ -22,6 +22,8 @@ import {
   MessageStrip,
   ObjectNumber,
   ObjectStatus,
+  ObjectPageRelatedRecords,
+  type RelatedRecordItem,
 } from '@manara/ui';
 import { TaxDiscountClosingTab, VouchersAndGlTab } from '@/modules/smart-school/finance-smart-tabs';
 import {
@@ -50,6 +52,7 @@ export function FinanceView() {
   const {
     language,
     t,
+    openStudent360,
     organization,
     branches,
     students,
@@ -121,6 +124,49 @@ export function FinanceView() {
     () => (detailInv ? paymentReceipts.filter((r) => r.invoiceId === detailInv.id) : []),
     [detailInv, paymentReceipts]
   );
+
+  const detailRelatedRecords = React.useMemo<RelatedRecordItem[]>(() => {
+    if (!detailInv) return [];
+    const student = students.find((item) => item.id === detailInv.studentId);
+    const branch = branches.find((item) => item.id === detailInv.branchId);
+    const feePlan = detailInv.feePlanId
+      ? feePlans.find((item) => item.id === detailInv.feePlanId)
+      : undefined;
+    return [
+      ...(student ? [{
+        id: `student:${student.id}`,
+        title: language === 'ar' ? student.nameAr : student.nameEn,
+        subtitle: language === 'ar' ? 'ملف الطالب' : 'Student record',
+        reference: student.studentNo,
+        status: { label: language === 'ar' ? 'طالب' : 'Student', tone: 'info' as const },
+      }] : []),
+      ...(branch ? [{
+        id: `branch:${branch.id}`,
+        title: language === 'ar' ? branch.nameAr : branch.nameEn,
+        subtitle: language === 'ar' ? 'الفرع المصدر للفاتورة' : 'Issuing branch',
+        status: { label: language === 'ar' ? 'فرع' : 'Branch', tone: 'neutral' as const },
+      }] : []),
+      ...(feePlan ? [{
+        id: `fee-plan:${feePlan.id}`,
+        title: language === 'ar' ? feePlan.nameAr : feePlan.nameEn,
+        subtitle: language === 'ar' ? 'خطة الرسوم المرتبطة' : 'Linked fee plan',
+        reference: feePlan.code,
+        status: { label: language === 'ar' ? 'خطة رسوم' : 'Fee plan', tone: 'neutral' as const },
+      }] : []),
+      ...detailReceipts.map((receipt) => ({
+        id: `receipt:${receipt.id}`,
+        title: receipt.receiptNo,
+        subtitle: language === 'ar' ? 'سند قبض' : 'Payment receipt',
+        reference: receipt.paidAt,
+        status: { label: language === 'ar' ? 'مسدد' : 'Received', tone: 'success' as const },
+        metadata: [{
+          label: language === 'ar' ? 'المبلغ' : 'Amount',
+          value: formatCurrency(receipt.amount, organization.currency, language),
+          dir: 'ltr' as const,
+        }],
+      })),
+    ];
+  }, [branches, detailInv, detailReceipts, feePlans, language, organization.currency, students]);
 
   const openNewInv = () => {
     setEditingInv(null);
@@ -546,6 +592,13 @@ export function FinanceView() {
                   <div className="text-base font-semibold tabular-nums text-[var(--warning)] mt-0.5">{formatCurrency(calculateInvoiceBalance(detailInv), organization.currency, language)}</div>
                 </div>
               </div>
+
+              <ObjectPageRelatedRecords
+                records={detailRelatedRecords}
+                language={language}
+                title={isAr ? 'السجلات المرتبطة بالفاتورة' : 'Invoice Related Records'}
+                emptyLabel={isAr ? 'لا توجد سجلات مرتبطة متاحة.' : 'No linked records are available.'}
+              />
 
               <div className="space-y-2">
                 <div className="text-xs font-semibold text-foreground">
