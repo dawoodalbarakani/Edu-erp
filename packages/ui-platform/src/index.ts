@@ -23,3 +23,9 @@ export {
 export {
   UiDocumentRenderer,
 } from './components/UiDocumentRenderer';
+
+export {
+  LovField,
+  type LovColumn,
+  type LovFieldProps,
+} from './components/LovField';
