@@ -17,7 +17,7 @@ const PERIOD_TIMES: Record<number, string> = { 1: '07:45 – 08:30', 2: '08:35 �
 
 export function AcademicsView() {
   const {
-    language, t, branches, classes, subjects, timetable, selectedBranchId,
+    language, t, branches, classes, subjects, staff, timetable, selectedBranchId,
     addClassSection, updateClassSection, deleteClassSection,
     addSubject, updateSubject, deleteSubject,
     addTimetableSlot, updateTimetableSlot, deleteTimetableSlot,
@@ -144,6 +144,23 @@ export function AcademicsView() {
     const subject = subjects.find((item) => item.nameAr === slotForm.subjectAr && item.nameEn === slotForm.subjectEn);
     return subject?.id ?? (slotForm.subjectEn ? '__legacy__' : '');
   }, [slotForm.subjectAr, slotForm.subjectEn, subjects]);
+
+  const timetableTeacherOptions = React.useMemo(() => {
+    const options = staff.filter((member) => member.branchId === slotForm.branchId && member.status === 'active' && /teacher|educator|معلم|معلمة|مدرس|رئيسة قسم|head of department/i.test(`${member.roleTitleEn} ${member.roleTitleAr}`)).map((member) => ({
+      id: member.id,
+      label: language === 'ar' ? member.nameAr : member.nameEn,
+      description: `${member.employeeNo} · ${language === 'ar' ? member.roleTitleAr || member.departmentAr : member.roleTitleEn || member.departmentEn}`,
+      keywords: [member.employeeNo, member.nameAr, member.nameEn, member.departmentAr, member.departmentEn, member.roleTitleAr, member.roleTitleEn],
+    }));
+    const current = staff.find((member) => member.nameAr === slotForm.teacherAr && member.nameEn === slotForm.teacherEn);
+    if (current && !options.some((option) => option.id === current.id)) options.push({ id: current.id, label: language === 'ar' ? current.nameAr : current.nameEn, description: current.employeeNo, keywords: [current.employeeNo, current.nameAr, current.nameEn] });
+    else if (!current && slotForm.teacherEn && !options.some((option) => option.label === slotForm.teacherEn)) options.push({ id: '__legacy_teacher__', label: language === 'ar' ? slotForm.teacherAr || slotForm.teacherEn : slotForm.teacherEn, description: language === 'ar' ? 'معلم محفوظ سابقاً' : 'Existing timetable teacher' });
+    return options;
+  }, [language, slotForm.branchId, slotForm.teacherAr, slotForm.teacherEn, staff]);
+  const selectedTimetableTeacher = React.useMemo(() => {
+    const member = staff.find((item) => item.nameAr === slotForm.teacherAr && item.nameEn === slotForm.teacherEn);
+    return member?.id ?? (slotForm.teacherEn ? '__legacy_teacher__' : '');
+  }, [slotForm.teacherAr, slotForm.teacherEn, staff]);
 
   const liveConflict = React.useMemo(
     () => (slotOpen ? detectTimetableConflict(timetable, slotForm, editingSlot?.id) : { hasConflict: false, reasons: [] }),
@@ -467,8 +484,14 @@ export function AcademicsView() {
                 }} />
                 <p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'تتغير قائمة المقررات حسب الصف المحدد، وتُعبأ الأسماء تلقائياً.' : 'Subjects are filtered by the selected grade; names are filled automatically.'}</p>
               </div>
-              <div><Label>{language === 'ar' ? 'المعلم (AR)' : 'Teacher (AR)'}</Label><Input value={slotForm.teacherAr} onChange={(e) => setSlotForm({ ...slotForm, teacherAr: e.target.value })} required /></div>
-              <div><Label>{language === 'ar' ? 'المعلم (EN)' : 'Teacher (EN)'}</Label><Input dir="ltr" value={slotForm.teacherEn} onChange={(e) => setSlotForm({ ...slotForm, teacherEn: e.target.value })} required /></div>
+              <div className="sm:col-span-2">
+                <LovField value={selectedTimetableTeacher} options={timetableTeacherOptions} label={language === 'ar' ? 'المعلم' : 'Teacher'} placeholder={language === 'ar' ? 'اختر المعلم من سجل الموظفين' : 'Select teacher from staff'} searchPlaceholder={language === 'ar' ? 'ابحث بالاسم أو الرقم الوظيفي' : 'Search by name or employee number'} emptyMessage={language === 'ar' ? 'لا يوجد موظفون نشطون في هذا الفرع' : 'No active staff in this branch'} dir={language === 'ar' ? 'rtl' : 'ltr'} required onValueChange={(option) => {
+                  if (!option || option.id === '__legacy_teacher__') return;
+                  const member = staff.find((item) => item.id === option.id);
+                  if (member) setSlotForm((current) => ({ ...current, teacherAr: member.nameAr, teacherEn: member.nameEn }));
+                }} />
+                <p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'تُعرض أسماء الموظفين النشطين في الفرع المحدد، وتُحفظ الأسماء الحالية للتوافق مع البيانات السابقة.' : 'Active staff are scoped to the selected branch; existing legacy names remain editable.'}</p>
+              </div>
               <div className="sm:col-span-2"><Label>{t.academics.room}</Label><Input dir="ltr" value={slotForm.room} onChange={(e) => setSlotForm({ ...slotForm, room: e.target.value })} required /></div>
             </div>
             <div className="flex justify-end gap-2 pt-2">

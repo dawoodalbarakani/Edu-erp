@@ -73,6 +73,24 @@ describe('Academic Structure LOV integration', () => {
     expect(screen.queryByRole('option', { name: /10-A/i })).not.toBeInTheDocument();
   });
 
+  it('scopes timetable teacher LOV to the branch and selects a staff member', async () => {
+    const user = userEvent.setup();
+    renderAcademics();
+    await user.click(screen.getByRole('tab', { name: /الجدول الأسبوعي/ }));
+    await user.click(screen.getByRole('button', { name: /إضافة حصة/ }));
+    const dialog = await screen.findByRole('dialog');
+    const branch = within(dialog).getByRole('combobox', { name: /الفرع/ });
+    await user.click(branch);
+    await user.click(await screen.findByRole('option', { name: /فرع جدة الدولي/ }));
+
+    const teacher = within(dialog).getByRole('combobox', { name: /المعلم|Teacher/ });
+    await user.click(teacher);
+    const option = await screen.findByRole('option', { name: /سارة الخطيب/ });
+    await user.click(option);
+    expect(teacher).toHaveTextContent('سارة الخطيب');
+    expect(screen.queryByRole('option', { name: /أحمد البيشي/ })).not.toBeInTheDocument();
+  });
+
   it('selects a catalog subject and fills both timetable subject names', async () => {
     const user = userEvent.setup();
     renderAcademics();
