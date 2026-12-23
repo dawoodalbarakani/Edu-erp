@@ -328,6 +328,7 @@ export const NAV_SECTION_PERMISSION: Record<NavSectionId, PermissionModuleKey | 
   hr: 'hr',
   operations: 'operations',
   communication: null,
+  expansion: 'operations',
   core_identity: 'settings',
   core_platform: 'settings',
   core_config: 'settings',

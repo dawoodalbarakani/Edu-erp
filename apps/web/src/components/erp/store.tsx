@@ -218,7 +218,7 @@ function parseInitialRoute(): {
   }
   const known: NavSectionId[] = [
     'dashboard', 'organization', 'admissions', 'students', 'academics',
-    'attendance', 'exams', 'finance', 'hr', 'operations', 'communication',
+    'attendance', 'exams', 'finance', 'hr', 'operations', 'communication', 'expansion',
     'portals', 'reports', 'object_page', 'settings',
   ];
   const seg = clean.slice(1) as NavSectionId;

@@ -21,6 +21,7 @@ export type NavSectionId =
   | 'hr'
   | 'operations'
   | 'communication'
+  | 'expansion'
   | 'core_identity'
   | 'core_platform'
   | 'core_config'
