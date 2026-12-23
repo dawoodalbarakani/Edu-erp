@@ -222,13 +222,13 @@ export class OneRosterController {
     await this.verifyScope(auth, 'gradebook.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const assessments = await this.prisma.assessment.findMany({ take: 500 });
+    const assessments = await this.prisma.assessment.findMany({ include: { subject: true }, take: 500 });
     const mapped = assessments
       .map((a: typeof assessments[number]) => ({
         sourcedId: a.id,
         status: 'active',
         dateLastModified: new Date().toISOString(),
-        title: a.title,
+        title: a.subject.nameEn,
         resultValueMin: 0,
         resultValueMax: Number(a.maxScore),
       }))
@@ -251,10 +251,10 @@ export class OneRosterController {
       .map((g: typeof grades[number]) => ({
         sourcedId: g.id,
         status: 'active',
-        dateLastModified: g.recordedAt.toISOString(),
+        dateLastModified: g.updatedAt.toISOString(),
         lineItem: { sourcedId: g.assessmentId, type: 'lineItem' },
         student: { sourcedId: g.studentId, type: 'user' },
-        score: Number(g.score),
+        score: Number(g.totalScore),
         scoreStatus: 'fully graded',
       }))
       .filter((row: Record<string, unknown>) => matchesOneRosterFilter(row, parsedFilter));
