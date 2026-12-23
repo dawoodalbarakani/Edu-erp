@@ -3,8 +3,8 @@ import type { IrFieldDef } from '@momken/metadata';
 import type { UiFieldBinding } from '../schema/ui-document';
 import { buildZodSchemaForFields } from './DynamicFormEngine';
 
-function schemaFor(required: boolean) {
-  const bindings = [{ field: 'amount' }] as unknown as UiFieldBinding[];
+function schemaFor(required: boolean, requiredWhen?: string) {
+  const bindings = [{ field: 'amount', requiredWhen }] as unknown as UiFieldBinding[];
   const fields = new Map([
     ['amount', {
       name: 'amount',
@@ -36,5 +36,18 @@ describe('DynamicFormEngine numeric validation', () => {
     });
     expect(schemaFor(true).safeParse({ amount: '0' }).success).toBe(false);
     expect(schemaFor(true).safeParse({ amount: '101' }).success).toBe(false);
+  });
+});
+
+describe('DynamicFormEngine conditional required validation', () => {
+  it('requires a field when its safe visibility condition evaluates to true', () => {
+    const schema = schemaFor(false, 'record.requiresAmount == true');
+    expect(schema.safeParse({ amount: '', requiresAmount: true }).success).toBe(false);
+    expect(schema.safeParse({ amount: '25', requiresAmount: true }).success).toBe(true);
+  });
+
+  it('keeps the field optional when its condition evaluates to false', () => {
+    const schema = schemaFor(false, 'record.requiresAmount == true');
+    expect(schema.safeParse({ amount: '', requiresAmount: false }).success).toBe(true);
   });
 });
