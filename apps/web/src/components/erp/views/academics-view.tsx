@@ -69,6 +69,23 @@ export function AcademicsView() {
     if (clsForm.gradeLevel && !grades.includes(clsForm.gradeLevel)) grades.push(clsForm.gradeLevel);
     return grades.map((grade) => ({ id: grade, label: grade }));
   }, [classes, clsForm.branchId, clsForm.gradeLevel, clsForm.stageEn]);
+
+  const homeroomTeacherOptions = React.useMemo(() => {
+    const options = staff.filter((member) => member.branchId === clsForm.branchId && member.status === 'active' && /teacher|educator|معلم|معلمة|مدرس|رئيسة قسم|head of department/i.test(`${member.roleTitleEn} ${member.roleTitleAr}`)).map((member) => ({
+      id: member.id,
+      label: language === 'ar' ? member.nameAr : member.nameEn,
+      description: `${member.employeeNo} · ${language === 'ar' ? member.roleTitleAr || member.departmentAr : member.roleTitleEn || member.departmentEn}`,
+      keywords: [member.employeeNo, member.nameAr, member.nameEn, member.departmentAr, member.departmentEn, member.roleTitleAr, member.roleTitleEn],
+    }));
+    const current = staff.find((member) => member.nameAr === clsForm.homeroomTeacherAr && member.nameEn === clsForm.homeroomTeacherEn);
+    if (current && !options.some((option) => option.id === current.id)) options.push({ id: current.id, label: language === 'ar' ? current.nameAr : current.nameEn, description: current.employeeNo, keywords: [current.employeeNo, current.nameAr, current.nameEn] });
+    else if (!current && clsForm.homeroomTeacherEn && !options.some((option) => option.label === clsForm.homeroomTeacherEn)) options.push({ id: '__legacy_homeroom__', label: language === 'ar' ? clsForm.homeroomTeacherAr || clsForm.homeroomTeacherEn : clsForm.homeroomTeacherEn, description: language === 'ar' ? 'معلم فصل محفوظ سابقاً' : 'Existing homeroom teacher' });
+    return options;
+  }, [clsForm.branchId, clsForm.homeroomTeacherAr, clsForm.homeroomTeacherEn, language, staff]);
+  const selectedHomeroomTeacher = React.useMemo(() => {
+    const member = staff.find((item) => item.nameAr === clsForm.homeroomTeacherAr && item.nameEn === clsForm.homeroomTeacherEn);
+    return member?.id ?? (clsForm.homeroomTeacherEn ? '__legacy_homeroom__' : '');
+  }, [clsForm.homeroomTeacherAr, clsForm.homeroomTeacherEn, staff]);
   const subjectGradeOptions = React.useMemo(() => {
     const values = [...new Set(classes.map((item) => item.gradeLevel.trim()).filter(Boolean))];
     return values.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
@@ -410,8 +427,13 @@ export function AcademicsView() {
               }} />
               <LovField value={clsForm.gradeLevel} options={classGradeOptions} label={t.students.grade} placeholder={language === 'ar' ? 'اختر الصف' : 'Select grade'} searchPlaceholder={language === 'ar' ? 'ابحث عن صف' : 'Search grades'} emptyMessage={language === 'ar' ? 'لا توجد صفوف لهذه المرحلة' : 'No grades for this stage'} dir="ltr" required onValueChange={(option) => option && setClsForm((current) => ({ ...current, gradeLevel: option.id, section: '' }))} />
               <div><Label>{t.students.section}</Label><Input dir="ltr" value={clsForm.section} onChange={(e) => setClsForm({ ...clsForm, section: e.target.value })} required /></div>
-              <div><Label>{t.academics.homeroom} (AR)</Label><Input value={clsForm.homeroomTeacherAr} onChange={(e) => setClsForm({ ...clsForm, homeroomTeacherAr: e.target.value })} required /></div>
-              <div><Label>{t.academics.homeroom} (EN)</Label><Input dir="ltr" value={clsForm.homeroomTeacherEn} onChange={(e) => setClsForm({ ...clsForm, homeroomTeacherEn: e.target.value })} required /></div>
+              <div className="sm:col-span-2">
+                <LovField value={selectedHomeroomTeacher} options={homeroomTeacherOptions} label={t.academics.homeroom} placeholder={language === 'ar' ? 'اختر معلم الفصل' : 'Select homeroom teacher'} searchPlaceholder={language === 'ar' ? 'ابحث بالاسم أو الرقم الوظيفي' : 'Search by name or employee number'} emptyMessage={language === 'ar' ? 'لا يوجد معلمون نشطون في هذا الفرع' : 'No active teachers in this branch'} dir={language === 'ar' ? 'rtl' : 'ltr'} required onValueChange={(option) => {
+                  if (!option || option.id === '__legacy_homeroom__') return;
+                  const member = staff.find((item) => item.id === option.id);
+                  if (member) setClsForm((current) => ({ ...current, homeroomTeacherAr: member.nameAr, homeroomTeacherEn: member.nameEn }));
+                }} />
+              </div>
               <div><Label>{t.academics.capacity}</Label><Input dir="ltr" type="number" min={1} value={clsForm.capacity} onChange={(e) => setClsForm({ ...clsForm, capacity: e.target.value })} required /></div>
               <div><Label>{language === 'ar' ? 'الطلاب المسجلون' : 'Enrolled'}</Label><Input dir="ltr" type="number" min={0} value={clsForm.enrolled} onChange={(e) => setClsForm({ ...clsForm, enrolled: e.target.value })} required /></div>
             </div>

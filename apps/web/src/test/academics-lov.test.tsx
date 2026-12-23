@@ -57,6 +57,18 @@ describe('Academic Structure LOV integration', () => {
     expect(within(dialog).getByRole('combobox', { name: /الصف/ })).toHaveTextContent('Grade 11');
   });
 
+  it('selects a branch-scoped homeroom teacher from the staff catalog', async () => {
+    const user = userEvent.setup();
+    renderAcademics();
+    await user.click(screen.getByRole('button', { name: /إضافة شعبة/ }));
+    const dialog = await screen.findByRole('dialog');
+    const teacher = within(dialog).getByRole('combobox', { name: /رائد الفصل|Homeroom Teacher/ });
+    await user.click(teacher);
+    const option = await screen.findByRole('option', { name: /أحمد البيشي/ });
+    await user.click(option);
+    expect(teacher).toHaveTextContent('أحمد البيشي');
+  });
+
   it('filters timetable section LOV options to the selected branch', async () => {
     const user = userEvent.setup();
     renderAcademics();
