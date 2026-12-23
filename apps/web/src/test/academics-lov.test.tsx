@@ -72,4 +72,17 @@ describe('Academic Structure LOV integration', () => {
     expect(await screen.findByRole('option', { name: /9-A/i })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: /10-A/i })).not.toBeInTheDocument();
   });
+
+  it('selects a catalog subject and fills both timetable subject names', async () => {
+    const user = userEvent.setup();
+    renderAcademics();
+    await user.click(screen.getByRole('tab', { name: /الجدول الأسبوعي/ }));
+    await user.click(screen.getByRole('button', { name: /إضافة حصة/ }));
+    const dialog = await screen.findByRole('dialog');
+    const subject = within(dialog).getByRole('combobox', { name: /المقرر الدراسي|Subject/ });
+    await user.click(subject);
+    const option = await screen.findByRole('option', { name: /الرياضيات المتقدمة/ });
+    await user.click(option);
+    expect(subject).toHaveTextContent('الرياضيات المتقدمة');
+  });
 });

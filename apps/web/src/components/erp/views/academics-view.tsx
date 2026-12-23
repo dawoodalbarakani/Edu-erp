@@ -112,6 +112,39 @@ export function AcademicsView() {
     return [...bySection.values()];
   }, [classes, slotForm.branchId, slotForm.classLabel]);
 
+  const timetableSubjectOptions = React.useMemo(() => {
+    const selectedClass = classes.find((item) => item.branchId === slotForm.branchId && item.section === slotForm.classLabel);
+    const gradeNumber = selectedClass?.gradeLevel.match(/\d+/)?.[0];
+    const matchesGrade = (grades: string) => {
+      if (!gradeNumber) return true;
+      const target = Number(gradeNumber);
+      return grades.split(',').some((part) => {
+        const token = part.trim();
+        const range = token.match(/(?:Grade\s*)?(\d+)\s*[–—-]\s*(?:Grade\s*)?(\d+)/i);
+        if (range) return target >= Math.min(Number(range[1]), Number(range[2])) && target <= Math.max(Number(range[1]), Number(range[2]));
+        const number = token.match(/\d+/)?.[0];
+        return number ? Number(number) === target : token.toLocaleLowerCase() === selectedClass?.gradeLevel.toLocaleLowerCase();
+      });
+    };
+    const options = subjects.filter((subject) => matchesGrade(subject.grades)).map((subject) => ({
+      id: subject.id,
+      label: language === 'ar' ? subject.nameAr : subject.nameEn,
+      description: subject.code,
+      keywords: [subject.code, subject.departmentEn, subject.departmentAr],
+    }));
+    const current = subjects.find((subject) => subject.nameAr === slotForm.subjectAr && subject.nameEn === slotForm.subjectEn);
+    if (current && !options.some((option) => option.id === current.id)) {
+      options.push({ id: current.id, label: language === 'ar' ? current.nameAr : current.nameEn, description: current.code, keywords: [current.code, current.departmentEn, current.departmentAr] });
+    } else if (!current && slotForm.subjectEn && !options.some((option) => option.label === slotForm.subjectEn)) {
+      options.push({ id: '__legacy__', label: language === 'ar' ? slotForm.subjectAr || slotForm.subjectEn : slotForm.subjectEn, description: language === 'ar' ? 'مقرر محفوظ سابقاً' : 'Existing timetable subject' });
+    }
+    return options;
+  }, [classes, language, slotForm.branchId, slotForm.classLabel, slotForm.subjectAr, slotForm.subjectEn, subjects]);
+  const selectedTimetableSubject = React.useMemo(() => {
+    const subject = subjects.find((item) => item.nameAr === slotForm.subjectAr && item.nameEn === slotForm.subjectEn);
+    return subject?.id ?? (slotForm.subjectEn ? '__legacy__' : '');
+  }, [slotForm.subjectAr, slotForm.subjectEn, subjects]);
+
   const liveConflict = React.useMemo(
     () => (slotOpen ? detectTimetableConflict(timetable, slotForm, editingSlot?.id) : { hasConflict: false, reasons: [] }),
     [editingSlot?.id, slotForm, slotOpen, timetable]
@@ -426,8 +459,14 @@ export function AcademicsView() {
               <LovField value={slotForm.classLabel} options={timetableClassOptions} label={t.students.section} placeholder={language === 'ar' ? 'اختر الشعبة' : 'Select section'} searchPlaceholder={language === 'ar' ? 'ابحث عن شعبة' : 'Search sections'} emptyMessage={language === 'ar' ? 'لا توجد شعب لهذا الفرع' : 'No sections for this branch'} dir="ltr" required onValueChange={(option) => option && setSlotForm((current) => ({ ...current, classLabel: option.id }))} />
               <div><Label>{language === 'ar' ? 'اليوم' : 'Day'}</Label><NativeSelect value={slotForm.day} onChange={(e) => setSlotForm({ ...slotForm, day: e.target.value as TimetableSlot['day'] })}>{DAYS.map((d) => <option key={d} value={d}>{language === 'ar' ? DAY_LABELS_AR[d] : d}</option>)}</NativeSelect></div>
               <div><Label>{language === 'ar' ? 'الحصة' : 'Period'}</Label><NativeSelect value={String(slotForm.period)} onChange={(e) => { const p = Number(e.target.value); setSlotForm({ ...slotForm, period: p, timeRange: PERIOD_TIMES[p] || slotForm.timeRange }); }}>{PERIODS.map((p) => <option key={p} value={p}>#{p} ({PERIOD_TIMES[p]})</option>)}</NativeSelect></div>
-              <div><Label>{language === 'ar' ? 'المادة (AR)' : 'Subject (AR)'}</Label><Input value={slotForm.subjectAr} onChange={(e) => setSlotForm({ ...slotForm, subjectAr: e.target.value })} required /></div>
-              <div><Label>{language === 'ar' ? 'المادة (EN)' : 'Subject (EN)'}</Label><Input dir="ltr" value={slotForm.subjectEn} onChange={(e) => setSlotForm({ ...slotForm, subjectEn: e.target.value })} required /></div>
+              <div className="sm:col-span-2">
+                <LovField value={selectedTimetableSubject} options={timetableSubjectOptions} label={language === 'ar' ? 'المقرر الدراسي' : 'Subject'} placeholder={language === 'ar' ? 'اختر المقرر' : 'Select subject'} searchPlaceholder={language === 'ar' ? 'ابحث بالاسم أو الرمز' : 'Search by name or code'} emptyMessage={language === 'ar' ? 'لا توجد مقررات لهذا الصف' : 'No subjects available for this grade'} dir={language === 'ar' ? 'rtl' : 'ltr'} required onValueChange={(option) => {
+                  if (!option || option.id === '__legacy__') return;
+                  const subject = subjects.find((item) => item.id === option.id);
+                  if (subject) setSlotForm((current) => ({ ...current, subjectAr: subject.nameAr, subjectEn: subject.nameEn }));
+                }} />
+                <p className="mt-1 text-xs text-muted-foreground">{language === 'ar' ? 'تتغير قائمة المقررات حسب الصف المحدد، وتُعبأ الأسماء تلقائياً.' : 'Subjects are filtered by the selected grade; names are filled automatically.'}</p>
+              </div>
               <div><Label>{language === 'ar' ? 'المعلم (AR)' : 'Teacher (AR)'}</Label><Input value={slotForm.teacherAr} onChange={(e) => setSlotForm({ ...slotForm, teacherAr: e.target.value })} required /></div>
               <div><Label>{language === 'ar' ? 'المعلم (EN)' : 'Teacher (EN)'}</Label><Input dir="ltr" value={slotForm.teacherEn} onChange={(e) => setSlotForm({ ...slotForm, teacherEn: e.target.value })} required /></div>
               <div className="sm:col-span-2"><Label>{t.academics.room}</Label><Input dir="ltr" value={slotForm.room} onChange={(e) => setSlotForm({ ...slotForm, room: e.target.value })} required /></div>
