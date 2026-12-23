@@ -27,6 +27,7 @@ import { GuardiansPage } from '@/modules/sis/components/guardians-page';
 import { BehaviorPage } from '@/modules/sis/components/behavior-page';
 import { HealthPage } from '@/modules/sis/components/health-page';
 import { DocumentsPage } from '@/modules/sis/components/documents-page';
+import { DataTable, type DataColumn } from '@/components/erp/data-table';
 
 const mockAuthState = {
   required: true,
@@ -405,5 +406,39 @@ describe('Core & SIS Modules — English LTR Parity', () => {
       });
       unmount();
     }
+  });
+});
+
+
+describe('Manara Advanced DataTable semantics', () => {
+  it('announces sortable column state to assistive technology in both directions', async () => {
+    const user = userEvent.setup();
+    type Row = { id: string; name: string; score: number };
+    const rows: Row[] = [
+      { id: 'row-1', name: 'Zayd', score: 20 },
+      { id: 'row-2', name: 'Amal', score: 10 },
+      { id: 'row-3', name: 'Bashir', score: 15 },
+    ];
+    const columns: DataColumn<Row>[] = [
+      { id: 'name', header: 'Name', accessor: (row) => row.name, cell: (row) => row.name, sortable: true },
+      { id: 'score', header: 'Score', accessor: (row) => row.score, cell: (row) => row.score, sortable: true },
+    ];
+
+    renderWithErp(<DataTable data={rows} columns={columns} pageSize={2} />, { language: 'en' });
+
+    const nameHeader = screen.getByRole('columnheader', { name: /Name/ });
+    expect(nameHeader).toHaveAttribute('scope', 'col');
+    expect(nameHeader).toHaveAttribute('aria-sort', 'none');
+
+    await user.click(within(nameHeader).getByRole('button'));
+    expect(nameHeader).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Amal');
+
+    await user.click(within(nameHeader).getByRole('button'));
+    expect(nameHeader).toHaveAttribute('aria-sort', 'descending');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Zayd');
+
+    await user.click(within(nameHeader).getByRole('button'));
+    expect(nameHeader).toHaveAttribute('aria-sort', 'none');
   });
 });
