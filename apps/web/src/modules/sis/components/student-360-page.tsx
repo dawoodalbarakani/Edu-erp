@@ -39,7 +39,7 @@ export function Student360Page({
   onSelectStudent: (id: string) => void;
 }) {
   const {
-    language, t, organization, branches, guardians, attendance, activeRole,
+    language, t, organization, branches, guardians, attendance, classes, activeRole,
     updateStudent, transferStudent, promoteStudent, linkGuardianToStudent, unlinkGuardianFromStudent, addGuardian,
   } = useErp();
   const {
@@ -1117,14 +1117,30 @@ export function Student360Page({
                 keywords: [item.nameAr, item.nameEn],
                 disabled: item.id === student.branchId,
               }))}
-              onValueChange={(option) => setTransferForm((previous) => ({ ...previous, branchId: option?.id ?? '' }))}
+              onValueChange={(option) => setTransferForm((previous) => ({ ...previous, branchId: option?.id ?? '', section: '' }))}
               placeholder={language === 'ar' ? 'اختر الفرع' : 'Select a branch'}
               searchPlaceholder={language === 'ar' ? 'ابحث عن فرع' : 'Search branches'}
               emptyMessage={language === 'ar' ? 'لا توجد فروع مطابقة' : 'No matching branches'}
               dir={language === 'ar' ? 'rtl' : 'ltr'}
               required
             />
-            <div><Label>{language === 'ar' ? 'الشعبة الجديدة' : 'New Section'}</Label><Input dir="ltr" value={transferForm.section} onChange={(e) => setTransferForm((p) => ({ ...p, section: e.target.value }))} required /></div>
+            <LovField
+              label={language === 'ar' ? 'الشعبة الجديدة' : 'New Section'}
+              value={transferForm.section || null}
+              selectedLabel={transferForm.section || undefined}
+              options={[...new Set(classes
+                .filter((item) => item.branchId === transferForm.branchId && item.gradeLevel === student.gradeLevel)
+                .map((item) => item.section))]
+                .sort((a, b) => a.localeCompare(b))
+                .map((section) => ({ id: section, label: section }))}
+              onValueChange={(option) => setTransferForm((previous) => ({ ...previous, section: option?.id ?? '' }))}
+              placeholder={language === 'ar' ? 'اختر الشعبة' : 'Select a section'}
+              searchPlaceholder={language === 'ar' ? 'ابحث عن شعبة' : 'Search sections'}
+              emptyMessage={language === 'ar' ? 'لا توجد شعب لهذا الصف في الفرع المحدد' : 'No sections found for this grade and branch'}
+              disabled={!transferForm.branchId}
+              required
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+            />
             <div><Label>{language === 'ar' ? 'سبب النقل' : 'Transfer Reason'}</Label><Input value={transferForm.reason} onChange={(e) => setTransferForm((p) => ({ ...p, reason: e.target.value }))} /></div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setTransferOpen(false)}>{t.cancel}</Button>
