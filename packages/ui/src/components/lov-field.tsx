@@ -59,9 +59,9 @@ export function LovField({
     if (!open || !onSearch) return;
     const controller = new AbortController();
     const currentRequest = ++requestId.current;
-    setLoading(true);
-    setError(null);
     const timer = window.setTimeout(() => {
+      setLoading(true);
+      setError(null);
       void onSearch(query.trim(), controller.signal)
         .then((results) => {
           if (!controller.signal.aborted && requestId.current === currentRequest) setRemoteOptions(results);
