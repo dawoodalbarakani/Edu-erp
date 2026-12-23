@@ -570,4 +570,15 @@ describe('Manara Enterprise Design System (SAP Fiori Horizon)', () => {
     assertCleanFioriDom();
     view.unmount();
   });
+  it('exposes the system audit log as a named region with semantic column headers', async () => {
+    const view = await renderWithErp(<SettingsView />, 'en');
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Audit Log' }));
+    const region = screen.getByRole('region', { name: 'System audit log' });
+    const table = within(region).getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(4);
+    expect(within(table).getByRole('columnheader', { name: 'Actor' })).toHaveAttribute('scope', 'col');
+    expect(within(table).getByRole('columnheader', { name: 'Summary' })).toHaveAttribute('scope', 'col');
+    view.unmount();
+  });
+
 });
