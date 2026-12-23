@@ -51,4 +51,23 @@ describe('LovField', () => {
     await user.click(screen.getByRole('button', { name: 'Clear selection' }));
     expect(onValueChange).toHaveBeenCalledWith(null);
   });
+  it('supports cancellable remote search', async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn(async (_query: string, _signal: AbortSignal) => [options[1]]);
+    render(<LovField label="Student" value={null} onValueChange={vi.fn()} onSearch={onSearch} />);
+
+    await user.click(screen.getByRole('combobox'));
+    expect(await screen.findByText('Sara Omar')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(onSearch.mock.calls[0]?.[1].aborted).toBe(true));
+  });
+
+  it('sets right-to-left direction on the lookup surface', () => {
+    const { container } = render(
+      <LovField label="الطالب" value={null} options={options} onValueChange={vi.fn()} dir="rtl" />
+    );
+    expect(container.firstElementChild).toHaveAttribute('dir', 'rtl');
+  });
+
 });
