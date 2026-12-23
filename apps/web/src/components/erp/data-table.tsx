@@ -145,7 +145,12 @@ export function DataTable<T extends { id: string }>({
                 const isSorted = sortCol === col.id;
                 const SortIcon = !isSorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
                 return (
-                  <th key={col.id} className={cn('px-4 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap', col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start')}>
+                  <th
+                    key={col.id}
+                    scope="col"
+                    aria-sort={sortCol === col.id ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={cn('px-4 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap', col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start')}
+                  >
                     {col.sortable && col.accessor ? (
                       <button type="button" onClick={() => toggleSort(col)} className="inline-flex items-center gap-1.5 hover:text-foreground transition-colors cursor-pointer">
                         <span>{col.header}</span>
