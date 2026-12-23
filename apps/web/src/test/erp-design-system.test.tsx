@@ -223,6 +223,14 @@ describe('Manara Enterprise Design System (SAP Fiori Horizon)', () => {
     render(<Harness />);
     expect(screen.getByTestId('active-stage')).toHaveTextContent('all');
 
+    const filterToggle = screen.getByRole('button', { name: /Hide Filters/ });
+    expect(filterToggle).toHaveAttribute('aria-expanded', 'true');
+    await user.click(filterToggle);
+    expect(screen.getByRole('button', { name: /Show Filters/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Filter Inquiry' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Show Filters/ }));
+    expect(screen.getByRole('button', { name: /Hide Filters/ })).toHaveAttribute('aria-expanded', 'true');
+
     await user.click(screen.getByRole('button', { name: 'Filter Inquiry' }));
     expect(screen.getByTestId('active-stage')).toHaveTextContent('inquiry');
 
