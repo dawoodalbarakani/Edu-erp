@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { LovField } from '@manara/ui';
 import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
 import { detectTimetableConflict, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ClassSection, SubjectItem, TimetableSlot } from '@/lib/erp/types';
@@ -25,6 +26,11 @@ export function AcademicsView() {
 
   const scopedClasses = React.useMemo(() => filterByBranch(classes, selectedBranchId), [classes, selectedBranchId]);
   const scopedTimetable = React.useMemo(() => filterByBranch(timetable, selectedBranchId), [selectedBranchId, timetable]);
+  const branchOptions = React.useMemo(
+    () => branches.map((branch) => ({ id: branch.id, label: language === 'ar' ? branch.nameAr : branch.nameEn })),
+    [branches, language]
+  );
+
 
   // Class CRUD state
   const [classOpen, setClassOpen] = React.useState(false);
@@ -50,6 +56,28 @@ export function AcademicsView() {
     timeRange: PERIOD_TIMES[1], subjectAr: 'الرياضيات', subjectEn: 'Mathematics', teacherAr: 'د. هدى الفارسي', teacherEn: 'Dr. Huda Al-Farsi', room: 'B-204',
   });
 
+  const classStageOptions = React.useMemo(() => {
+    const stages = new Map<string, { id: string; label: string }>();
+    classes.filter((item) => item.branchId === clsForm.branchId).forEach((item) => {
+      stages.set(item.stageEn, { id: item.stageEn, label: language === 'ar' ? item.stageAr : item.stageEn });
+    });
+    if (clsForm.stageEn && !stages.has(clsForm.stageEn)) stages.set(clsForm.stageEn, { id: clsForm.stageEn, label: language === 'ar' ? clsForm.stageAr : clsForm.stageEn });
+    return [...stages.values()];
+  }, [classes, clsForm.branchId, clsForm.stageAr, clsForm.stageEn, language]);
+  const classGradeOptions = React.useMemo(() => {
+    const grades = [...new Set(classes.filter((item) => item.branchId === clsForm.branchId && item.stageEn === clsForm.stageEn).map((item) => item.gradeLevel))];
+    if (clsForm.gradeLevel && !grades.includes(clsForm.gradeLevel)) grades.push(clsForm.gradeLevel);
+    return grades.map((grade) => ({ id: grade, label: grade }));
+  }, [classes, clsForm.branchId, clsForm.gradeLevel, clsForm.stageEn]);
+  const timetableClassOptions = React.useMemo(() => {
+    const bySection = new Map<string, { id: string; label: string; description?: string }>();
+    classes.filter((item) => item.branchId === slotForm.branchId).forEach((item) => {
+      bySection.set(item.section, { id: item.section, label: item.section, description: item.gradeLevel });
+    });
+    if (slotForm.classLabel && !bySection.has(slotForm.classLabel)) bySection.set(slotForm.classLabel, { id: slotForm.classLabel, label: slotForm.classLabel });
+    return [...bySection.values()];
+  }, [classes, slotForm.branchId, slotForm.classLabel]);
+
   const liveConflict = React.useMemo(
     () => (slotOpen ? detectTimetableConflict(timetable, slotForm, editingSlot?.id) : { hasConflict: false, reasons: [] }),
     [editingSlot?.id, slotForm, slotOpen, timetable]
@@ -57,7 +85,9 @@ export function AcademicsView() {
 
   const openNewClass = () => {
     setEditingClass(null);
-    setClsForm({ branchId: selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId, stageAr: 'المرحلة الثانوية', stageEn: 'High School', gradeLevel: 'Grade 10', section: '', homeroomTeacherAr: '', homeroomTeacherEn: '', room: '', capacity: '28', enrolled: '0' });
+    const branchId = selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId;
+    const firstClass = classes.find((item) => item.branchId === branchId);
+    setClsForm({ branchId, stageAr: firstClass?.stageAr ?? 'المرحلة الثانوية', stageEn: firstClass?.stageEn ?? 'High School', gradeLevel: firstClass?.gradeLevel ?? 'Grade 10', section: '', homeroomTeacherAr: '', homeroomTeacherEn: '', room: '', capacity: '28', enrolled: '0' });
     setClassOpen(true);
   };
 
@@ -121,9 +151,11 @@ export function AcademicsView() {
 
   const openNewSlot = (day: TimetableSlot['day'] = 'Sun', period = 1) => {
     setEditingSlot(null);
+    const branchId = selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId;
+    const firstClass = classes.find((item) => item.branchId === branchId);
     setSlotForm({
-      branchId: selectedBranchId === 'all' ? (branches[0]?.id || 'br-riyadh') : selectedBranchId,
-      classLabel: '10-A', day, period, timeRange: PERIOD_TIMES[period] || '08:00 – 08:45',
+      branchId,
+      classLabel: firstClass?.section ?? '', day, period, timeRange: PERIOD_TIMES[period] || '08:00 – 08:45',
       subjectAr: '', subjectEn: '', teacherAr: '', teacherEn: '', room: '',
     });
     setSlotOpen(true);
@@ -280,9 +312,19 @@ export function AcademicsView() {
         <DialogContent title={editingClass ? (language === 'ar' ? 'تعديل الشعبة' : 'Edit Section') : (language === 'ar' ? 'إضافة شعبة دراسية' : 'Add Class Section')}>
           <form onSubmit={(e) => void submitClass(e)} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><Label>{t.branch}</Label><NativeSelect value={clsForm.branchId} onChange={(e) => setClsForm({ ...clsForm, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}</NativeSelect></div>
+              <LovField value={clsForm.branchId} options={branchOptions} label={t.branch} placeholder={language === 'ar' ? 'اختر الفرع' : 'Select branch'} searchPlaceholder={language === 'ar' ? 'ابحث عن فرع' : 'Search branches'} emptyMessage={language === 'ar' ? 'لا توجد فروع مطابقة' : 'No matching branches'} dir={language === 'ar' ? 'rtl' : 'ltr'} required onValueChange={(option) => {
+                if (!option) return;
+                const nextStage = classes.find((item) => item.branchId === option.id);
+                setClsForm((current) => ({ ...current, branchId: option.id, stageAr: nextStage?.stageAr ?? current.stageAr, stageEn: nextStage?.stageEn ?? current.stageEn, gradeLevel: nextStage?.gradeLevel ?? current.gradeLevel, section: '' }));
+              }} />
               <div><Label>{t.academics.room}</Label><Input dir="ltr" value={clsForm.room} onChange={(e) => setClsForm({ ...clsForm, room: e.target.value })} required /></div>
-              <div><Label>{t.students.grade}</Label><Input dir="ltr" value={clsForm.gradeLevel} onChange={(e) => setClsForm({ ...clsForm, gradeLevel: e.target.value })} required /></div>
+              <LovField value={clsForm.stageEn} selectedLabel={language === 'ar' ? clsForm.stageAr : clsForm.stageEn} options={classStageOptions} label={language === 'ar' ? 'المرحلة الدراسية' : 'Academic Stage'} placeholder={language === 'ar' ? 'اختر المرحلة' : 'Select stage'} searchPlaceholder={language === 'ar' ? 'ابحث عن مرحلة' : 'Search stages'} emptyMessage={language === 'ar' ? 'لا توجد مراحل لهذا الفرع' : 'No stages for this branch'} dir={language === 'ar' ? 'rtl' : 'ltr'} required onValueChange={(option) => {
+                if (!option) return;
+                const stage = classes.find((item) => item.branchId === clsForm.branchId && item.stageEn === option.id);
+                const nextGrade = classes.find((item) => item.branchId === clsForm.branchId && item.stageEn === option.id);
+                setClsForm((current) => ({ ...current, stageEn: option.id, stageAr: stage?.stageAr ?? option.label, gradeLevel: nextGrade?.gradeLevel ?? '', section: '' }));
+              }} />
+              <LovField value={clsForm.gradeLevel} options={classGradeOptions} label={t.students.grade} placeholder={language === 'ar' ? 'اختر الصف' : 'Select grade'} searchPlaceholder={language === 'ar' ? 'ابحث عن صف' : 'Search grades'} emptyMessage={language === 'ar' ? 'لا توجد صفوف لهذه المرحلة' : 'No grades for this stage'} dir="ltr" required onValueChange={(option) => option && setClsForm((current) => ({ ...current, gradeLevel: option.id, section: '' }))} />
               <div><Label>{t.students.section}</Label><Input dir="ltr" value={clsForm.section} onChange={(e) => setClsForm({ ...clsForm, section: e.target.value })} required /></div>
               <div><Label>{t.academics.homeroom} (AR)</Label><Input value={clsForm.homeroomTeacherAr} onChange={(e) => setClsForm({ ...clsForm, homeroomTeacherAr: e.target.value })} required /></div>
               <div><Label>{t.academics.homeroom} (EN)</Label><Input dir="ltr" value={clsForm.homeroomTeacherEn} onChange={(e) => setClsForm({ ...clsForm, homeroomTeacherEn: e.target.value })} required /></div>
@@ -327,8 +369,12 @@ export function AcademicsView() {
               </div>
             ) : null}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div><Label>{t.branch}</Label><NativeSelect value={slotForm.branchId} onChange={(e) => setSlotForm({ ...slotForm, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}</NativeSelect></div>
-              <div><Label>{t.students.section}</Label><Input dir="ltr" value={slotForm.classLabel} onChange={(e) => setSlotForm({ ...slotForm, classLabel: e.target.value })} required /></div>
+              <LovField value={slotForm.branchId} options={branchOptions} label={t.branch} placeholder={language === 'ar' ? 'اختر الفرع' : 'Select branch'} searchPlaceholder={language === 'ar' ? 'ابحث عن فرع' : 'Search branches'} emptyMessage={language === 'ar' ? 'لا توجد فروع مطابقة' : 'No matching branches'} dir={language === 'ar' ? 'rtl' : 'ltr'} required onValueChange={(option) => {
+                if (!option) return;
+                const firstClass = classes.find((item) => item.branchId === option.id);
+                setSlotForm((current) => ({ ...current, branchId: option.id, classLabel: firstClass?.section ?? '' }));
+              }} />
+              <LovField value={slotForm.classLabel} options={timetableClassOptions} label={t.students.section} placeholder={language === 'ar' ? 'اختر الشعبة' : 'Select section'} searchPlaceholder={language === 'ar' ? 'ابحث عن شعبة' : 'Search sections'} emptyMessage={language === 'ar' ? 'لا توجد شعب لهذا الفرع' : 'No sections for this branch'} dir="ltr" required onValueChange={(option) => option && setSlotForm((current) => ({ ...current, classLabel: option.id }))} />
               <div><Label>{language === 'ar' ? 'اليوم' : 'Day'}</Label><NativeSelect value={slotForm.day} onChange={(e) => setSlotForm({ ...slotForm, day: e.target.value as TimetableSlot['day'] })}>{DAYS.map((d) => <option key={d} value={d}>{language === 'ar' ? DAY_LABELS_AR[d] : d}</option>)}</NativeSelect></div>
               <div><Label>{language === 'ar' ? 'الحصة' : 'Period'}</Label><NativeSelect value={String(slotForm.period)} onChange={(e) => { const p = Number(e.target.value); setSlotForm({ ...slotForm, period: p, timeRange: PERIOD_TIMES[p] || slotForm.timeRange }); }}>{PERIODS.map((p) => <option key={p} value={p}>#{p} ({PERIOD_TIMES[p]})</option>)}</NativeSelect></div>
               <div><Label>{language === 'ar' ? 'المادة (AR)' : 'Subject (AR)'}</Label><Input value={slotForm.subjectAr} onChange={(e) => setSlotForm({ ...slotForm, subjectAr: e.target.value })} required /></div>
