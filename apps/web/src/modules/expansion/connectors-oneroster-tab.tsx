@@ -1,8 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { Download, Fingerprint, KeyRound, MessageSquare, PlugZap, ShieldOff } from 'lucide-react';
+import { Download, FileSpreadsheet, FileText, Fingerprint, KeyRound, MessageSquare, PlugZap, ShieldOff } from 'lucide-react';
 import {
+  buildMessageLogsCsv,
+  buildPunchLogsCsv,
   matchesOneRosterFilter,
   parseOneRosterFilter,
   type ExpansionApiClient,
@@ -11,6 +13,8 @@ import {
   type ExpansionPunchLog,
 } from '@manara/domain';
 import { Button, Input, Label, NativeSelect, StatusText } from '@/components/ui/primitives';
+import { toast } from 'sonner';
+import { downloadUtf8Csv, exportStructuredTablePdf } from './tabular-report-export';
 
 interface ConnectorsOneRosterTabProps {
   language: 'ar' | 'en';
@@ -132,13 +136,62 @@ export function ConnectorsOneRosterTab({
             <Label htmlFor="wa-body">{isAr ? 'نص الرسالة' : 'Message Preview'}</Label>
             <Input id="wa-body" value={waBody} onChange={(e) => setWaBodyDraft(e.target.value)} className="mt-1" />
           </div>
-          <Button
-            size="sm"
-            disabled={!waRecipient.trim() || !waBody.trim()}
-            onClick={() => onSendWhatsAppTest(waTemplate, waRecipient.trim(), waBody.trim())}
-          >
-            <span>{isAr ? 'إرسال تجريبي عبر المنفذ' : 'Send Sandbox Alert'}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              disabled={!waRecipient.trim() || !waBody.trim()}
+              onClick={() => onSendWhatsAppTest(waTemplate, waRecipient.trim(), waBody.trim())}
+            >
+              <span>{isAr ? 'إرسال تجريبي عبر المنفذ' : 'Send Sandbox Alert'}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadUtf8Csv(
+                  `whatsapp-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+                  buildMessageLogsCsv(messageLogs, language)
+                );
+                toast.success(isAr ? 'تم تصدير سجل واتساب (CSV).' : 'Exported WhatsApp logs to CSV.');
+              }}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                exportStructuredTablePdf({
+                  filename: `whatsapp-logs-${new Date().toISOString().slice(0, 10)}.pdf`,
+                  language,
+                  orientation: isAr ? 'portrait' : 'landscape',
+                  titleAr: 'سجل إرسال رسائل واتساب',
+                  titleEn: 'Manara ERP — WhatsApp Dispatch Log',
+                  subtitleAr: `إجمالي الرسائل: ${messageLogs.length}`,
+                  subtitleEn: `Total dispatches: ${messageLogs.length}`,
+                  columns: [
+                    { labelAr: 'الوقت', labelEn: 'Timestamp', widthWeight: 18 },
+                    { labelAr: 'القالب', labelEn: 'Template', widthWeight: 18 },
+                    { labelAr: 'المستلم', labelEn: 'Recipient', widthWeight: 20 },
+                    { labelAr: 'المحتوى', labelEn: 'Preview', widthWeight: 32 },
+                    { labelAr: 'الحالة', labelEn: 'Status', widthWeight: 12 },
+                  ],
+                  rows: messageLogs.map((m) => [
+                    m.createdAt.replace('T', ' ').slice(0, 19),
+                    m.templateCode,
+                    m.recipientLabel,
+                    m.bodyPreview,
+                    m.status,
+                  ]),
+                });
+                toast.success(isAr ? 'تم تنزيل تقرير واتساب (PDF).' : 'Downloaded WhatsApp logs PDF.');
+              }}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>PDF</span>
+            </Button>
+          </div>
           <div className="divide-y divide-border border-t border-border pt-2 max-h-44 overflow-y-auto">
             {messageLogs.slice(0, 6).map((m) => (
               <div key={m.id} className="py-2 text-xs">
@@ -174,13 +227,64 @@ export function ConnectorsOneRosterTab({
               </NativeSelect>
             </div>
           </div>
-          <Button
-            size="sm"
-            disabled={!punchDevice.trim() || !punchCode.trim()}
-            onClick={() => onSimulatePunch(punchDevice.trim(), punchCode.trim(), punchDir)}
-          >
-            <span>{isAr ? 'تسجيل بصمة تجريبية' : 'Ingest Test Punch'}</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              disabled={!punchDevice.trim() || !punchCode.trim()}
+              onClick={() => onSimulatePunch(punchDevice.trim(), punchCode.trim(), punchDir)}
+            >
+              <span>{isAr ? 'تسجيل بصمة تجريبية' : 'Ingest Test Punch'}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                downloadUtf8Csv(
+                  `biometric-punches-${new Date().toISOString().slice(0, 10)}.csv`,
+                  buildPunchLogsCsv(punchLogs, language)
+                );
+                toast.success(isAr ? 'تم تصدير سجل البصمة (CSV).' : 'Exported biometric punch logs to CSV.');
+              }}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                exportStructuredTablePdf({
+                  filename: `biometric-punches-${new Date().toISOString().slice(0, 10)}.pdf`,
+                  language,
+                  orientation: isAr ? 'portrait' : 'landscape',
+                  titleAr: 'سجل بصمات الحضور وRFID',
+                  titleEn: 'Manara ERP — Biometric & RFID Punch Log',
+                  subtitleAr: `إجمالي السجلات: ${punchLogs.length}`,
+                  subtitleEn: `Total punches: ${punchLogs.length}`,
+                  columns: [
+                    { labelAr: 'الوقت', labelEn: 'Punched At', widthWeight: 20 },
+                    { labelAr: 'الجهاز', labelEn: 'Device', widthWeight: 20 },
+                    { labelAr: 'الرمز', labelEn: 'Badge Code', widthWeight: 18 },
+                    { labelAr: 'الاسم', labelEn: 'Resolved Name', widthWeight: 20 },
+                    { labelAr: 'الاتجاه', labelEn: 'Direction', widthWeight: 10 },
+                    { labelAr: 'الحالة', labelEn: 'Status', widthWeight: 12 },
+                  ],
+                  rows: punchLogs.map((p) => [
+                    p.punchedAt.replace('T', ' ').slice(0, 19),
+                    p.deviceCode,
+                    p.externalUserCode,
+                    p.resolvedName || '—',
+                    p.direction,
+                    p.resolutionStatus,
+                  ]),
+                });
+                toast.success(isAr ? 'تم تنزيل تقرير البصمة (PDF).' : 'Downloaded biometric punch logs PDF.');
+              }}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>PDF</span>
+            </Button>
+          </div>
           <div className="divide-y divide-border border-t border-border pt-2 max-h-44 overflow-y-auto">
             {punchLogs.slice(0, 6).map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2 py-2 text-xs">

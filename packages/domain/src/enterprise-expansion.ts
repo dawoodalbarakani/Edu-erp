@@ -840,7 +840,7 @@ export function summarizeDailyCoverBoard(params: {
   };
 }
 
-function escapeSafeCsvCell(raw: string | number | null | undefined): string {
+export function escapeSafeCsvCell(raw: string | number | null | undefined): string {
   const str = String(raw ?? '');
   const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   return `"${neutralized.replace(/"/g, '""')}"`;
@@ -982,6 +982,163 @@ export function summarizeAnnouncementReceipts(
   return { totalRecipients, readCount, unreadCount, acknowledgedCount, reachPct };
 }
 
+export interface AnnouncementChannelBreakdown {
+  portalCount: number;
+  whatsappCount: number;
+  unreadCount: number;
+  byRole: Array<{
+    role: 'parent' | 'student' | 'teacher';
+    total: number;
+    read: number;
+    acknowledged: number;
+    reachPct: number;
+  }>;
+  avgReadMinutes: number | null;
+}
+
+export function computeAnnouncementChannelBreakdown(
+  announcement: ExpansionAnnouncementReach
+): AnnouncementChannelBreakdown {
+  const uniqueTargets = new Map<string, ExpansionAnnouncementReach['targetRecipients'][number]>();
+  for (const recipient of announcement.targetRecipients) {
+    uniqueTargets.set(recipient.userId, recipient);
+  }
+  const latestByUser = new Map<string, AnnouncementReceiptRecord>();
+  for (const receipt of announcement.receipts) {
+    if (receipt.announcementId !== announcement.id) continue;
+    if (!uniqueTargets.has(receipt.userId)) continue;
+    const prev = latestByUser.get(receipt.userId);
+    if (!prev || (!prev.acknowledgedAt && receipt.acknowledgedAt)) {
+      latestByUser.set(receipt.userId, receipt);
+    }
+  }
+
+  let portalCount = 0;
+  let whatsappCount = 0;
+  const readDurationsMin: number[] = [];
+  const publishedMs = Date.parse(announcement.publishedAt);
+
+  for (const receipt of latestByUser.values()) {
+    if (receipt.channel === 'portal') portalCount += 1;
+    else whatsappCount += 1;
+    const readMs = Date.parse(receipt.readAt);
+    if (Number.isFinite(publishedMs) && Number.isFinite(readMs) && readMs >= publishedMs) {
+      readDurationsMin.push((readMs - publishedMs) / 60000);
+    }
+  }
+
+  const roles: Array<'parent' | 'student' | 'teacher'> = ['parent', 'student', 'teacher'];
+  const byRole = roles
+    .map((role) => {
+      const members = [...uniqueTargets.values()].filter((r) => r.role === role);
+      const read = members.filter((m) => latestByUser.has(m.userId)).length;
+      const acknowledged = members.filter((m) => Boolean(latestByUser.get(m.userId)?.acknowledgedAt)).length;
+      return {
+        role,
+        total: members.length,
+        read,
+        acknowledged,
+        reachPct: members.length === 0 ? 0 : Math.round((read / members.length) * 100),
+      };
+    })
+    .filter((entry) => entry.total > 0);
+
+  const avgReadMinutes =
+    readDurationsMin.length === 0
+      ? null
+      : Math.round(readDurationsMin.reduce((s, v) => s + v, 0) / readDurationsMin.length);
+
+  return {
+    portalCount,
+    whatsappCount,
+    unreadCount: Math.max(0, uniqueTargets.size - latestByUser.size),
+    byRole,
+    avgReadMinutes,
+  };
+}
+
+export interface AggregateReceiptsSummary {
+  announcementCount: number;
+  totalTargets: number;
+  totalRead: number;
+  totalUnread: number;
+  totalAcknowledged: number;
+  overallReachPct: number;
+  totalRemindersSent: number;
+}
+
+export function computeAggregateReceiptsSummary(
+  announcements: readonly ExpansionAnnouncementReach[]
+): AggregateReceiptsSummary {
+  let totalTargets = 0;
+  let totalRead = 0;
+  let totalUnread = 0;
+  let totalAcknowledged = 0;
+  let totalRemindersSent = 0;
+
+  for (const ann of announcements) {
+    const s = summarizeAnnouncementReceipts(
+      ann.targetRecipients.map((r) => r.userId),
+      ann.receipts,
+      ann.id
+    );
+    totalTargets += s.totalRecipients;
+    totalRead += s.readCount;
+    totalUnread += s.unreadCount;
+    totalAcknowledged += s.acknowledgedCount;
+    totalRemindersSent += ann.remindersSentCount ?? 0;
+  }
+
+  return {
+    announcementCount: announcements.length,
+    totalTargets,
+    totalRead,
+    totalUnread,
+    totalAcknowledged,
+    overallReachPct: totalTargets === 0 ? 0 : Math.round((totalRead / totalTargets) * 100),
+    totalRemindersSent,
+  };
+}
+
+export function buildReadReceiptsCsv(
+  announcements: readonly ExpansionAnnouncementReach[],
+  language: 'ar' | 'en'
+): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['الإعلان', 'الجمهور', 'المستلم', 'الدور', 'الحالة', 'القناة', 'وقت القراءة', 'وقت الإقرار']
+    : ['Announcement', 'Audience', 'Recipient', 'Role', 'Status', 'Channel', 'Read At', 'Acknowledged At'];
+
+  const rows: string[] = [];
+  for (const ann of announcements) {
+    for (const recipient of ann.targetRecipients) {
+      const receipt = ann.receipts.find(
+        (r) => r.announcementId === ann.id && r.userId === recipient.userId
+      );
+      const status = receipt
+        ? receipt.acknowledgedAt
+          ? isAr ? 'قرأ وأقرّ' : 'Acknowledged'
+          : isAr ? 'تمت القراءة' : 'Read'
+        : isAr ? 'لم يقرأ' : 'Unread';
+      rows.push(
+        [
+          isAr ? ann.titleAr : ann.titleEn,
+          ann.audience,
+          isAr ? recipient.nameAr : recipient.nameEn,
+          recipient.role,
+          status,
+          receipt?.channel ?? '',
+          receipt?.readAt ?? '',
+          receipt?.acknowledgedAt ?? '',
+        ]
+          .map(escapeSafeCsvCell)
+          .join(',')
+      );
+    }
+  }
+  return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
+}
+
 // =============================================================================
 // 4. Explainable Early Warning Risk Engine
 // =============================================================================
@@ -1094,6 +1251,129 @@ export function evaluateStudentRisk(
     score >= 70 ? 'critical' : score >= 45 ? 'high' : score >= 20 ? 'moderate' : 'low';
 
   return { studentId: metrics.studentId, score, tier, factors: factors.sort((a, b) => b.contribution - a.contribution) };
+}
+
+export interface EarlyWarningCohortSummary {
+  total: number;
+  critical: number;
+  high: number;
+  moderate: number;
+  low: number;
+  avgScore: number;
+  intervenedCount: number;
+  unaddressedAtRisk: number;
+}
+
+export function computeEarlyWarningSummary(
+  students: readonly ExpansionRiskStudent[],
+  weights: EarlyWarningWeights = DEFAULT_EARLY_WARNING_WEIGHTS
+): EarlyWarningCohortSummary {
+  let critical = 0;
+  let high = 0;
+  let moderate = 0;
+  let low = 0;
+  let scoreSum = 0;
+  let intervenedCount = 0;
+  let unaddressedAtRisk = 0;
+
+  for (const student of students) {
+    const ev = evaluateStudentRisk(student, weights);
+    scoreSum += ev.score;
+    if (ev.tier === 'critical') critical += 1;
+    else if (ev.tier === 'high') high += 1;
+    else if (ev.tier === 'moderate') moderate += 1;
+    else low += 1;
+
+    const hasIntervention = Boolean(
+      (student.interventionNote && student.interventionNote.trim().length > 0) ||
+      (student.interventionHistory && student.interventionHistory.length > 0)
+    );
+    if (hasIntervention) intervenedCount += 1;
+    if ((ev.tier === 'critical' || ev.tier === 'high') && !hasIntervention) {
+      unaddressedAtRisk += 1;
+    }
+  }
+
+  return {
+    total: students.length,
+    critical,
+    high,
+    moderate,
+    low,
+    avgScore: students.length === 0 ? 0 : Math.round(scoreSum / students.length),
+    intervenedCount,
+    unaddressedAtRisk,
+  };
+}
+
+export function buildEarlyWarningCsv(
+  students: readonly ExpansionRiskStudent[],
+  weights: EarlyWarningWeights,
+  frameworkCode: CurriculumFrameworkCode,
+  language: 'ar' | 'en'
+): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['الرقم الأكاديمي', 'الطالب', 'الصف', 'نقاط الخطورة', 'المستوى', 'نسبة الغياب %', 'غياب متواصل', 'تراجع الدرجات %', 'المتوسط المتوقع', 'التقدير', 'العوامل المؤثرة', 'آخر تدخل']
+    : ['Student No', 'Student', 'Grade', 'Risk Score', 'Tier', 'Absence %', 'Consecutive Days', 'Grade Drop %', 'Est. Score %', 'Curriculum Symbol', 'Factors', 'Latest Intervention'];
+
+  const rows = [...students]
+    .map((s) => ({ student: s, ev: evaluateStudentRisk(s, weights) }))
+    .sort((a, b) => b.ev.score - a.ev.score)
+    .map(({ student: s, ev }) => {
+      const estScore = Math.max(0, Math.min(100, Math.round(s.currentAvgScore ?? (92 - s.gradeDropPct))));
+      const band = convertScoreToCurriculumGrade(estScore, frameworkCode);
+      const factorsText = ev.factors
+        .map((f) => `${isAr ? f.labelAr : f.labelEn} (${f.valueLabel})`)
+        .join(' | ');
+      const latestNote =
+        s.interventionHistory && s.interventionHistory.length > 0
+          ? s.interventionHistory[0].note
+          : s.interventionNote ?? '';
+      return [
+        s.studentNo,
+        isAr ? s.nameAr : s.nameEn,
+        s.gradeLabel,
+        ev.score,
+        ev.tier,
+        s.absenceRatePct.toFixed(1),
+        s.consecutiveAbsences,
+        s.gradeDropPct.toFixed(1),
+        estScore,
+        band.symbol,
+        factorsText,
+        latestNote,
+      ]
+        .map(escapeSafeCsvCell)
+        .join(',');
+    });
+  return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
+}
+
+export function buildMessageLogsCsv(logs: readonly ExpansionMessageLog[], language: 'ar' | 'en'): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['الوقت', 'القناة', 'القالب', 'المستلم', 'النص', 'الحالة']
+    : ['Timestamp', 'Channel', 'Template', 'Recipient', 'Preview', 'Status'];
+  const rows = logs.map((m) =>
+    [m.createdAt, m.channel, m.templateCode, m.recipientLabel, m.bodyPreview, m.status]
+      .map(escapeSafeCsvCell)
+      .join(',')
+  );
+  return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
+}
+
+export function buildPunchLogsCsv(logs: readonly ExpansionPunchLog[], language: 'ar' | 'en'): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['الوقت', 'الجهاز', 'رمز البطاقة', 'الاسم المطابق', 'الاتجاه', 'الحالة']
+    : ['Punched At', 'Device', 'Badge Code', 'Resolved Name', 'Direction', 'Status'];
+  const rows = logs.map((p) =>
+    [p.punchedAt, p.deviceCode, p.externalUserCode, p.resolvedName ?? '', p.direction, p.resolutionStatus]
+      .map(escapeSafeCsvCell)
+      .join(',')
+  );
+  return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
 }
 
 // =============================================================================
@@ -1231,8 +1511,11 @@ export interface ExpansionAnnouncementReach {
   id: string;
   titleEn: string;
   titleAr: string;
-  audience: string;
+  audience: 'parents' | 'students' | 'teachers' | 'all' | string;
   publishedAt: string;
+  remindersSentCount?: number;
+  lastReminderAt?: string | null;
+  scheduledReminderAt?: string | null;
   targetRecipients: Array<{
     userId: string;
     nameEn: string;
@@ -1282,6 +1565,29 @@ export interface ExpansionBatchJob {
   createdAt: string;
 }
 
+export type InterventionActionType =
+  | 'guardian_call'
+  | 'counseling'
+  | 'tutoring'
+  | 'attendance_plan'
+  | 'note';
+
+export interface StudentInterventionRecord {
+  id: string;
+  actionType: InterventionActionType;
+  note: string;
+  owner: string;
+  status: 'open' | 'completed';
+  followUpDate?: string | null;
+  createdAt: string;
+}
+
+export interface StudentTrendPoint {
+  label: string;
+  attendancePct: number;
+  avgScore: number;
+}
+
 export interface ExpansionRiskStudent {
   studentId: string;
   studentNo: string;
@@ -1289,12 +1595,15 @@ export interface ExpansionRiskStudent {
   nameAr: string;
   gradeLabel: string;
   branchId: string;
+  currentAvgScore?: number;
   absenceRatePct: number;
   consecutiveAbsences: number;
   gradeDropPct: number;
   behaviorIncidents: number;
   missingTasks: number;
   interventionNote: string | null;
+  trendHistory?: StudentTrendPoint[];
+  interventionHistory?: StudentInterventionRecord[];
 }
 
 export interface ExpansionWorkspaceState {
@@ -1646,15 +1955,20 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
         titleAr: 'جدول الاختبارات الفصلية ودليل المراجعة',
         audience: 'parents',
         publishedAt: '2026-12-21T09:00:00Z',
+        remindersSentCount: 1,
+        lastReminderAt: '2026-12-21T16:00:00Z',
+        scheduledReminderAt: null,
         targetRecipients: [
           { userId: 'u-p1', nameEn: 'Abdullah Al-Harbi', nameAr: 'عبدالله الحربي', role: 'parent' },
           { userId: 'u-p2', nameEn: 'Mona Al-Mansoor', nameAr: 'منى المنصور', role: 'parent' },
           { userId: 'u-p3', nameEn: 'Saad Al-Zahrani', nameAr: 'سعد الزهراني', role: 'parent' },
           { userId: 'u-p4', nameEn: 'Fatima Al-Subaie', nameAr: 'فاطمة السبيعي', role: 'parent' },
+          { userId: 'u-p5', nameEn: 'Ibrahim Al-Qahtani', nameAr: 'إبراهيم القحطاني', role: 'parent' },
         ],
         receipts: [
           { announcementId: 'ann-1', userId: 'u-p1', readAt: '2026-12-21T09:18:00Z', acknowledgedAt: '2026-12-21T09:19:00Z', channel: 'portal' },
           { announcementId: 'ann-1', userId: 'u-p2', readAt: '2026-12-21T10:05:00Z', acknowledgedAt: null, channel: 'whatsapp_sandbox' },
+          { announcementId: 'ann-1', userId: 'u-p5', readAt: '2026-12-21T11:12:00Z', acknowledgedAt: '2026-12-21T11:14:00Z', channel: 'whatsapp_sandbox' },
         ],
       },
       {
@@ -1663,13 +1977,40 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
         titleAr: 'تحديث إرشادات السلامة لرحلات الحافلات الصباحية',
         audience: 'all',
         publishedAt: '2026-12-22T05:30:00Z',
+        remindersSentCount: 0,
+        lastReminderAt: null,
+        scheduledReminderAt: '2026-12-23T07:00',
         targetRecipients: [
           { userId: 'u-p1', nameEn: 'Abdullah Al-Harbi', nameAr: 'عبدالله الحربي', role: 'parent' },
           { userId: 'u-p2', nameEn: 'Mona Al-Mansoor', nameAr: 'منى المنصور', role: 'parent' },
           { userId: 'u-t1', nameEn: 'Noura Al-Shehri', nameAr: 'نورة الشهري', role: 'teacher' },
+          { userId: 'u-s1', nameEn: 'Omar Al-Harbi', nameAr: 'عمر الحربي', role: 'student' },
+          { userId: 'u-s2', nameEn: 'Lina Al-Mansoor', nameAr: 'لينا المنصور', role: 'student' },
         ],
         receipts: [
           { announcementId: 'ann-2', userId: 'u-t1', readAt: '2026-12-22T06:02:00Z', acknowledgedAt: '2026-12-22T06:02:10Z', channel: 'portal' },
+          { announcementId: 'ann-2', userId: 'u-s1', readAt: '2026-12-22T06:24:00Z', acknowledgedAt: null, channel: 'portal' },
+        ],
+      },
+      {
+        id: 'ann-3',
+        titleEn: 'Term 2 Science Fair Project Guidelines',
+        titleAr: 'إرشادات مشاريع معرض العلوم للفصل الثاني',
+        audience: 'students',
+        publishedAt: '2026-12-20T12:00:00Z',
+        remindersSentCount: 1,
+        lastReminderAt: '2026-12-21T14:00:00Z',
+        scheduledReminderAt: null,
+        targetRecipients: [
+          { userId: 'u-s1', nameEn: 'Omar Al-Harbi', nameAr: 'عمر الحربي', role: 'student' },
+          { userId: 'u-s2', nameEn: 'Lina Al-Mansoor', nameAr: 'لينا المنصور', role: 'student' },
+          { userId: 'u-s3', nameEn: 'Youssef Al-Zahrani', nameAr: 'يوسف الزهراني', role: 'student' },
+          { userId: 'u-t2', nameEn: 'Reem Al-Rashed', nameAr: 'ريم الراشد', role: 'teacher' },
+        ],
+        receipts: [
+          { announcementId: 'ann-3', userId: 'u-s1', readAt: '2026-12-20T12:30:00Z', acknowledgedAt: '2026-12-20T12:35:00Z', channel: 'portal' },
+          { announcementId: 'ann-3', userId: 'u-s2', readAt: '2026-12-20T13:10:00Z', acknowledgedAt: '2026-12-20T13:12:00Z', channel: 'portal' },
+          { announcementId: 'ann-3', userId: 'u-t2', readAt: '2026-12-20T12:09:00Z', acknowledgedAt: '2026-12-20T12:10:00Z', channel: 'portal' },
         ],
       },
     ],
@@ -1715,10 +2056,163 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
     ],
     riskWeights: { ...DEFAULT_EARLY_WARNING_WEIGHTS },
     riskStudents: [
-      { studentId: 'stu-101', studentNo: 'STU-RYD-26-0101', nameEn: 'Omar Al-Harbi', nameAr: 'عمر الحربي', gradeLabel: 'Grade 10-A', branchId: 'branch-riyadh', absenceRatePct: 22.5, consecutiveAbsences: 4, gradeDropPct: 18.0, behaviorIncidents: 2, missingTasks: 4, interventionNote: 'Guardian call scheduled for Thursday.' },
-      { studentId: 'stu-102', studentNo: 'STU-RYD-26-0102', nameEn: 'Lina Al-Mansoor', nameAr: 'لينا المنصور', gradeLabel: 'Grade 9-B', branchId: 'branch-riyadh', absenceRatePct: 11.2, consecutiveAbsences: 2, gradeDropPct: 14.5, behaviorIncidents: 0, missingTasks: 2, interventionNote: null },
-      { studentId: 'stu-103', studentNo: 'STU-RYD-26-0103', nameEn: 'Youssef Al-Zahrani', nameAr: 'يوسف الزهراني', gradeLabel: 'Grade 10-A', branchId: 'branch-riyadh', absenceRatePct: 4.0, consecutiveAbsences: 0, gradeDropPct: 3.0, behaviorIncidents: 1, missingTasks: 1, interventionNote: null },
-      { studentId: 'stu-104', studentNo: 'STU-RYD-26-0104', nameEn: 'Sara Al-Subaie', nameAr: 'سارة السبيعي', gradeLabel: 'Grade 11-A', branchId: 'branch-riyadh', absenceRatePct: 15.0, consecutiveAbsences: 3, gradeDropPct: 9.0, behaviorIncidents: 0, missingTasks: 3, interventionNote: null },
+      {
+        studentId: 'stu-101',
+        studentNo: 'STU-RYD-26-0101',
+        nameEn: 'Omar Al-Harbi',
+        nameAr: 'عمر الحربي',
+        gradeLabel: 'Grade 10-A',
+        branchId: 'branch-riyadh',
+        currentAvgScore: 68,
+        absenceRatePct: 22.5,
+        consecutiveAbsences: 4,
+        gradeDropPct: 18.0,
+        behaviorIncidents: 2,
+        missingTasks: 4,
+        interventionNote: 'Guardian call scheduled for Thursday.',
+        trendHistory: [
+          { label: 'W1', attendancePct: 92, avgScore: 86 },
+          { label: 'W2', attendancePct: 88, avgScore: 82 },
+          { label: 'W3', attendancePct: 82, avgScore: 76 },
+          { label: 'W4', attendancePct: 79, avgScore: 71 },
+          { label: 'W5', attendancePct: 77, avgScore: 68 },
+        ],
+        interventionHistory: [
+          {
+            id: 'int-101-1',
+            actionType: 'guardian_call',
+            note: 'Guardian call scheduled for Thursday to review morning absences.',
+            owner: 'Student Counselor',
+            status: 'open',
+            followUpDate: '2026-12-24',
+            createdAt: '2026-12-21T10:30:00Z',
+          },
+          {
+            id: 'int-101-2',
+            actionType: 'tutoring',
+            note: 'Assigned to afternoon Mathematics reinforcement lab.',
+            owner: 'Noura Al-Shehri',
+            status: 'completed',
+            followUpDate: '2026-12-18',
+            createdAt: '2026-12-14T12:15:00Z',
+          },
+        ],
+      },
+      {
+        studentId: 'stu-102',
+        studentNo: 'STU-RYD-26-0102',
+        nameEn: 'Lina Al-Mansoor',
+        nameAr: 'لينا المنصور',
+        gradeLabel: 'Grade 9-B',
+        branchId: 'branch-riyadh',
+        currentAvgScore: 74,
+        absenceRatePct: 11.2,
+        consecutiveAbsences: 2,
+        gradeDropPct: 14.5,
+        behaviorIncidents: 0,
+        missingTasks: 2,
+        interventionNote: null,
+        trendHistory: [
+          { label: 'W1', attendancePct: 96, avgScore: 89 },
+          { label: 'W2', attendancePct: 94, avgScore: 85 },
+          { label: 'W3', attendancePct: 91, avgScore: 80 },
+          { label: 'W4', attendancePct: 90, avgScore: 76 },
+          { label: 'W5', attendancePct: 89, avgScore: 74 },
+        ],
+        interventionHistory: [],
+      },
+      {
+        studentId: 'stu-103',
+        studentNo: 'STU-RYD-26-0103',
+        nameEn: 'Youssef Al-Zahrani',
+        nameAr: 'يوسف الزهراني',
+        gradeLabel: 'Grade 10-A',
+        branchId: 'branch-riyadh',
+        currentAvgScore: 91,
+        absenceRatePct: 4.0,
+        consecutiveAbsences: 0,
+        gradeDropPct: 3.0,
+        behaviorIncidents: 1,
+        missingTasks: 1,
+        interventionNote: null,
+        trendHistory: [
+          { label: 'W1', attendancePct: 98, avgScore: 93 },
+          { label: 'W2', attendancePct: 97, avgScore: 92 },
+          { label: 'W3', attendancePct: 96, avgScore: 92 },
+          { label: 'W4', attendancePct: 96, avgScore: 90 },
+          { label: 'W5', attendancePct: 96, avgScore: 91 },
+        ],
+        interventionHistory: [],
+      },
+      {
+        studentId: 'stu-104',
+        studentNo: 'STU-RYD-26-0104',
+        nameEn: 'Sara Al-Subaie',
+        nameAr: 'سارة السبيعي',
+        gradeLabel: 'Grade 11-A',
+        branchId: 'branch-riyadh',
+        currentAvgScore: 80,
+        absenceRatePct: 15.0,
+        consecutiveAbsences: 3,
+        gradeDropPct: 9.0,
+        behaviorIncidents: 0,
+        missingTasks: 3,
+        interventionNote: null,
+        trendHistory: [
+          { label: 'W1', attendancePct: 94, avgScore: 89 },
+          { label: 'W2', attendancePct: 91, avgScore: 87 },
+          { label: 'W3', attendancePct: 87, avgScore: 84 },
+          { label: 'W4', attendancePct: 86, avgScore: 82 },
+          { label: 'W5', attendancePct: 85, avgScore: 80 },
+        ],
+        interventionHistory: [],
+      },
+      {
+        studentId: 'stu-105',
+        studentNo: 'STU-RYD-26-0105',
+        nameEn: 'Khalid Al-Shamrani',
+        nameAr: 'خالد الشمراني',
+        gradeLabel: 'Grade 12-A',
+        branchId: 'branch-riyadh',
+        currentAvgScore: 59,
+        absenceRatePct: 19.5,
+        consecutiveAbsences: 3,
+        gradeDropPct: 21.0,
+        behaviorIncidents: 1,
+        missingTasks: 5,
+        interventionNote: null,
+        trendHistory: [
+          { label: 'W1', attendancePct: 90, avgScore: 80 },
+          { label: 'W2', attendancePct: 86, avgScore: 74 },
+          { label: 'W3', attendancePct: 84, avgScore: 68 },
+          { label: 'W4', attendancePct: 81, avgScore: 63 },
+          { label: 'W5', attendancePct: 80, avgScore: 59 },
+        ],
+        interventionHistory: [],
+      },
+      {
+        studentId: 'stu-106',
+        studentNo: 'STU-RYD-26-0106',
+        nameEn: 'Reem Al-Qahtani',
+        nameAr: 'ريم القحطاني',
+        gradeLabel: 'Grade 9-A',
+        branchId: 'branch-riyadh',
+        currentAvgScore: 86,
+        absenceRatePct: 6.5,
+        consecutiveAbsences: 0,
+        gradeDropPct: 5.5,
+        behaviorIncidents: 0,
+        missingTasks: 1,
+        interventionNote: null,
+        trendHistory: [
+          { label: 'W1', attendancePct: 95, avgScore: 90 },
+          { label: 'W2', attendancePct: 94, avgScore: 89 },
+          { label: 'W3', attendancePct: 93, avgScore: 87 },
+          { label: 'W4', attendancePct: 94, avgScore: 86 },
+          { label: 'W5', attendancePct: 93, avgScore: 86 },
+        ],
+        interventionHistory: [],
+      },
     ],
     apiClients: [
       {

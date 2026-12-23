@@ -13,6 +13,7 @@ import {
   type EarlyWarningWeights,
   type ExpansionBatchJob,
   type ExpansionWorkspaceState,
+  type InterventionActionType,
   type TripStatus,
 } from '@manara/domain';
 import { PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
@@ -20,10 +21,11 @@ import { useErp } from '@/components/erp/store';
 import { useAuth } from '@/modules/auth/auth-provider';
 import { toast } from 'sonner';
 import { TransportTab } from './transport-tab';
-import { ReadReceiptsTab } from './cover-receipts-tabs';
+import { ReadReceiptsTab } from './read-receipts-panel';
 import { TeacherCoverBoard } from './teacher-cover-board';
 import { CurriculumRiskTab } from './curriculum-risk-tab';
 import { ConnectorsOneRosterTab } from './connectors-oneroster-tab';
+import { expansionApiSync } from './expansion-api-sync';
 
 const STORAGE_KEY = 'momken_erp_expansion_state_v1';
 
@@ -50,6 +52,14 @@ function loadInitialState(): ExpansionWorkspaceState {
       Array.isArray(parsed.tripPings) &&
       Array.isArray(parsed.driverEvents) &&
       parsed.trips.length >= fallback.trips.length;
+    const hasEnrichedReceipts =
+      Array.isArray(parsed.announcements) &&
+      parsed.announcements.length >= fallback.announcements.length &&
+      typeof parsed.announcements[0]?.remindersSentCount === 'number';
+    const hasEnrichedRisk =
+      Array.isArray(parsed.riskStudents) &&
+      parsed.riskStudents.length >= fallback.riskStudents.length &&
+      Array.isArray(parsed.riskStudents[0]?.trendHistory);
     return {
       ...fallback,
       ...parsed,
@@ -60,6 +70,8 @@ function loadInitialState(): ExpansionWorkspaceState {
       teacherSchedules: hasBoardFields ? (parsed.teacherSchedules as ExpansionWorkspaceState['teacherSchedules']) : fallback.teacherSchedules,
       dailyAbsences: hasBoardFields ? (parsed.dailyAbsences as ExpansionWorkspaceState['dailyAbsences']) : fallback.dailyAbsences,
       coverSlots: hasBoardFields ? parsed.coverSlots : fallback.coverSlots,
+      announcements: hasEnrichedReceipts ? (parsed.announcements as ExpansionWorkspaceState['announcements']) : fallback.announcements,
+      riskStudents: hasEnrichedRisk ? (parsed.riskStudents as ExpansionWorkspaceState['riskStudents']) : fallback.riskStudents,
     };
   } catch {
     return fallback;
@@ -73,8 +85,35 @@ export function EnterpriseExpansionView() {
   const [state, setState] = React.useState<ExpansionWorkspaceState>(() => loadInitialState());
   const [activeTab, setActiveTab] = React.useState<string>(() => readInitialTab());
   const [sseConnected, setSseConnected] = React.useState(false);
+  const [apiOnline, setApiOnline] = React.useState(false);
+  const liveApiActive = isAuthenticated && apiOnline;
   const streamMode: 'live' | 'sandbox' =
-    isAuthenticated && typeof EventSource !== 'undefined' && sseConnected ? 'live' : 'sandbox';
+    isAuthenticated && ((typeof EventSource !== 'undefined' && sseConnected) || liveApiActive) ? 'live' : 'sandbox';
+
+  React.useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    void expansionApiSync.checkLiveAvailability().then((online) => {
+      if (!cancelled) setApiOnline(online);
+      if (!online || cancelled) return;
+      void expansionApiSync.fetchEarlyWarning().then((res) => {
+        if (cancelled || !res.ok) return;
+        setState((prev) => ({
+          ...prev,
+          riskWeights: res.data.weights || prev.riskWeights,
+          riskStudents: prev.riskStudents.map((student) => {
+            const match = res.data.snapshots.find((snap) => snap.studentId === student.studentId);
+            return match && match.interventionNote
+              ? { ...student, interventionNote: match.interventionNote }
+              : student;
+          }),
+        }));
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
 
   React.useEffect(() => {
     try {
@@ -647,29 +686,58 @@ export function EnterpriseExpansionView() {
     );
   };
 
-  const handleMarkRead = (announcementId: string, userId: string) => {
+  const handleMarkRead = (announcementId: string, userId: string, acknowledge = false) => {
     const now = new Date().toISOString();
     setState((prev) => ({
       ...prev,
       announcements: prev.announcements.map((ann) => {
         if (ann.id !== announcementId) return ann;
-        if (ann.receipts.some((r) => r.userId === userId)) return ann;
+        const existing = ann.receipts.find((r) => r.userId === userId);
+        if (existing) {
+          if (!acknowledge || existing.acknowledgedAt) return ann;
+          return {
+            ...ann,
+            receipts: ann.receipts.map((r) =>
+              r.userId === userId ? { ...r, acknowledgedAt: now } : r
+            ),
+          };
+        }
         return {
           ...ann,
           receipts: [
             ...ann.receipts,
-            { announcementId, userId, readAt: now, acknowledgedAt: now, channel: 'portal' },
+            {
+              announcementId,
+              userId,
+              readAt: now,
+              acknowledgedAt: acknowledge ? now : null,
+              channel: 'portal',
+            },
           ],
         };
       }),
     }));
-    toast.success(isAr ? 'تم تسجيل إيصال القراءة.' : 'Read receipt recorded.');
+    if (liveApiActive) void expansionApiSync.markAnnouncementRead(announcementId);
+    toast.success(
+      acknowledge
+        ? isAr ? 'تم تأكيد إقرار الاستلام.' : 'Acknowledgement recorded.'
+        : isAr ? 'تم تسجيل إيصال القراءة.' : 'Read receipt recorded.'
+    );
   };
 
   const handleRemindUnread = (announcementId: string, unreadCount: number) => {
     const now = new Date().toISOString();
     setState((prev) => ({
       ...prev,
+      announcements: prev.announcements.map((ann) =>
+        ann.id === announcementId
+          ? {
+              ...ann,
+              remindersSentCount: (ann.remindersSentCount ?? 0) + 1,
+              lastReminderAt: now,
+            }
+          : ann
+      ),
       messageLogs: [
         {
           id: `msg-${Date.now()}`,
@@ -683,7 +751,99 @@ export function EnterpriseExpansionView() {
         ...prev.messageLogs,
       ],
     }));
-    toast.success(isAr ? 'تم إرسال التذكير عبر وضع المحاكاة.' : 'Reminder dispatched via sandbox port.');
+    if (liveApiActive) void expansionApiSync.remindUnread(announcementId);
+    toast.success(
+      isAr
+        ? `تم إرسال التذكير لـ ${unreadCount} مستلم غير قارئ.`
+        : `Reminder dispatched to ${unreadCount} unread recipient(s).`
+    );
+  };
+
+  const handleRemindSingle = (announcementId: string, userId: string, nameLabel: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      announcements: prev.announcements.map((ann) =>
+        ann.id === announcementId
+          ? {
+              ...ann,
+              remindersSentCount: (ann.remindersSentCount ?? 0) + 1,
+              lastReminderAt: now,
+            }
+          : ann
+      ),
+      messageLogs: [
+        {
+          id: `msg-${Date.now()}-${userId}`,
+          channel: 'whatsapp_sandbox',
+          templateCode: 'announcement_reminder_direct',
+          recipientLabel: nameLabel,
+          bodyPreview: `Direct reminder dispatched for announcement ${announcementId}.`,
+          status: 'delivered_sandbox',
+          createdAt: now,
+        },
+        ...prev.messageLogs,
+      ],
+    }));
+    if (liveApiActive) void expansionApiSync.remindUnread(announcementId);
+    toast.success(
+      isAr ? `تم إرسال تذكير فردي إلى ${nameLabel}.` : `Direct reminder sent to ${nameLabel}.`
+    );
+  };
+
+  const handleScheduleReminder = (announcementId: string, scheduledAt: string) => {
+    setState((prev) => ({
+      ...prev,
+      announcements: prev.announcements.map((ann) =>
+        ann.id === announcementId ? { ...ann, scheduledReminderAt: scheduledAt } : ann
+      ),
+    }));
+    toast.success(isAr ? 'تم حفظ موعد التذكير المجدول.' : 'Reminder schedule saved.');
+  };
+
+  const handleCreateAnnouncement = (payload: {
+    titleEn: string;
+    titleAr: string;
+    audience: 'all' | 'parents' | 'students' | 'teachers';
+  }) => {
+    const now = new Date().toISOString();
+    const roster = [
+      { userId: 'u-p1', nameEn: 'Abdullah Al-Harbi', nameAr: 'عبدالله الحربي', role: 'parent' as const },
+      { userId: 'u-p2', nameEn: 'Mona Al-Mansoor', nameAr: 'منى المنصور', role: 'parent' as const },
+      { userId: 'u-s1', nameEn: 'Omar Al-Harbi', nameAr: 'عمر الحربي', role: 'student' as const },
+      { userId: 'u-s2', nameEn: 'Lina Al-Mansoor', nameAr: 'لينا المنصور', role: 'student' as const },
+      { userId: 'u-t1', nameEn: 'Noura Al-Shehri', nameAr: 'نورة الشهري', role: 'teacher' as const },
+      { userId: 'u-t2', nameEn: 'Reem Al-Rashed', nameAr: 'ريم الراشد', role: 'teacher' as const },
+    ];
+    const targetRecipients =
+      payload.audience === 'all'
+        ? roster
+        : roster.filter((r) =>
+            payload.audience === 'parents'
+              ? r.role === 'parent'
+              : payload.audience === 'students'
+                ? r.role === 'student'
+                : r.role === 'teacher'
+          );
+    setState((prev) => ({
+      ...prev,
+      announcements: [
+        {
+          id: `ann-${Date.now()}`,
+          titleEn: payload.titleEn,
+          titleAr: payload.titleAr,
+          audience: payload.audience,
+          publishedAt: now,
+          remindersSentCount: 0,
+          lastReminderAt: null,
+          scheduledReminderAt: null,
+          targetRecipients,
+          receipts: [],
+        },
+        ...prev.announcements,
+      ],
+    }));
+    toast.success(isAr ? 'تم نشر الإعلان وتفعيل تتبع القراءة.' : 'Announcement published with read tracking.');
   };
 
   const handleSelectFramework = (code: CurriculumFrameworkCode) => {
@@ -692,17 +852,60 @@ export function EnterpriseExpansionView() {
 
   const handleSaveWeights = (weights: EarlyWarningWeights) => {
     setState((prev) => ({ ...prev, riskWeights: weights }));
+    if (liveApiActive) void expansionApiSync.saveRiskWeights(weights);
     toast.success(isAr ? 'تم تحديث أوزان الإنذار المبكر وإعادة التقييم.' : 'Risk weights updated and recalculated.');
   };
 
-  const handleLogIntervention = (studentId: string, note: string) => {
+  const handleLogIntervention = (
+    studentId: string,
+    note: string,
+    meta?: { actionType: InterventionActionType; owner: string; followUpDate?: string | null }
+  ) => {
+    const now = new Date().toISOString();
     setState((prev) => ({
       ...prev,
       riskStudents: prev.riskStudents.map((s) =>
-        s.studentId === studentId ? { ...s, interventionNote: note } : s
+        s.studentId === studentId
+          ? {
+              ...s,
+              interventionNote: note,
+              interventionHistory: [
+                {
+                  id: `int-${Date.now()}`,
+                  actionType: meta?.actionType ?? 'note',
+                  note,
+                  owner: meta?.owner ?? (isAr ? 'المرشد الطلابي' : 'Student Counselor'),
+                  status: 'open',
+                  followUpDate: meta?.followUpDate ?? null,
+                  createdAt: now,
+                },
+                ...(s.interventionHistory ?? []),
+              ],
+            }
+          : s
       ),
     }));
-    toast.success(isAr ? 'تم توثيق خطة التدخل.' : 'Intervention note saved.');
+    if (liveApiActive) void expansionApiSync.logIntervention(studentId, note);
+    toast.success(isAr ? 'تم توثيق خطة التدخل.' : 'Intervention action saved.');
+  };
+
+  const handleToggleInterventionStatus = (studentId: string, interventionId: string) => {
+    setState((prev) => ({
+      ...prev,
+      riskStudents: prev.riskStudents.map((s) =>
+        s.studentId === studentId
+          ? {
+              ...s,
+              interventionHistory: (s.interventionHistory ?? []).map((item) =>
+                item.id === interventionId
+                  ? { ...item, status: item.status === 'completed' ? 'open' : 'completed' }
+                  : item
+              ),
+            }
+          : s
+      ),
+    }));
+    toast.success(isAr ? 'تم تحديث حالة خطة التدخل.' : 'Intervention status updated.');
   };
 
   const handleSendWhatsAppTest = (templateCode: string, recipientRef: string, bodyPreview: string) => {
@@ -722,6 +925,9 @@ export function EnterpriseExpansionView() {
         ...prev.messageLogs,
       ],
     }));
+    if (liveApiActive) {
+      void expansionApiSync.sendWhatsAppTest({ templateCode, recipientRef, bodyPreview });
+    }
     toast.success(isAr ? 'تم تسليم الرسالة في سجل المحاكاة.' : 'Message logged in sandbox adapter.');
   };
 
@@ -891,6 +1097,9 @@ export function EnterpriseExpansionView() {
             announcements={state.announcements}
             onMarkRead={handleMarkRead}
             onRemindUnread={handleRemindUnread}
+            onRemindSingle={handleRemindSingle}
+            onScheduleReminder={handleScheduleReminder}
+            onCreateAnnouncement={handleCreateAnnouncement}
           />
         </TabsContent>
 
@@ -903,6 +1112,7 @@ export function EnterpriseExpansionView() {
             onSelectFramework={handleSelectFramework}
             onSaveWeights={handleSaveWeights}
             onLogIntervention={handleLogIntervention}
+            onToggleInterventionStatus={handleToggleInterventionStatus}
           />
         </TabsContent>
 

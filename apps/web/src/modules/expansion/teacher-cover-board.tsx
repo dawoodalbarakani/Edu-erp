@@ -4,7 +4,8 @@ import * as React from 'react';
 import {
   CalendarClock,
   CheckCircle2,
-  Download,
+  FileSpreadsheet,
+  FileText,
   LayoutGrid,
   List,
   MessageSquare,
@@ -36,6 +37,8 @@ import {
   StatusText,
 } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
+import { downloadUtf8Csv, exportStructuredTablePdf } from './tabular-report-export';
 
 const DAILY_PERIODS = [
   { period: 1, start: '07:45', end: '08:30' },
@@ -263,13 +266,56 @@ export function TeacherCoverBoard({
 
   const handleExportCsv = () => {
     const csv = buildCoverSheetCsv(daySlots, language);
-    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `daily-cover-sheet-${serviceDate}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    downloadUtf8Csv(`daily-cover-sheet-${serviceDate}.csv`, csv);
+    toast.success(
+      isAr
+        ? `تم تصدير جدول التغطية (${daySlots.length} حصة).`
+        : `Exported daily cover sheet (${daySlots.length} periods) to CSV.`
+    );
+  };
+
+  const handleExportPdf = () => {
+    const rows = [...daySlots]
+      .sort((a, b) => a.period - b.period)
+      .map((s) => [
+        `P${s.period} (${s.startTime})`,
+        s.sectionLabel,
+        isAr ? s.subjectAr : s.subjectEn,
+        isAr ? s.absentTeacherAr : s.absentTeacherEn,
+        s.substituteTeacherId ? (isAr ? (s.substituteTeacherAr ?? '—') : (s.substituteTeacherEn ?? '—')) : (isAr ? 'بلا بديل' : 'Unassigned'),
+        s.status === 'completed'
+          ? isAr ? 'مكتملة' : 'Completed'
+          : s.status === 'assigned'
+            ? isAr ? 'معيّنة' : 'Assigned'
+            : isAr ? 'مفتوحة' : 'Open',
+      ]);
+    const filename = exportStructuredTablePdf({
+      filename: `daily-cover-sheet-${serviceDate}.pdf`,
+      language,
+      orientation: isAr ? 'portrait' : 'landscape',
+      titleAr: 'جدول تغطية الحصص والبدلاء اليومي',
+      titleEn: 'Manara ERP — Daily Timetable Cover Sheet',
+      subtitleAr: `التاريخ: ${serviceDate} · نسبة التغطية: ${summary.coveragePct}%`,
+      subtitleEn: `Date: ${serviceDate} | Coverage: ${summary.coveragePct}%`,
+      footerAr: 'نظام منارة لتنظيم جداول المعلمين والتغطية',
+      footerEn: 'Confidential — Manara School ERP Academic Operations',
+      kpis: [
+        { labelAr: 'حالات الغياب', labelEn: 'Absences', value: String(summary.totalAbsences) },
+        { labelAr: 'الحصص المتأثرة', labelEn: 'Total Slots', value: String(summary.totalSlots) },
+        { labelAr: 'مفتوحة بلا بديل', labelEn: 'Open Slots', value: String(summary.openCount) },
+        { labelAr: 'نسبة التغطية', labelEn: 'Coverage', value: `${summary.coveragePct}%` },
+      ],
+      columns: [
+        { labelAr: 'الحصة', labelEn: 'Period', widthWeight: 14 },
+        { labelAr: 'الشعبة', labelEn: 'Section', widthWeight: 13 },
+        { labelAr: 'المادة', labelEn: 'Subject', widthWeight: 17 },
+        { labelAr: 'المعلم الغائب', labelEn: 'Absent Teacher', widthWeight: 21 },
+        { labelAr: 'المعلم البديل', labelEn: 'Substitute', widthWeight: 22 },
+        { labelAr: 'الحالة', labelEn: 'Status', widthWeight: 13 },
+      ],
+      rows,
+    });
+    toast.success(isAr ? `تم تنزيل التقرير: ${filename}` : `Downloaded PDF report: ${filename}`);
   };
 
   return (
@@ -324,8 +370,12 @@ export function TeacherCoverBoard({
             <span>{isAr ? 'تسجيل غياب' : 'Report Absence'}</span>
           </Button>
           <Button size="sm" variant="outline" onClick={handleExportCsv} disabled={daySlots.length === 0}>
-            <Download className="h-3.5 w-3.5" />
-            <span>{isAr ? 'تصدير CSV' : 'Export Sheet'}</span>
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>{isAr ? 'CSV' : 'CSV'}</span>
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleExportPdf} disabled={daySlots.length === 0}>
+            <FileText className="h-3.5 w-3.5" />
+            <span>{isAr ? 'PDF' : 'PDF'}</span>
           </Button>
         </div>
       </div>

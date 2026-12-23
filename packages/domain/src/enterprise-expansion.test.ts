@@ -4,11 +4,18 @@ import {
   advanceTowardPoint,
   autoAssignDailyCovers,
   buildCoverSheetCsv,
+  buildEarlyWarningCsv,
   buildGpsPingsCsv,
+  buildMessageLogsCsv,
+  buildPunchLogsCsv,
+  buildReadReceiptsCsv,
   buildTripLogsCsv,
   calculateBearingDeg,
   calculateStopEtas,
   canTransitionTripStatus,
+  computeAggregateReceiptsSummary,
+  computeAnnouncementChannelBreakdown,
+  computeEarlyWarningSummary,
   computeScheduleVarianceMinutes,
   computeTripProgressPct,
   convertScoreToCurriculumGrade,
@@ -315,5 +322,62 @@ test('schedule ETA clock projection and trip/GPS CSV exporters neutralize formul
   const pingsCsv = buildGpsPingsCsv(pingsWithEvil, state.trips, 'en');
   assert.ok(pingsCsv.includes("\"'+BAD\""));
 });
+
+test('read receipts channel/role breakdown and aggregate summary deduplicate accurately', () => {
+  const state = createInitialExpansionState();
+  const ann1 = state.announcements[0];
+  const breakdown = computeAnnouncementChannelBreakdown(ann1);
+  assert.equal(breakdown.portalCount, 1);
+  assert.equal(breakdown.whatsappCount, 2);
+  assert.equal(breakdown.unreadCount, 2);
+  assert.equal(breakdown.byRole.length, 1);
+  assert.equal(breakdown.byRole[0].role, 'parent');
+  assert.equal(breakdown.byRole[0].reachPct, 60);
+  assert.ok(breakdown.avgReadMinutes !== null && breakdown.avgReadMinutes > 0);
+
+  const agg = computeAggregateReceiptsSummary(state.announcements);
+  assert.equal(agg.announcementCount, 3);
+  assert.equal(agg.totalTargets, 14);
+  assert.equal(agg.totalRead, 8);
+  assert.equal(agg.totalUnread, 6);
+  assert.equal(agg.overallReachPct, 57);
+  assert.equal(agg.totalRemindersSent, 2);
+
+  const evilAnnouncements = state.announcements.map((a, i) =>
+    i === 0 ? { ...a, titleEn: '=SUM(A1:A2)' } : a
+  );
+  const receiptsCsv = buildReadReceiptsCsv(evilAnnouncements, 'en');
+  assert.ok(receiptsCsv.includes("\"'=SUM(A1:A2)\""));
+});
+
+test('early warning cohort summary and CSV exports compute accurately and neutralize formulas', () => {
+  const state = createInitialExpansionState();
+  const summary = computeEarlyWarningSummary(state.riskStudents, state.riskWeights);
+  assert.equal(summary.total, 6);
+  assert.equal(summary.critical, 2);
+  assert.equal(summary.high, 1);
+  assert.equal(summary.intervenedCount, 1);
+  assert.equal(summary.unaddressedAtRisk, 2);
+  assert.ok(summary.avgScore > 20 && summary.avgScore < 65);
+
+  const evilStudents = state.riskStudents.map((s, i) =>
+    i === 0 ? { ...s, nameEn: '@cmd' } : s
+  );
+  const riskCsv = buildEarlyWarningCsv(evilStudents, state.riskWeights, 'ib_dp', 'en');
+  assert.ok(riskCsv.includes("\"'@cmd\""));
+
+  const msgCsv = buildMessageLogsCsv(
+    [{ ...state.messageLogs[0], bodyPreview: '+1234' }],
+    'en'
+  );
+  assert.ok(msgCsv.includes("\"'+1234\""));
+
+  const punchCsv = buildPunchLogsCsv(
+    [{ ...state.punchLogs[0], resolvedName: '-bad' }],
+    'en'
+  );
+  assert.ok(punchCsv.includes("\"'-bad\""));
+});
+
 
 
