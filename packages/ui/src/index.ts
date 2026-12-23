@@ -3,6 +3,7 @@ export * from './floorplan-state';
 export * from './tab-motion';
 export * from './object-page-state';
 export * from './components/primitives';
+export * from './components/lov-field';
 export * from './components/dynamic-ui';
 export * from './components/fiori-elements';
 export * from './components/floorplans';
