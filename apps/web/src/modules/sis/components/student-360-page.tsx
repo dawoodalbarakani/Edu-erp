@@ -1056,8 +1056,37 @@ export function Student360Page({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{t.students.nameAr}</Label><Input value={editForm.nameAr} onChange={(e) => setEditForm((p) => ({ ...p, nameAr: e.target.value }))} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={editForm.nameEn} onChange={(e) => setEditForm((p) => ({ ...p, nameEn: e.target.value }))} required /></div>
-              <div><Label>{t.students.grade}</Label><Input dir="ltr" value={editForm.gradeLevel} onChange={(e) => setEditForm((p) => ({ ...p, gradeLevel: e.target.value }))} required /></div>
-              <div><Label>{t.students.section}</Label><Input dir="ltr" value={editForm.section} onChange={(e) => setEditForm((p) => ({ ...p, section: e.target.value }))} required /></div>
+              <LovField
+                label={t.students.grade}
+                value={editForm.gradeLevel || null}
+                selectedLabel={editForm.gradeLevel || undefined}
+                options={[...new Set(classes.filter((item) => item.branchId === student.branchId).map((item) => item.gradeLevel))]
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((grade) => ({ id: grade, label: grade }))}
+                onValueChange={(option) => setEditForm((previous) => ({ ...previous, gradeLevel: option?.id ?? '', section: '' }))}
+                placeholder={language === 'ar' ? 'اختر الصف' : 'Select a grade'}
+                searchPlaceholder={language === 'ar' ? 'ابحث عن صف' : 'Search grades'}
+                emptyMessage={language === 'ar' ? 'لا توجد صفوف لهذا الفرع' : 'No grades found for this branch'}
+                required
+                dir={language === 'ar' ? 'rtl' : 'ltr'}
+              />
+              <LovField
+                label={t.students.section}
+                value={editForm.section || null}
+                selectedLabel={editForm.section || undefined}
+                options={[...new Set(classes
+                  .filter((item) => item.branchId === student.branchId && item.gradeLevel === editForm.gradeLevel)
+                  .map((item) => item.section))]
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((section) => ({ id: section, label: section }))}
+                onValueChange={(option) => setEditForm((previous) => ({ ...previous, section: option?.id ?? '' }))}
+                placeholder={language === 'ar' ? 'اختر الشعبة' : 'Select a section'}
+                searchPlaceholder={language === 'ar' ? 'ابحث عن شعبة' : 'Search sections'}
+                emptyMessage={language === 'ar' ? 'لا توجد شعب لهذا الصف' : 'No sections found for this grade'}
+                disabled={!editForm.gradeLevel}
+                required
+                dir={language === 'ar' ? 'rtl' : 'ltr'}
+              />
               <div>
                 <Label>{t.status}</Label>
                 <NativeSelect value={editForm.status} onChange={(e) => setEditForm((p) => ({ ...p, status: e.target.value as typeof editForm.status }))}>
