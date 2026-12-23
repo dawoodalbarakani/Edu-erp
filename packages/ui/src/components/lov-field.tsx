@@ -112,6 +112,7 @@ export function LovField({
         setOpen(nextOpen);
         if (!nextOpen) setQuery('');
       }}>
+        <div className="flex items-center gap-1">
         <Popover.Trigger asChild>
           <button
             id={triggerId}
@@ -133,25 +134,20 @@ export function LovField({
             <span className={cn('min-w-0 flex-1 truncate', !displayValue && 'text-muted-foreground')}>
               {displayValue || placeholder}
             </span>
-            <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
-              {clearable && value ? (
-                <span
-                  role="button"
-                  tabIndex={-1}
-                  aria-label="Clear selection"
-                  className="rounded p-0.5 hover:bg-muted hover:text-foreground"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onValueChange(null);
-                  }}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </span>
-              ) : null}
-              <ChevronsUpDown aria-hidden="true" className="h-4 w-4" />
-            </span>
+            <ChevronsUpDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
           </button>
         </Popover.Trigger>
+        {clearable && value ? (
+          <button
+            type="button"
+            aria-label="Clear selection"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => onValueChange(null)}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
+        </div>
         <Popover.Portal>
           <Popover.Content
             align="start"
