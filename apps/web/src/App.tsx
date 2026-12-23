@@ -1,10 +1,50 @@
+import * as React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Toaster } from 'sonner';
 import { DirectionProvider } from '@/components/ui/primitives';
 import { AuthProvider, useAuth } from './modules/auth/auth-provider';
 import { BootstrapPage, ForgotPasswordPage, LoginPage } from './modules/auth/auth-pages';
 import { ErpWorkspace } from './components/erp/erp-workspace';
 import type { SystemRole } from '@/lib/erp/types';
+
+function DirectionalToaster() {
+  const { i18n } = useTranslation();
+  const [prefs, setPrefs] = React.useState<{ isDark: boolean; isRtl: boolean }>(() => {
+    if (typeof document === 'undefined') {
+      return { isDark: false, isRtl: i18n.language === 'ar' };
+    }
+    const root = document.documentElement;
+    return {
+      isDark: root.classList.contains('dark'),
+      isRtl: root.dir ? root.dir === 'rtl' : i18n.language === 'ar',
+    };
+  });
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const sync = () =>
+      setPrefs({
+        isDark: root.classList.contains('dark'),
+        isRtl: root.dir ? root.dir === 'rtl' : i18n.language === 'ar',
+      });
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['class', 'dir'] });
+    return () => observer.disconnect();
+  }, [i18n.language]);
+
+  return (
+    <Toaster
+      position={prefs.isRtl ? 'bottom-left' : 'bottom-right'}
+      dir={prefs.isRtl ? 'rtl' : 'ltr'}
+      theme={prefs.isDark ? 'dark' : 'light'}
+      richColors
+      closeButton
+    />
+  );
+}
 
 function AuthenticatedRoutes() {
   const { required, user, loading, needsBootstrap } = useAuth();
@@ -49,5 +89,10 @@ function AuthenticatedRoutes() {
 }
 
 export default function App() {
-  return <AuthProvider><AuthenticatedRoutes /></AuthProvider>;
+  return (
+    <AuthProvider>
+      <AuthenticatedRoutes />
+      <DirectionalToaster />
+    </AuthProvider>
+  );
 }

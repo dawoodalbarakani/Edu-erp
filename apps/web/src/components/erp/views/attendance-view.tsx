@@ -1,11 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { AlertTriangle, CheckCheck, Save } from 'lucide-react';
+import { AlertTriangle, CheckCheck, FileSpreadsheet, FileText, Save } from 'lucide-react';
 import { Button, Input, PageHeader } from '@/components/ui/primitives';
-import { calculateAttendanceSummary, filterByBranch, formatNumber } from '@/lib/erp/domain';
+import { buildCsvExport, calculateAttendanceSummary, filterByBranch, formatNumber } from '@/lib/erp/domain';
+import { downloadUtf8Csv, exportStructuredTablePdf } from '@/lib/tabular-report-export';
 import type { AttendanceStatus } from '@/lib/erp/types';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
@@ -38,6 +40,63 @@ export function AttendanceView() {
     { value: 'excused', label: t.attendance.excused, activeClass: 'bg-accent text-accent-foreground border-primary/40 font-semibold' },
   ];
 
+  const attendanceStatusText = (st: AttendanceStatus | null) => {
+    if (!st) return language === 'ar' ? 'غير محدد' : 'Not marked';
+    if (st === 'present') return t.attendance.present;
+    if (st === 'late') return t.attendance.late;
+    if (st === 'absent') return t.attendance.absent;
+    return t.attendance.excused;
+  };
+
+  const handleExportCsv = () => {
+    const headers = [t.students.studentNo, t.students.name, t.students.grade, t.status, t.date];
+    const csv = buildCsvExport(
+      headers,
+      dayRecords.map(({ student, status }) => [
+        student.studentNo,
+        language === 'ar' ? student.nameAr : student.nameEn,
+        `${student.gradeLevel} · ${student.section}`,
+        attendanceStatusText(status),
+        selectedDate,
+      ])
+    );
+    downloadUtf8Csv(`attendance-${selectedDate}.csv`, csv);
+    toast.success(language === 'ar' ? `تم تصدير سجل الحضور (${dayRecords.length}).` : `Exported attendance (${dayRecords.length} students) to CSV.`);
+  };
+
+  const handleExportPdf = () => {
+    const filename = exportStructuredTablePdf({
+      filename: `attendance-${selectedDate}.pdf`,
+      language,
+      orientation: language === 'ar' ? 'portrait' : 'landscape',
+      titleAr: 'كشف الحضور والغياب اليومي للطلاب',
+      titleEn: 'Manara School ERP — Daily Student Attendance Sheet',
+      subtitleAr: `التاريخ: ${selectedDate} · نسبة الحضور: ${summary.rate.toFixed(1)}%`,
+      subtitleEn: `Date: ${selectedDate} | Attendance Rate: ${summary.rate.toFixed(1)}%`,
+      kpis: [
+        { labelAr: 'نسبة الحضور', labelEn: 'Rate', value: `${summary.rate.toFixed(1)}%` },
+        { labelAr: 'حاضر', labelEn: 'Present', value: String(summary.present) },
+        { labelAr: 'متأخر', labelEn: 'Late', value: String(summary.late) },
+        { labelAr: 'غائب', labelEn: 'Absent', value: String(summary.absent) },
+      ],
+      columns: [
+        { labelAr: 'الرقم الأكاديمي', labelEn: 'Student No', widthWeight: 18 },
+        { labelAr: 'اسم الطالب', labelEn: 'Student Name', widthWeight: 34 },
+        { labelAr: 'الصف والشعبة', labelEn: 'Grade / Section', widthWeight: 22 },
+        { labelAr: 'الحالة', labelEn: 'Status', widthWeight: 14 },
+        { labelAr: 'التاريخ', labelEn: 'Date', widthWeight: 12 },
+      ],
+      rows: dayRecords.map(({ student, status }) => [
+        student.studentNo,
+        language === 'ar' ? student.nameAr : student.nameEn,
+        `${student.gradeLevel} · ${student.section}`,
+        attendanceStatusText(status),
+        selectedDate,
+      ]),
+    });
+    toast.success(language === 'ar' ? `تم تنزيل التقرير: ${filename}` : `Downloaded PDF report: ${filename}`);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -45,6 +104,14 @@ export function AttendanceView() {
         actions={
           <>
             <Input dir="ltr" type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="h-9 w-40 text-xs" />
+            <Button variant="outline" onClick={handleExportCsv} disabled={dayRecords.length === 0}>
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>CSV</span>
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={dayRecords.length === 0}>
+              <FileText className="h-4 w-4" />
+              <span>PDF</span>
+            </Button>
             <Button
               variant="outline"
               onClick={() =>

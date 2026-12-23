@@ -7,9 +7,15 @@ import {
   buildEarlyWarningCsv,
   buildGpsPingsCsv,
   buildMessageLogsCsv,
+  buildPortalExcusesCsv,
+  buildPortalInvoicesCsv,
+  buildPortalTranscriptCsv,
   buildPunchLogsCsv,
   buildReadReceiptsCsv,
   buildTripLogsCsv,
+  buildWebhookDeliveriesCsv,
+  buildWebhookPayloadEnvelope,
+  bulkUpdateStopBoarding,
   calculateBearingDeg,
   calculateStopEtas,
   canTransitionTripStatus,
@@ -17,10 +23,14 @@ import {
   computeAnnouncementChannelBreakdown,
   computeEarlyWarningSummary,
   computeScheduleVarianceMinutes,
+  computeStudentPortalSummary,
   computeTripProgressPct,
+  computeWebhookHealthSummary,
   convertScoreToCurriculumGrade,
+  createDefaultWebhookSubscriptions,
   createGeoProjector,
   createInitialExpansionState,
+  createInitialPortalState,
   easeInOutCubic,
   evaluateStudentRisk,
   formatProjectedArrivalClock,
@@ -32,6 +42,8 @@ import {
   matchesOneRosterFilter,
   parseOneRosterFilter,
   rankSubstituteCandidates,
+  resolveWebhookIntegrationForEvent,
+  simulateWebhookRetry,
   summarizeAnnouncementReceipts,
   summarizeDailyCoverBoard,
 } from './enterprise-expansion';
@@ -378,6 +390,133 @@ test('early warning cohort summary and CSV exports compute accurately and neutra
   );
   assert.ok(punchCsv.includes("\"'-bad\""));
 });
+
+test('webhook retry simulation transitions status, tracks attempt history, and exports formula-safe CSV', () => {
+  const state = createInitialExpansionState();
+  const deliveries = state.webhookDeliveries ?? [];
+  assert.ok(deliveries.length >= 5);
+  assert.ok(deliveries.some((d) => d.eventType === 'finance.invoice_posted'));
+
+  const subs = createDefaultWebhookSubscriptions();
+  assert.ok(subs.some((s) => s.subscribedEvents.includes('finance.invoice_posted')));
+
+  const health = computeWebhookHealthSummary(deliveries);
+  assert.equal(health.delivered, 3);
+  assert.equal(health.failed, 1);
+  assert.equal(health.retrying, 1);
+  assert.equal(health.successRatePct, 60);
+  assert.ok(health.avgLatencyMs > 0);
+
+  const envelope = buildWebhookPayloadEnvelope({
+    deliveryId: 'wh-test-1',
+    eventType: 'finance.invoice_posted',
+    summary: 'INV-900 posted',
+    timestampIso: '2026-12-22T09:00:00Z',
+  });
+  assert.equal(envelope.event, 'finance.invoice_posted');
+  assert.equal(envelope.source, 'manara-school-erp');
+
+  const failedItem = deliveries.find((d) => d.status === 'failed')!;
+  const backoffRetry = simulateWebhookRetry(failedItem, {
+    forceFail: true,
+    simulatedHttpStatus: 503,
+    nowIso: '2026-12-22T07:55:00Z',
+    latencyMs: 1920,
+  });
+  assert.equal(backoffRetry.status, 'retrying');
+  assert.equal(backoffRetry.httpStatus, 503);
+  assert.equal(backoffRetry.attemptHistory?.length, (failedItem.attemptHistory?.length ?? 1) + 1);
+
+  const recovered = simulateWebhookRetry(backoffRetry, { nowIso: '2026-12-22T08:00:00Z', latencyMs: 145 });
+  assert.equal(recovered.status, 'delivered');
+  assert.equal(recovered.httpStatus, 200);
+  assert.equal(recovered.attemptCount, backoffRetry.attemptCount + 1);
+  assert.equal(recovered.nextRetryAt, null);
+  assert.equal(recovered.errorMessage, null);
+
+  const exhausted = simulateWebhookRetry(
+    { ...failedItem, attemptCount: failedItem.maxAttempts - 1 },
+    { forceFail: true, nowIso: '2026-12-22T08:05:00Z' }
+  );
+  assert.equal(exhausted.status, 'failed');
+  assert.equal(exhausted.httpStatus, 504);
+
+  const csv = buildWebhookDeliveriesCsv([{ ...failedItem, payloadSummary: '=SUM(A1:A5)' }], 'en');
+  assert.ok(csv.includes("\"'=SUM(A1:A5)\""));
+});
+
+test('bulkUpdateStopBoarding updates only target stop students and respects onlyPending flag', () => {
+  const sample = [
+    { studentId: 's1', stopSeq: 1, status: 'boarded' as const, updatedAt: '2026-12-22T06:25:00Z' },
+    { studentId: 's2', stopSeq: 2, status: 'pending' as const, updatedAt: null },
+    { studentId: 's3', stopSeq: 2, status: 'absent_no_show' as const, updatedAt: '2026-12-22T06:29:00Z' },
+    { studentId: 's4', stopSeq: 3, status: 'pending' as const, updatedAt: null },
+  ];
+
+  const pendingOnly = bulkUpdateStopBoarding(sample, 2, 'boarded', '2026-12-22T06:34:00Z', { onlyPending: true });
+  assert.equal(pendingOnly.changedStudents.length, 1);
+  assert.equal(pendingOnly.changedStudents[0].studentId, 's2');
+  assert.equal(pendingOnly.updated[2].status, 'absent_no_show');
+  assert.equal(pendingOnly.updated[3].status, 'pending');
+
+  const forceAllStop2 = bulkUpdateStopBoarding(sample, 2, 'dropped', '2026-12-22T07:05:00Z');
+  assert.equal(forceAllStop2.changedStudents.length, 2);
+});
+
+test('portal domain summary, excuse webhook routing, and formula-safe CSV exports work accurately', () => {
+  const portal = createInitialPortalState();
+  const summary = computeStudentPortalSummary('stu-001', portal);
+  assert.equal(summary.pendingHomework, 2);
+  assert.equal(summary.submittedHomework, 1);
+  assert.equal(summary.pendingExcuses, 1);
+
+  const subResolution = resolveWebhookIntegrationForEvent('portal.excuse_submitted');
+  assert.equal(subResolution.integrationName, 'Staff & Parent Notification Relay');
+
+  const transcriptCsv = buildPortalTranscriptCsv(
+    [
+      {
+        studentNo: 'MNR-26-1001',
+        studentName: '=CMD()',
+        subjectCode: 'MATH-301',
+        subjectName: 'Math',
+        term: 'Term 2',
+        midterm: 29,
+        coursework: 19,
+        finalExam: 48,
+        total: 96,
+        letter: 'A+',
+      },
+    ],
+    'en'
+  );
+  assert.ok(transcriptCsv.includes("\"'=CMD()\""));
+
+  const excusesCsv = buildPortalExcusesCsv(
+    [{ ...portal.excuses[0], reason: '+HYPERLINK("http://evil")' }],
+    'en'
+  );
+  assert.ok(excusesCsv.includes("\"'+HYPERLINK"));
+
+  const invoicesCsv = buildPortalInvoicesCsv(
+    [
+      {
+        invoiceNo: 'INV-2026-881',
+        studentName: '-Formula',
+        category: 'tuition',
+        dueDate: '2026-12-28',
+        total: 26000,
+        paid: 26000,
+        balance: 0,
+        status: 'paid',
+      },
+    ],
+    'en'
+  );
+  assert.ok(invoicesCsv.includes("\"'-Formula\""));
+});
+
+
 
 
 

@@ -2073,7 +2073,7 @@ function AdmissionWizardInner({
               <iframe
                 src={previewDoc.dataUrl}
                 title={previewDoc.title}
-                className="h-[65vh] w-full rounded-lg border border-border bg-white"
+                className="h-[65vh] w-full rounded-lg border border-border bg-white dark:bg-card"
               />
             )
           ) : (

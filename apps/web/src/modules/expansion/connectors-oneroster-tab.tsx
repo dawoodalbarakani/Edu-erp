@@ -1,20 +1,58 @@
 'use client';
 
 import * as React from 'react';
-import { Download, FileSpreadsheet, FileText, Fingerprint, KeyRound, MessageSquare, PlugZap, ShieldOff } from 'lucide-react';
+import {
+  Activity,
+  CheckCircle2,
+  Code2,
+  Copy,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Fingerprint,
+  KeyRound,
+  MessageSquare,
+  PauseCircle,
+  PlayCircle,
+  PlugZap,
+  RefreshCw,
+  Search,
+  Send,
+  ShieldCheck,
+  ShieldOff,
+  Webhook,
+} from 'lucide-react';
 import {
   buildMessageLogsCsv,
   buildPunchLogsCsv,
+  buildWebhookDeliveriesCsv,
+  buildWebhookPayloadEnvelope,
+  computeWebhookHealthSummary,
   matchesOneRosterFilter,
   parseOneRosterFilter,
   type ExpansionApiClient,
   type ExpansionBatchJob,
   type ExpansionMessageLog,
   type ExpansionPunchLog,
+  type ExpansionWebhookDelivery,
+  type WebhookDeliveryStatus,
+  type WebhookEndpointConfig,
+  type WebhookEventType,
 } from '@manara/domain';
-import { Button, Input, Label, NativeSelect, StatusText } from '@/components/ui/primitives';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Label,
+  NativeSelect,
+  StatusText,
+} from '@/components/ui/primitives';
+import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { downloadUtf8Csv, exportStructuredTablePdf } from './tabular-report-export';
+
+type SimulatedFailureHttpStatus = 429 | 500 | 502 | 503 | 504;
 
 interface ConnectorsOneRosterTabProps {
   language: 'ar' | 'en';
@@ -22,11 +60,24 @@ interface ConnectorsOneRosterTabProps {
   punchLogs: ExpansionPunchLog[];
   apiClients: ExpansionApiClient[];
   batchJobs: ExpansionBatchJob[];
+  webhookDeliveries?: ExpansionWebhookDelivery[];
+  webhookSubscriptions?: WebhookEndpointConfig[];
   onSendWhatsAppTest: (templateCode: string, recipientRef: string, bodyPreview: string) => void;
   onSimulatePunch: (deviceCode: string, externalUserCode: string, direction: 'check_in' | 'check_out') => void;
   onCreateClient: (name: string, scopes: string[]) => { clientId: string; clientSecret: string };
   onRevokeClient: (clientId: string) => void;
   onTriggerBatch: (dataset: ExpansionBatchJob['dataset'], format: 'csv' | 'json') => void;
+  onToggleWebhookSubscription?: (subscriptionId: string) => void;
+  onRetryWebhook?: (
+    deliveryId: string,
+    options?: { forceFail?: boolean; simulatedHttpStatus?: SimulatedFailureHttpStatus }
+  ) => void;
+  onRetryAllFailedWebhooks?: () => void;
+  onSimulateWebhookDispatch?: (params: {
+    eventType: WebhookEventType;
+    forceFail: boolean;
+    simulatedHttpStatus?: SimulatedFailureHttpStatus;
+  }) => void;
 }
 
 const ONEROSTER_SAMPLE: Record<string, Array<Record<string, unknown>>> = {
@@ -58,11 +109,17 @@ export function ConnectorsOneRosterTab({
   punchLogs,
   apiClients,
   batchJobs,
+  webhookDeliveries = [],
+  webhookSubscriptions = [],
   onSendWhatsAppTest,
   onSimulatePunch,
   onCreateClient,
   onRevokeClient,
   onTriggerBatch,
+  onToggleWebhookSubscription,
+  onRetryWebhook,
+  onRetryAllFailedWebhooks,
+  onSimulateWebhookDispatch,
 }: ConnectorsOneRosterTabProps) {
   const isAr = language === 'ar';
   const [waTemplate, setWaTemplate] = React.useState('attendance_absent_daily');
@@ -94,6 +151,48 @@ export function ConnectorsOneRosterTab({
   const [batchFormat, setBatchFormat] = React.useState<'csv' | 'json'>('csv');
   const [orResource, setOrResource] = React.useState<keyof typeof ONEROSTER_SAMPLE>('users');
   const [orFilter, setOrFilter] = React.useState("status='active'");
+  const [whFilter, setWhFilter] = React.useState<'all' | WebhookDeliveryStatus>('all');
+  const [whSearch, setWhSearch] = React.useState('');
+  const [whSimEvent, setWhSimEvent] = React.useState<WebhookEventType>('finance.invoice_posted');
+  const [whSimStatus, setWhSimStatus] = React.useState<SimulatedFailureHttpStatus>(503);
+  const [inspectedWebhookId, setInspectedWebhookId] = React.useState<string | null>(null);
+
+  const webhookHealth = React.useMemo(
+    () => computeWebhookHealthSummary(webhookDeliveries),
+    [webhookDeliveries]
+  );
+
+  const filteredWebhooks = React.useMemo(() => {
+    const q = whSearch.trim().toLowerCase();
+    return webhookDeliveries.filter((w) => {
+      if (whFilter !== 'all' && w.status !== whFilter) return false;
+      if (!q) return true;
+      return (
+        w.eventType.toLowerCase().includes(q) ||
+        w.endpointUrl.toLowerCase().includes(q) ||
+        w.payloadSummary.toLowerCase().includes(q) ||
+        (w.integrationName ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [webhookDeliveries, whFilter, whSearch]);
+
+  const inspectedWebhook = React.useMemo(
+    () => webhookDeliveries.find((w) => w.id === inspectedWebhookId) ?? null,
+    [webhookDeliveries, inspectedWebhookId]
+  );
+
+  const inspectedPayloadJson = React.useMemo(() => {
+    if (!inspectedWebhook) return null;
+    return (
+      inspectedWebhook.payloadJson ??
+      buildWebhookPayloadEnvelope({
+        deliveryId: inspectedWebhook.id,
+        eventType: inspectedWebhook.eventType,
+        summary: inspectedWebhook.payloadSummary,
+        timestampIso: inspectedWebhook.lastAttemptAt,
+      })
+    );
+  }, [inspectedWebhook]);
 
   const explorerResult = React.useMemo(() => {
     try {
@@ -466,6 +565,614 @@ export function ConnectorsOneRosterTab({
           </pre>
         )}
       </section>
+
+      {/* Row 4: Webhook Delivery Logs & Retry Simulator */}
+      <section className="rounded-lg border border-border bg-card p-5 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+              <Webhook className="h-4 w-4 text-primary" />
+              {isAr
+                ? 'سجل تسليم Webhooks ومحاكاة إعادة المحاولة للتكاملات الخارجية'
+                : 'External ERP Webhook Delivery Logs & Retry Simulator'}
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {isAr
+                ? 'إدارة نقاط نهاية التكامل الخارجية الموقعة بـ HMAC-SHA256، محاكاة الأعطال، ومراجعة سجل المحاولات التصاعدية.'
+                : 'Manage HMAC-SHA256 signed partner endpoints, simulate HTTP outages, inspect JSON payloads, and run exponential backoff retries.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {onRetryAllFailedWebhooks ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={webhookHealth.failed + webhookHealth.retrying === 0}
+                onClick={onRetryAllFailedWebhooks}
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>
+                  {isAr
+                    ? `إعادة إرسال المتعثرة (${webhookHealth.failed + webhookHealth.retrying})`
+                    : `Retry All Failed (${webhookHealth.failed + webhookHealth.retrying})`}
+                </span>
+              </Button>
+            ) : null}
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={filteredWebhooks.length === 0}
+              onClick={() => {
+                downloadUtf8Csv(
+                  `webhook-deliveries-${new Date().toISOString().slice(0, 10)}.csv`,
+                  buildWebhookDeliveriesCsv(filteredWebhooks, language)
+                );
+                toast.success(isAr ? 'تم تصدير سجل Webhooks (CSV).' : 'Exported webhook deliveries to CSV.');
+              }}
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>CSV</span>
+            </Button>
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={filteredWebhooks.length === 0}
+              onClick={() => {
+                exportStructuredTablePdf({
+                  filename: `webhook-deliveries-${new Date().toISOString().slice(0, 10)}.pdf`,
+                  language,
+                  orientation: isAr ? 'portrait' : 'landscape',
+                  titleAr: 'سجل تسليم أحداث Webhooks للتكاملات',
+                  titleEn: 'Manara ERP — Webhook Delivery & Retry Audit',
+                  subtitleAr: `نسبة النجاح: ${webhookHealth.successRatePct}% · متوسط الزمن: ${webhookHealth.avgLatencyMs}ms · الإجمالي: ${webhookHealth.total}`,
+                  subtitleEn: `Success rate: ${webhookHealth.successRatePct}% | Avg latency: ${webhookHealth.avgLatencyMs}ms | Total: ${webhookHealth.total}`,
+                  kpis: [
+                    { labelAr: 'الإجمالي', labelEn: 'Total', value: String(webhookHealth.total) },
+                    { labelAr: 'تم التسليم', labelEn: 'Delivered', value: String(webhookHealth.delivered) },
+                    { labelAr: 'متعثرة / إعادة', labelEn: 'Failed / Retrying', value: String(webhookHealth.failed + webhookHealth.retrying) },
+                    { labelAr: 'نسبة النجاح', labelEn: 'Success Rate', value: `${webhookHealth.successRatePct}%` },
+                  ],
+                  columns: [
+                    { labelAr: 'التكامل والحدث', labelEn: 'Integration / Event', widthWeight: 22 },
+                    { labelAr: 'نقطة النهاية', labelEn: 'Endpoint', widthWeight: 24 },
+                    { labelAr: 'الملخص', labelEn: 'Payload', widthWeight: 22 },
+                    { labelAr: 'HTTP', labelEn: 'HTTP', widthWeight: 8, align: 'end' },
+                    { labelAr: 'المحاولات', labelEn: 'Attempts', widthWeight: 10, align: 'end' },
+                    { labelAr: 'الحالة', labelEn: 'Status', widthWeight: 14 },
+                  ],
+                  rows: filteredWebhooks.map((w) => [
+                    w.integrationName ? `${w.integrationName} (${w.eventType})` : w.eventType,
+                    w.endpointUrl.replace(/^https?:\/\//, ''),
+                    w.payloadSummary,
+                    String(w.httpStatus),
+                    `${w.attemptCount}/${w.maxAttempts}`,
+                    w.status,
+                  ]),
+                });
+                toast.success(isAr ? 'تم تنزيل تقرير Webhooks (PDF).' : 'Downloaded webhook delivery report PDF.');
+              }}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>PDF</span>
+            </Button>
+          </div>
+        </div>
+
+        {/* External ERP Endpoint Subscriptions */}
+        {webhookSubscriptions.length > 0 ? (
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                <span>{isAr ? 'نقاط نهاية التكاملات الخارجية الموقّعة (HMAC-SHA256)' : 'Configured External ERP Webhook Endpoints'}</span>
+              </p>
+              <span dir="ltr" className="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground font-mono tabular-nums">
+                {webhookSubscriptions.filter((s) => s.active).length}/{webhookSubscriptions.length}{' '}
+                {isAr ? 'نشط' : 'active'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {webhookSubscriptions.map((sub) => (
+                <div
+                  key={sub.id}
+                  className={cn(
+                    'rounded-lg border p-3.5 transition-colors space-y-2',
+                    sub.active
+                      ? 'border-border bg-muted/20'
+                      : 'border-warning/40 bg-[var(--warning-surface)]/40'
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs font-semibold text-foreground truncate">{sub.integrationName}</p>
+                        <StatusText
+                          tone={sub.active ? 'success' : 'warning'}
+                          label={sub.active ? (isAr ? 'مفعّل' : 'Active') : isAr ? 'متوقف مؤقتاً' : 'Paused'}
+                        />
+                      </div>
+                      <p dir="ltr" className="mt-0.5 font-mono text-[11px] text-muted-foreground truncate">
+                        {sub.endpointUrl}
+                      </p>
+                    </div>
+                    {onToggleWebhookSubscription ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => onToggleWebhookSubscription(sub.id)}
+                      >
+                        {sub.active ? (
+                          <PauseCircle className="h-3.5 w-3.5 text-warning" />
+                        ) : (
+                          <PlayCircle className="h-3.5 w-3.5 text-success" />
+                        )}
+                        <span>{sub.active ? (isAr ? 'إيقاف' : 'Pause') : isAr ? 'تفعيل' : 'Resume'}</span>
+                      </Button>
+                    ) : null}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/60">
+                    <div className="flex flex-wrap items-center gap-1" dir="ltr">
+                      {sub.subscribedEvents.map((ev) => (
+                        <span
+                          key={ev}
+                          className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                        >
+                          {ev}
+                        </span>
+                      ))}
+                    </div>
+                    <span dir="ltr" className="font-mono text-[10px] text-muted-foreground">
+                      {sub.secretHint}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Configurable Dispatch & Failure Simulator Bar */}
+        {onSimulateWebhookDispatch ? (
+          <div className="rounded-lg border border-border bg-muted/30 p-3.5 flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <div>
+                <Label htmlFor="wh-sim-event" className="text-[11px]">
+                  {isAr ? 'الحدث الخارجي للاختبار' : 'Dispatch Event Type'}
+                </Label>
+                <NativeSelect
+                  id="wh-sim-event"
+                  aria-label={isAr ? 'نوع حدث الاختبار' : 'Webhook event type'}
+                  value={whSimEvent}
+                  onChange={(e) => setWhSimEvent(e.target.value as WebhookEventType)}
+                  className="mt-1 h-8 w-56 sm:w-60 font-mono text-xs"
+                >
+                  <option value="finance.invoice_posted">finance.invoice_posted</option>
+                  <option value="oneroster.batch_completed">oneroster.batch_completed</option>
+                  <option value="student.enrolled">student.enrolled</option>
+                  <option value="transport.boarding">transport.boarding</option>
+                  <option value="transport.delay">transport.delay</option>
+                  <option value="cover.assigned">cover.assigned</option>
+                  <option value="attendance.punch">attendance.punch</option>
+                  <option value="announcement.reminder">announcement.reminder</option>
+                  <option value="early_warning.triggered">early_warning.triggered</option>
+                  <option value="portal.excuse_submitted">portal.excuse_submitted</option>
+                  <option value="portal.excuse_reviewed">portal.excuse_reviewed</option>
+                </NativeSelect>
+              </div>
+
+              <div>
+                <Label htmlFor="wh-sim-status" className="text-[11px]">
+                  {isAr ? 'رمز العطل المحاكى' : 'Simulated Failure HTTP'}
+                </Label>
+                <NativeSelect
+                  id="wh-sim-status"
+                  aria-label={isAr ? 'رمز HTTP للفشل' : 'Simulated HTTP failure code'}
+                  value={String(whSimStatus)}
+                  onChange={(e) => setWhSimStatus(Number(e.target.value) as SimulatedFailureHttpStatus)}
+                  className="mt-1 h-8 w-52 sm:w-56 font-mono text-xs"
+                >
+                  <option value="503">503 Service Unavailable</option>
+                  <option value="502">502 Bad Gateway</option>
+                  <option value="429">429 Rate Limit</option>
+                  <option value="504">504 Gateway Timeout</option>
+                  <option value="500">500 Internal Error</option>
+                </NativeSelect>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onSimulateWebhookDispatch({
+                    eventType: whSimEvent,
+                    forceFail: false,
+                  })
+                }
+              >
+                <Send className="h-3.5 w-3.5 text-success" />
+                <span>{isAr ? 'إرسال اختبار 200' : 'Test 200 Dispatch'}</span>
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onSimulateWebhookDispatch({
+                    eventType: whSimEvent,
+                    forceFail: true,
+                    simulatedHttpStatus: whSimStatus,
+                  })
+                }
+              >
+                <Activity className="h-3.5 w-3.5 text-danger" />
+                <span>{isAr ? `محاكاة فشل (${whSimStatus})` : `Simulate Fail (${whSimStatus})`}</span>
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Webhook Health KPI Strip + Search & Status Filter */}
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">{isAr ? 'إجمالي الإرسالات' : 'Total Dispatches'}</p>
+              <p className="font-mono text-lg font-semibold tabular-nums text-foreground">{webhookHealth.total}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">{isAr ? 'مسلّمة بنجاح' : 'Delivered'}</p>
+              <p className="font-mono text-lg font-semibold tabular-nums text-success">{webhookHealth.delivered}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">{isAr ? 'فاشلة / قيد الإعادة' : 'Failed / Retrying'}</p>
+              <p
+                className={cn(
+                  'font-mono text-lg font-semibold tabular-nums',
+                  webhookHealth.failed + webhookHealth.retrying > 0 ? 'text-warning' : 'text-foreground'
+                )}
+              >
+                {webhookHealth.failed + webhookHealth.retrying}
+              </p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">{isAr ? 'نسبة التسليم' : 'Success Rate'}</p>
+              <p className="font-mono text-lg font-semibold tabular-nums text-foreground">{webhookHealth.successRatePct}%</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-3 py-2">
+              <p className="text-[11px] text-muted-foreground">{isAr ? 'متوسط الاستجابة' : 'Avg Latency'}</p>
+              <p dir="ltr" className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                {webhookHealth.avgLatencyMs}ms
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-sm">
+              <Search className="pointer-events-none absolute top-1/2 -translate-y-1/2 start-2.5 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                value={whSearch}
+                onChange={(e) => setWhSearch(e.target.value)}
+                placeholder={isAr ? 'بحث بالتكامل أو الحدث أو المسار...' : 'Search integration, event, or endpoint...'}
+                className="ps-8 h-8 text-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 rounded-lg bg-muted p-1" role="group" aria-label={isAr ? 'تصفية Webhooks' : 'Filter webhooks'}>
+              {(['all', 'delivered', 'failed', 'retrying'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setWhFilter(st)}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
+                    whFilter === st ? 'bg-card text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {st === 'all'
+                    ? isAr ? 'الكل' : 'All'
+                    : st === 'delivered'
+                      ? isAr ? 'مسلّمة' : 'Delivered'
+                      : st === 'failed'
+                        ? isAr ? 'فاشلة' : 'Failed'
+                        : isAr ? 'قيد الإعادة' : 'Retrying'}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Webhook Delivery Table */}
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[860px] text-xs">
+            <thead>
+              <tr className="border-b border-border bg-muted/40 text-muted-foreground">
+                <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'التكامل والحدث' : 'Integration & Event'}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'الحمولة / التفاصيل' : 'Payload Summary'}</th>
+                <th className="px-4 py-2.5 text-end font-medium">HTTP</th>
+                <th className="px-4 py-2.5 text-end font-medium">{isAr ? 'المحاولات' : 'Attempts'}</th>
+                <th className="px-4 py-2.5 text-start font-medium">{isAr ? 'الحالة' : 'Status'}</th>
+                <th className="px-4 py-2.5 text-end font-medium">{isAr ? 'إجراء' : 'Action'}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {filteredWebhooks.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    {isAr ? 'لا توجد سجلات مطابقة للتصفية الحالية.' : 'No webhook deliveries match the selected filter.'}
+                  </td>
+                </tr>
+              ) : (
+                filteredWebhooks.map((w) => (
+                  <tr key={w.id} className="hover:bg-muted/25 transition-colors">
+                    <td className="px-4 py-3">
+                      {w.integrationName ? (
+                        <p className="font-medium text-foreground">{w.integrationName}</p>
+                      ) : null}
+                      <p dir="ltr" className="font-mono font-semibold text-primary">
+                        {w.eventType}
+                      </p>
+                      <p dir="ltr" className="font-mono text-[11px] text-muted-foreground truncate max-w-[260px]">
+                        {w.endpointUrl}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="text-foreground">{w.payloadSummary}</p>
+                      {w.errorMessage ? (
+                        <p className="mt-0.5 text-[11px] text-danger">{w.errorMessage}</p>
+                      ) : null}
+                      {w.nextRetryAt ? (
+                        <p dir="ltr" className="mt-0.5 font-mono text-[11px] text-warning">
+                          Next retry: {w.nextRetryAt.replace('T', ' ').slice(0, 19)}
+                        </p>
+                      ) : !w.errorMessage ? (
+                        <p dir="ltr" className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                          {w.lastAttemptAt.replace('T', ' ').slice(0, 19)} · {w.latencyMs}ms
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-end font-mono tabular-nums text-foreground">
+                      <span dir="ltr">{w.httpStatus}</span>
+                    </td>
+                    <td className="px-4 py-3 text-end font-mono tabular-nums text-muted-foreground">
+                      <span dir="ltr">{w.attemptCount}/{w.maxAttempts}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusText
+                        tone={w.status === 'delivered' ? 'success' : w.status === 'retrying' ? 'warning' : 'danger'}
+                        label={
+                          w.status === 'delivered'
+                            ? isAr ? 'مسلّم' : 'Delivered'
+                            : w.status === 'retrying'
+                              ? isAr ? 'إعادة مجدولة' : 'Retrying'
+                              : isAr ? 'فشل' : 'Failed'
+                        }
+                      />
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setInspectedWebhookId(w.id)}
+                        >
+                          <Code2 className="h-3 w-3" />
+                          <span>{isAr ? 'فحص' : 'Inspect'}</span>
+                        </Button>
+                        {onRetryWebhook ? (
+                          <>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={w.status === 'delivered' ? 'outline' : 'default'}
+                              onClick={() => onRetryWebhook(w.id, { forceFail: false })}
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              <span>{isAr ? 'إعادة الآن' : 'Retry Now'}</span>
+                            </Button>
+                            {w.status === 'delivered' ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  onRetryWebhook(w.id, {
+                                    forceFail: true,
+                                    simulatedHttpStatus: whSimStatus,
+                                  })
+                                }
+                              >
+                                <span>{isAr ? 'محاكاة تعثر' : 'Force Fail'}</span>
+                              </Button>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Signed Payload & Retry Attempt Inspector Dialog */}
+      <Dialog
+        open={Boolean(inspectedWebhook)}
+        onOpenChange={(open) => {
+          if (!open) setInspectedWebhookId(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-2xl"
+          title={
+            inspectedWebhook
+              ? isAr
+                ? `فحص تسليم Webhook · ${inspectedWebhook.eventType}`
+                : `Webhook Payload & Attempt Inspector · ${inspectedWebhook.eventType}`
+              : ''
+          }
+          description={inspectedWebhook?.endpointUrl ?? ''}
+        >
+          {inspectedWebhook ? (
+            <div className="space-y-4 text-xs">
+              {/* Summary Badges */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 rounded-lg border border-border bg-muted/30 p-3">
+                <div className="col-span-2 sm:col-span-2 min-w-0">
+                  <p className="text-[11px] text-muted-foreground">{isAr ? 'التكامل' : 'Integration'}</p>
+                  <p className="font-medium text-foreground">
+                    {inspectedWebhook.integrationName ?? 'External ERP'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">HTTP</p>
+                  <p dir="ltr" className="font-mono font-semibold text-foreground tabular-nums">
+                    {inspectedWebhook.httpStatus}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">{isAr ? 'المحاولات' : 'Attempts'}</p>
+                  <p dir="ltr" className="font-mono font-semibold text-foreground tabular-nums">
+                    {inspectedWebhook.attemptCount}/{inspectedWebhook.maxAttempts}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">{isAr ? 'زمن الاستجابة' : 'Latency'}</p>
+                  <p dir="ltr" className="font-mono font-semibold text-foreground tabular-nums">
+                    {inspectedWebhook.latencyMs}ms
+                  </p>
+                </div>
+              </div>
+
+              {/* HMAC Signature Header */}
+              <div className="rounded-lg border border-border bg-muted/20 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">
+                    {isAr ? 'توقيع الأمان (X-Manara-Signature)' : 'Security Signature (X-Manara-Signature)'}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const sig = inspectedWebhook.signatureHeader ?? 'sha256=sandbox_verified';
+                      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                        void navigator.clipboard.writeText(sig);
+                      }
+                      toast.success(isAr ? 'تم نسخ التوقيع الرقمي.' : 'Copied HMAC signature.');
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                    <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                  </Button>
+                </div>
+                <p dir="ltr" className="font-mono text-[11px] break-all text-muted-foreground">
+                  {inspectedWebhook.signatureHeader ?? 'sha256=9c441e82b5012a43c90e64e2f4b180e7'}
+                </p>
+              </div>
+
+              {/* JSON Envelope */}
+              <div className="space-y-1.5">
+                <p className="font-medium text-foreground">
+                  {isAr ? 'محتوى الحمولة المرسلة (Signed JSON Envelope)' : 'Signed JSON Payload Envelope'}
+                </p>
+                <pre
+                  dir="ltr"
+                  className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/50 p-3 font-mono text-[11px] text-foreground"
+                >
+                  {JSON.stringify(inspectedPayloadJson, null, 2)}
+                </pre>
+              </div>
+
+              {/* Retry Attempt Timeline */}
+              <div className="space-y-2">
+                <p className="font-medium text-foreground">
+                  {isAr ? 'سجل المحاولات التصاعدي (Exponential Backoff)' : 'Delivery & Exponential Backoff Timeline'}
+                </p>
+                <div className="divide-y divide-border rounded-lg border border-border max-h-48 overflow-y-auto">
+                  {(inspectedWebhook.attemptHistory && inspectedWebhook.attemptHistory.length > 0
+                    ? inspectedWebhook.attemptHistory
+                    : [
+                        {
+                          attempt: inspectedWebhook.attemptCount,
+                          httpStatus: inspectedWebhook.httpStatus,
+                          status: inspectedWebhook.status,
+                          latencyMs: inspectedWebhook.latencyMs,
+                          timestamp: inspectedWebhook.lastAttemptAt,
+                          note: inspectedWebhook.errorMessage ?? `HTTP ${inspectedWebhook.httpStatus}`,
+                        },
+                      ]
+                  ).map((entry) => (
+                    <div key={`${entry.attempt}-${entry.timestamp}`} className="flex items-start justify-between gap-3 px-3 py-2.5">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span dir="ltr" className="font-mono font-semibold text-foreground">
+                            #{entry.attempt} · HTTP {entry.httpStatus}
+                          </span>
+                          <StatusText
+                            tone={entry.status === 'delivered' ? 'success' : entry.status === 'retrying' ? 'warning' : 'danger'}
+                            label={
+                              entry.status === 'delivered'
+                                ? isAr ? 'مسلّم' : 'Delivered'
+                                : entry.status === 'retrying'
+                                  ? isAr ? 'إعادة مجدولة' : 'Retrying'
+                                  : isAr ? 'فشل' : 'Failed'
+                            }
+                          />
+                        </div>
+                        <p className="text-muted-foreground">{entry.note}</p>
+                      </div>
+                      <div className="text-end shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums" dir="ltr">
+                        <p>{entry.latencyMs}ms</p>
+                        <p>{entry.timestamp.replace('T', ' ').slice(0, 19)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Inspector Actions */}
+              {onRetryWebhook ? (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      onRetryWebhook(inspectedWebhook.id, {
+                        forceFail: true,
+                        simulatedHttpStatus: whSimStatus,
+                      })
+                    }
+                  >
+                    <Activity className="h-3.5 w-3.5 text-danger" />
+                    <span>{isAr ? `محاكاة فشل (${whSimStatus})` : `Simulate Failure (${whSimStatus})`}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => onRetryWebhook(inspectedWebhook.id, { forceFail: false })}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>{isAr ? 'إعادة التسليم الآن (200)' : 'Retry Delivery Now (200)'}</span>
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

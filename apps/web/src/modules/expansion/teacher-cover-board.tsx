@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import {
+  BellRing,
   CalendarClock,
   CheckCircle2,
   FileSpreadsheet,
@@ -10,7 +11,9 @@ import {
   List,
   MessageSquare,
   RotateCcw,
+  Save,
   Sparkles,
+  StickyNote,
   UserMinus,
   UserPlus,
   Users,
@@ -69,6 +72,8 @@ export interface TeacherCoverBoardProps {
   language: 'ar' | 'en';
   serviceDate?: string;
   dayOfWeek?: string;
+  availableDates?: Array<{ date: string; day: string; labelAr: string; labelEn: string }>;
+  onChangeServiceDate?: (date: string) => void;
   coverSlots: ExpansionCoverSlot[];
   teachers: SubstituteCandidateInput[];
   teacherSchedules: TeacherTimetableSlot[];
@@ -88,6 +93,8 @@ export interface TeacherCoverBoardProps {
   onUnassignCover: (slotId: string) => void;
   onCompleteCover: (slotId: string) => void;
   onNotifySubstitute: (slotId: string) => void;
+  onNotifyAllAssigned?: (serviceDate: string) => void;
+  onUpdateCoverNotes?: (slotId: string, notes: string) => void;
   onReportAbsence: (payload: {
     teacherId: string;
     reason: AbsenceReason;
@@ -100,6 +107,8 @@ export function TeacherCoverBoard({
   language,
   serviceDate = '2026-12-22',
   dayOfWeek = 'Tue',
+  availableDates,
+  onChangeServiceDate,
   coverSlots,
   teachers,
   teacherSchedules,
@@ -109,6 +118,8 @@ export function TeacherCoverBoard({
   onUnassignCover,
   onCompleteCover,
   onNotifySubstitute,
+  onNotifyAllAssigned,
+  onUpdateCoverNotes,
   onReportAbsence,
 }: TeacherCoverBoardProps) {
   const isAr = language === 'ar';
@@ -117,6 +128,7 @@ export function TeacherCoverBoard({
   const [absenceFilterTeacherId, setAbsenceFilterTeacherId] = React.useState<string>('all');
   const [sameBranchOnly, setSameBranchOnly] = React.useState<boolean>(false);
   const [activeSlotId, setActiveSlotId] = React.useState<string | null>(null);
+  const [notesDrafts, setNotesDrafts] = React.useState<Record<string, string>>({});
   const [showExcluded, setShowExcluded] = React.useState<boolean>(false);
   const [reportOpen, setReportOpen] = React.useState<boolean>(false);
   const [reportTeacherId, setReportTeacherId] = React.useState<string>('');
@@ -328,12 +340,40 @@ export function TeacherCoverBoard({
               <CalendarClock className="h-4 w-4 text-primary" />
               {isAr ? 'لوحة التغطية والبدلاء للغياب اليومي' : 'Daily Absence & Timetable Cover Board'}
             </h3>
-            <span
-              dir="ltr"
-              className="rounded border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
-            >
-              {dayOfWeek} · {serviceDate}
-            </span>
+            {availableDates && availableDates.length > 0 && onChangeServiceDate ? (
+              <div
+                className="flex items-center gap-1 rounded-lg bg-muted p-0.5"
+                role="group"
+                aria-label={isAr ? 'اختيار يوم الجدول' : 'Service date selector'}
+              >
+                {availableDates.map((d) => (
+                  <button
+                    key={d.date}
+                    type="button"
+                    onClick={() => {
+                      onChangeServiceDate(d.date);
+                      setActiveSlotId(null);
+                      setAbsenceFilterTeacherId('all');
+                    }}
+                    className={cn(
+                      'rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
+                      serviceDate === d.date
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {isAr ? d.labelAr : d.labelEn}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span
+                dir="ltr"
+                className="rounded border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
+              >
+                {dayOfWeek} · {serviceDate}
+              </span>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             {isAr
@@ -355,6 +395,21 @@ export function TeacherCoverBoard({
                 : `Auto-Assign All (${summary.openCount})`}
             </span>
           </Button>
+          {onNotifyAllAssigned ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={summary.assignedCount === 0}
+              onClick={() => onNotifyAllAssigned(serviceDate)}
+            >
+              <BellRing className="h-3.5 w-3.5" />
+              <span>
+                {isAr
+                  ? `إشعار المعينين (${summary.assignedCount})`
+                  : `Notify Assigned (${summary.assignedCount})`}
+              </span>
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="outline"
@@ -664,6 +719,15 @@ export function TeacherCoverBoard({
                                 {slot.sectionLabel}
                                 {slot.roomLabel ? ` · ${slot.roomLabel}` : ''}
                               </p>
+                              {slot.handoverNotes ? (
+                                <p
+                                  title={slot.handoverNotes}
+                                  className="mt-1 inline-flex max-w-full items-center gap-1 text-[10px] text-primary/90 truncate"
+                                >
+                                  <StickyNote className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">{slot.handoverNotes}</span>
+                                </p>
+                              ) : null}
                             </button>
 
                             <div className="mt-2 space-y-1.5 border-t border-border/50 pt-1.5">
@@ -772,6 +836,12 @@ export function TeacherCoverBoard({
                         {slot.sectionLabel}
                         {slot.roomLabel ? ` · ${slot.roomLabel}` : ''}
                       </p>
+                      {slot.handoverNotes ? (
+                        <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-primary/90">
+                          <StickyNote className="h-3 w-3 shrink-0" />
+                          <span>{slot.handoverNotes}</span>
+                        </p>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-foreground">
                       {isAr ? slot.absentTeacherAr : slot.absentTeacherEn}
@@ -1031,6 +1101,43 @@ export function TeacherCoverBoard({
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
                       <span>{isAr ? 'إلغاء التغطية' : 'Reopen Slot'}</span>
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {onUpdateCoverNotes ? (
+                <div className="rounded-lg border border-border bg-card p-3.5 space-y-2">
+                  <Label htmlFor="cover-handover-notes" className="text-xs flex items-center gap-1.5">
+                    <StickyNote className="h-3.5 w-3.5 text-primary" />
+                    <span>{isAr ? 'ملاحظات تسليم الدرس والأنشطة' : 'Lesson Handover Notes'}</span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="cover-handover-notes"
+                      value={notesDrafts[activeSlot.id] ?? activeSlot.handoverNotes ?? ''}
+                      onChange={(e) =>
+                        setNotesDrafts((prev) => ({ ...prev, [activeSlot.id]: e.target.value }))
+                      }
+                      placeholder={
+                        isAr
+                          ? 'مثال: صفحة 64 كتاب النشاط + أوراق العمل على المكتب'
+                          : 'e.g. Worksheet stack on desk; complete Ch.4 review'
+                      }
+                      className="text-xs"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        onUpdateCoverNotes(
+                          activeSlot.id,
+                          (notesDrafts[activeSlot.id] ?? activeSlot.handoverNotes ?? '').trim()
+                        )
+                      }
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      <span>{isAr ? 'حفظ' : 'Save'}</span>
                     </Button>
                   </div>
                 </div>

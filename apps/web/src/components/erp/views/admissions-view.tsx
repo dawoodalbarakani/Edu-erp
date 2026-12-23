@@ -492,6 +492,8 @@ export function AdmissionsView() {
         hideSearchInput
         onRowClick={(r) => openReview(r, 'overview')}
         exportFilename="manara-admissions"
+        pdfTitleAr="سجل طلبات القبول والتسجيل"
+        pdfTitleEn="Manara School ERP — Admissions Pipeline"
         toolbarRight={
           stageFilter !== 'all' ? (
             <Button variant="ghost" size="sm" onClick={() => setStageFilter('all')}>

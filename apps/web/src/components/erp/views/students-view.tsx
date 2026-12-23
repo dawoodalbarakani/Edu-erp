@@ -318,6 +318,8 @@ export function StudentsView() {
           hideSearchInput
           onRowClick={(r) => openStudent360(r.id)}
           exportFilename="manara-students"
+          pdfTitleAr="سجل الطلاب الشامل"
+          pdfTitleEn="Manara School ERP — Student Directory"
         />
       </ListReportFloorplan>
 

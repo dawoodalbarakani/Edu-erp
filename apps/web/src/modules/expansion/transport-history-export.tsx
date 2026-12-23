@@ -30,6 +30,7 @@ const EVENT_LABELS: Record<DriverStatusEvent['eventType'], { ar: string; en: str
   student_boarded: { ar: 'صعود طالب', en: 'Boarded', tone: 'success' },
   student_dropped: { ar: 'نزول طالب', en: 'Dropped', tone: 'success' },
   student_no_show: { ar: 'غياب طالب', en: 'No-show', tone: 'warning' },
+  delay_alert: { ar: 'تنبيه تأخير', en: 'Delay Alert', tone: 'warning' },
 };
 
 export function TransportHistoryExport({

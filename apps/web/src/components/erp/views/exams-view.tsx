@@ -1,10 +1,12 @@
 'use client';
 
 import * as React from 'react';
-import { Pencil, Plus, Printer, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, FileText, Pencil, Plus, Printer, Trash2 } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
-import { calculateGradeTotal, calculateLetterGrade, calculateWeightedGpa, filterByBranch, formatNumber } from '@/lib/erp/domain';
+import { buildCsvExport, calculateGradeTotal, calculateLetterGrade, calculateWeightedGpa, filterByBranch, formatNumber } from '@/lib/erp/domain';
+import { downloadUtf8Csv, exportStructuredTablePdf } from '@/lib/tabular-report-export';
 import type { ExamScheduleItem } from '@/lib/erp/types';
+import { toast } from 'sonner';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 import { ControlRoomTab } from '@/modules/smart-school/control-room-tab';
@@ -65,18 +67,103 @@ export function ExamsView() {
     });
   };
 
+  const handleExportGradesCsv = () => {
+    const headers = [
+      t.students.name,
+      language === 'ar' ? 'المقرر' : 'Subject',
+      t.exams.midterm,
+      t.exams.coursework,
+      t.exams.finalExam,
+      t.exams.totalScore,
+      t.exams.gradeLetter,
+    ];
+    const csv = buildCsvExport(
+      headers,
+      scopedGrades.map((g) => {
+        const total = calculateGradeTotal(g);
+        const letter = calculateLetterGrade(total);
+        return [
+          studentName(g.studentId),
+          language === 'ar' ? g.subjectAr : g.subjectEn,
+          g.midterm,
+          g.coursework,
+          g.finalExam,
+          total,
+          letter.letter,
+        ];
+      })
+    );
+    downloadUtf8Csv(`exam-gradebook-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+    toast.success(
+      language === 'ar'
+        ? `تم تصدير سجل الدرجات (${scopedGrades.length}).`
+        : `Exported gradebook (${scopedGrades.length} entries) to CSV.`
+    );
+  };
+
+  const handleExportGradesPdf = () => {
+    const avgScore =
+      scopedGrades.length === 0
+        ? 0
+        : Math.round(
+            scopedGrades.reduce((sum, g) => sum + calculateGradeTotal(g), 0) / scopedGrades.length
+          );
+    const filename = exportStructuredTablePdf({
+      filename: `exam-gradebook-${new Date().toISOString().slice(0, 10)}.pdf`,
+      language,
+      orientation: language === 'ar' ? 'portrait' : 'landscape',
+      titleAr: 'سجل نتائج الاختبارات والمقررات',
+      titleEn: 'Manara School ERP — Examination Gradebook Report',
+      subtitleAr: `العام الدراسي: ${organization.academicYear} · متوسط الدرجات: ${avgScore}`,
+      subtitleEn: `Academic Year: ${organization.academicYear} | Mean Score: ${avgScore}`,
+      columns: [
+        { labelAr: 'الطالب', labelEn: 'Student', widthWeight: 25 },
+        { labelAr: 'المقرر', labelEn: 'Subject', widthWeight: 22 },
+        { labelAr: 'نصفي', labelEn: 'Midterm', widthWeight: 10, align: 'end' },
+        { labelAr: 'أعمال', labelEn: 'Coursework', widthWeight: 10, align: 'end' },
+        { labelAr: 'نهائي', labelEn: 'Final', widthWeight: 10, align: 'end' },
+        { labelAr: 'المجموع', labelEn: 'Total', widthWeight: 11, align: 'end' },
+        { labelAr: 'التقدير', labelEn: 'Grade', widthWeight: 12 },
+      ],
+      rows: scopedGrades.map((g) => {
+        const total = calculateGradeTotal(g);
+        const letter = calculateLetterGrade(total);
+        return [
+          studentName(g.studentId),
+          language === 'ar' ? g.subjectAr : g.subjectEn,
+          String(g.midterm),
+          String(g.coursework),
+          String(g.finalExam),
+          total.toFixed(1),
+          letter.letter,
+        ];
+      }),
+    });
+    toast.success(language === 'ar' ? `تم تنزيل التقرير: ${filename}` : `Downloaded PDF report: ${filename}`);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <PageHeader title={t.exams.title} subtitle={t.exams.subtitle} />
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => setActiveSection('analytics_grades')}
-          className="cursor-pointer shrink-0"
-        >
-          <span>{language === 'ar' ? 'لوحة التحليلات المرئية (ALP)' : 'Visual Analytics (ALP)'}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button variant="outline" size="sm" onClick={handleExportGradesCsv} disabled={scopedGrades.length === 0}>
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>CSV</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={handleExportGradesPdf} disabled={scopedGrades.length === 0}>
+            <FileText className="h-3.5 w-3.5" />
+            <span>PDF</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setActiveSection('analytics_grades')}
+            className="cursor-pointer"
+          >
+            <span>{language === 'ar' ? 'لوحة التحليلات المرئية (ALP)' : 'Visual Analytics (ALP)'}</span>
+          </Button>
+        </div>
       </div>
       <Tabs defaultValue="scores">
         <TabsList className="no-print">

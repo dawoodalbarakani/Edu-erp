@@ -431,7 +431,7 @@ export function LiveBusMap({
                   x={xy.x}
                   y={xy.y}
                   textAnchor="middle"
-                  className="fill-slate-400/75 dark:fill-slate-500/65 text-[10px] font-semibold tracking-wider pointer-events-none"
+                  className="fill-slate-400/75 dark:fill-slate-400/75 text-[10px] font-semibold tracking-wider pointer-events-none"
                 >
                   {isAr ? d.ar : d.en}
                 </text>
@@ -448,7 +448,7 @@ export function LiveBusMap({
                   strokeOpacity="0.88"
                   strokeWidth={idx === 0 || idx === 1 ? 10 : 6}
                   strokeLinecap="round"
-                  className="dark:stroke-slate-700/60"
+                  className="dark:stroke-slate-700/80"
                 />
                 <path
                   d={d}
@@ -457,7 +457,7 @@ export function LiveBusMap({
                   strokeOpacity="0.55"
                   strokeWidth="1"
                   strokeDasharray={idx === 0 ? '8 8' : undefined}
-                  className="dark:stroke-slate-600/50"
+                  className="dark:stroke-slate-500/60"
                 />
               </g>
             ))}
@@ -562,7 +562,8 @@ export function LiveBusMap({
                         ) : null}
                         <circle
                           r={isSelected ? 6 : 4.5}
-                          fill={isPassed ? '#16a34a' : '#ffffff'}
+                          fill={isPassed ? '#16a34a' : undefined}
+                          className={isPassed ? undefined : 'fill-white dark:fill-slate-900'}
                           stroke={isPassed ? '#15803d' : strokeColor}
                           strokeWidth={isSelected ? 2.2 : 1.6}
                         />
@@ -592,8 +593,8 @@ export function LiveBusMap({
                 height="16"
                 rx="4"
                 fill="#0a4da2"
-                stroke="#ffffff"
                 strokeWidth="2"
+                className="stroke-white dark:stroke-slate-900"
               />
               <text
                 y="21"
@@ -692,6 +693,8 @@ export function LiveBusMap({
                       rx="8.5"
                       fill="#0f172a"
                       fillOpacity={isSelected ? '0.92' : '0.78'}
+                      stroke="rgba(255,255,255,0.22)"
+                      strokeWidth="0.8"
                     />
                     <text
                       y="3"

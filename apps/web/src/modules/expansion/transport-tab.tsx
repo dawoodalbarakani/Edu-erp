@@ -3,7 +3,9 @@
 import * as React from 'react';
 import {
   Activity,
+  AlertTriangle,
   Bus,
+  CheckCheck,
   Clock,
   Crosshair,
   Download,
@@ -28,7 +30,15 @@ import {
   type TripPingRecord,
   type TripStatus,
 } from '@manara/domain';
-import { Button, Input, Label, StatusText } from '@/components/ui/primitives';
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  Label,
+  NativeSelect,
+  StatusText,
+} from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
 import { LiveBusMap } from './live-bus-map';
 import { TransportHistoryExport } from './transport-history-export';
@@ -49,6 +59,8 @@ interface TransportTabProps {
     options?: { silent?: boolean; heading?: number }
   ) => void;
   onUpdateBoarding: (tripId: string, studentId: string, status: BoardingStatus) => void;
+  onBulkStopBoarding?: (tripId: string, stopSeq: number, status: BoardingStatus) => void;
+  onSendDelayAlert?: (tripId: string, delayMinutes: number, reason: string) => void;
 }
 
 const STATUS_TONE: Record<TripStatus, 'neutral' | 'success' | 'primary' | 'danger'> = {
@@ -84,6 +96,7 @@ const FEED_EVENT_META: Record<
   student_boarded: { ar: 'صعود', en: 'Boarded', dot: 'bg-success' },
   student_dropped: { ar: 'نزول', en: 'Dropped', dot: 'bg-success' },
   student_no_show: { ar: 'غياب', en: 'No-show', dot: 'bg-warning' },
+  delay_alert: { ar: 'تنبيه تأخير', en: 'Delay Alert', dot: 'bg-warning' },
 };
 
 type TransportSubView = 'live' | 'stops' | 'boarding' | 'history';
@@ -97,6 +110,8 @@ export function TransportTab({
   onTransitionStatus,
   onSendPing,
   onUpdateBoarding,
+  onBulkStopBoarding,
+  onSendDelayAlert,
 }: TransportTabProps) {
   const isAr = language === 'ar';
   const [selectedTripId, setSelectedTripId] = React.useState<string>(trips[0]?.id ?? '');
@@ -105,6 +120,10 @@ export function TransportTab({
   const [feedScope, setFeedScope] = React.useState<'all' | 'selected'>('all');
   const [isSimulating, setIsSimulating] = React.useState<boolean>(false);
   const [speedDrafts, setSpeedDrafts] = React.useState<Record<string, string>>({});
+  const [boardingStopFilter, setBoardingStopFilter] = React.useState<'all' | number>('all');
+  const [delayDialogOpen, setDelayDialogOpen] = React.useState<boolean>(false);
+  const [delayMinutes, setDelayMinutes] = React.useState<number>(15);
+  const [delayReason, setDelayReason] = React.useState<string>('');
 
   const tripsRef = React.useRef(trips);
   const onSendPingRef = React.useRef(onSendPing);
@@ -254,6 +273,22 @@ export function TransportTab({
                 : isAr ? 'تشغيل البث المباشر' : 'Start Live GPS'}
             </span>
           </Button>
+          {onSendDelayAlert ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={selectedTrip.status === 'completed' || selectedTrip.status === 'cancelled'}
+              onClick={() => {
+                setDelayMinutes(15);
+                setDelayReason('');
+                setDelayDialogOpen(true);
+              }}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 text-warning" />
+              <span>{isAr ? 'تنبيه تأخير' : 'Delay Alert'}</span>
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"
@@ -325,6 +360,7 @@ export function TransportTab({
               onClick={() => {
                 setSelectedTripId(trip.id);
                 setSelectedStopId(null);
+                setBoardingStopFilter('all');
               }}
               className={cn(
                 'rounded-lg border p-3 text-start transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
@@ -752,28 +788,101 @@ export function TransportTab({
         </section>
       ) : subView === 'boarding' ? (
         <section className="rounded-lg border border-border bg-card p-5 shadow-[var(--shadow-surface)]">
-          <div className="border-b border-border pb-4">
-            <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-primary" />
-              {isAr ? `كشف صعود ونزول الطلاب — ${selectedTrip.routeCode}` : `Student Boarding Roster — ${selectedTrip.routeCode}`}
-            </h4>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {isAr
-                ? 'تغيير حالة الطالب يُرسل إشعار واتساب تلقائياً لولي الأمر ويسجل الحدث في موجز السائق.'
-                : 'Boarding updates notify guardians via the sandbox WhatsApp adapter and log to the driver status feed.'}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <h4 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <UserCheck className="h-4 w-4 text-primary" />
+                {isAr ? `كشف صعود ونزول الطلاب — ${selectedTrip.routeCode}` : `Student Boarding Roster — ${selectedTrip.routeCode}`}
+              </h4>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {isAr
+                  ? 'تغيير حالة الطالب يُرسل إشعار واتساب تلقائياً لولي الأمر ويسجل الحدث في موجز السائق.'
+                  : 'Boarding updates notify guardians via the sandbox WhatsApp adapter and log to the driver status feed.'}
+              </p>
+            </div>
+            {(() => {
+              const targetSeq =
+                boardingStopFilter !== 'all'
+                  ? boardingStopFilter
+                  : nextStop?.sequence ?? selectedTrip.stops[0]?.sequence ?? 1;
+              return onBulkStopBoarding ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onBulkStopBoarding(selectedTrip.id, targetSeq, 'boarded')}
+                  >
+                    <CheckCheck className="h-3.5 w-3.5 text-success" />
+                    <span>
+                      {isAr ? `صعود محطة #${targetSeq}` : `Board Stop #${targetSeq}`}
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onBulkStopBoarding(selectedTrip.id, targetSeq, 'dropped')}
+                  >
+                    <CheckCheck className="h-3.5 w-3.5 text-primary" />
+                    <span>
+                      {isAr ? `نزول محطة #${targetSeq}` : `Drop Stop #${targetSeq}`}
+                    </span>
+                  </Button>
+                </div>
+              ) : null;
+            })()}
           </div>
-          <div className="mt-3 divide-y divide-border">
-            {selectedTrip.boarding.map((student) => (
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 pb-2">
+            <button
+              type="button"
+              onClick={() => setBoardingStopFilter('all')}
+              className={cn(
+                'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+                boardingStopFilter === 'all'
+                  ? 'border-primary bg-accent text-foreground'
+                  : 'border-border bg-card text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {isAr ? `جميع المحطات (${selectedTrip.boarding.length})` : `All Stops (${selectedTrip.boarding.length})`}
+            </button>
+            {selectedTrip.stops.map((stop) => {
+              const stopCount = selectedTrip.boarding.filter((b) => b.stopSeq === stop.sequence).length;
+              if (stopCount === 0) return null;
+              return (
+                <button
+                  key={stop.id}
+                  type="button"
+                  onClick={() => setBoardingStopFilter(stop.sequence)}
+                  className={cn(
+                    'rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+                    boardingStopFilter === stop.sequence
+                      ? 'border-primary bg-accent text-foreground'
+                      : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <span dir="ltr" className="font-mono">#{stop.sequence}</span>{' '}
+                  <span>{isAr ? stop.nameAr : stop.nameEn}</span>{' '}
+                  <span className="font-mono text-muted-foreground">({stopCount})</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-1 divide-y divide-border">
+            {selectedTrip.boarding
+              .filter((s) => boardingStopFilter === 'all' || s.stopSeq === boardingStopFilter)
+              .map((student) => (
               <div key={student.studentId} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-foreground">
                     {isAr ? student.studentNameAr : student.studentNameEn}
                   </p>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {isAr ? `المحطة ${student.stopSeq}` : `Stop #${student.stopSeq}`}
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                    <span>{isAr ? `المحطة ${student.stopSeq}` : `Stop #${student.stopSeq}`}</span>
                     {student.updatedAt ? (
-                      <span dir="ltr" className="ms-2 font-mono">
+                      <span dir="ltr" className="font-mono">
                         · {student.updatedAt.slice(11, 16)}
                       </span>
                     ) : null}
@@ -816,6 +925,68 @@ export function TransportTab({
           events={driverEvents}
         />
       )}
+
+      {/* Delay Alert Broadcast Dialog */}
+      {onSendDelayAlert ? (
+        <Dialog open={delayDialogOpen} onOpenChange={setDelayDialogOpen}>
+          <DialogContent
+            className="max-w-md"
+            title={
+              isAr
+                ? `بث تنبيه تأخير — ${selectedTrip.routeCode}`
+                : `Broadcast Route Delay — ${selectedTrip.routeCode}`
+            }
+            description={
+              isAr
+                ? `سيصل التنبيه لـ ${selectedTrip.boarding.length} ولي أمر عبر بوابة واتساب وسجل الرحلات.`
+                : `Notifies ${selectedTrip.boarding.length} guardian(s) on this route via WhatsApp sandbox and webhook feed.`
+            }
+          >
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="delay-mins">{isAr ? 'مدة التأخير المتوقعة' : 'Estimated Delay'}</Label>
+                <NativeSelect
+                  id="delay-mins"
+                  value={String(delayMinutes)}
+                  onChange={(e) => setDelayMinutes(Number(e.target.value))}
+                  className="mt-1"
+                >
+                  <option value="10">{isAr ? '10 دقائق' : '10 minutes'}</option>
+                  <option value="15">{isAr ? '15 دقيقة' : '15 minutes'}</option>
+                  <option value="20">{isAr ? '20 دقيقة' : '20 minutes'}</option>
+                  <option value="30">{isAr ? '30 دقيقة' : '30 minutes'}</option>
+                </NativeSelect>
+              </div>
+              <div>
+                <Label htmlFor="delay-reason">{isAr ? 'سبب التأخير' : 'Delay Reason'}</Label>
+                <Input
+                  id="delay-reason"
+                  value={delayReason}
+                  onChange={(e) => setDelayReason(e.target.value)}
+                  placeholder={
+                    isAr ? 'مثال: ازدحام مروري على طريق الملك فهد' : 'e.g. Heavy traffic near King Fahad Rd junction'
+                  }
+                  className="mt-1"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setDelayDialogOpen(false)}>
+                  {isAr ? 'إلغاء' : 'Cancel'}
+                </Button>
+                <Button
+                  onClick={() => {
+                    onSendDelayAlert(selectedTrip.id, delayMinutes, delayReason);
+                    setDelayDialogOpen(false);
+                  }}
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                  <span>{isAr ? 'إرسال التنبيه الآن' : 'Dispatch Alert'}</span>
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

@@ -50,13 +50,17 @@ import {
 } from '../../common/guards/auth.guards';
 import {
   type MessagingProviderPort,
+  PortalWorkspaceBroker,
   TripStreamBroker,
+  WebhookDeliveryBroker,
   hashSecret,
   verifyWebhookHmac,
 } from './provider-ports';
 
 export const MESSAGING_PORT = Symbol('MESSAGING_PORT');
 export const TRIP_STREAM_BROKER = Symbol('TRIP_STREAM_BROKER');
+export const WEBHOOK_DELIVERY_BROKER = Symbol('WEBHOOK_DELIVERY_BROKER');
+export const PORTAL_WORKSPACE_BROKER = Symbol('PORTAL_WORKSPACE_BROKER');
 
 type AuthedRequest = { user: VerifiedRequestUser; activeBranchId?: string };
 
@@ -156,13 +160,74 @@ const ConvertScoreSchema = z.object({
   frameworkCode: z.enum(['national_sa', 'ib_dp', 'ib_myp', 'cambridge_igcse', 'cambridge_alevel', 'us_gpa']),
 });
 
+const WebhookEventEnum = z.enum([
+  'transport.boarding',
+  'transport.delay',
+  'cover.assigned',
+  'attendance.punch',
+  'announcement.reminder',
+  'early_warning.triggered',
+  'finance.invoice_posted',
+  'oneroster.batch_completed',
+  'student.enrolled',
+  'portal.excuse_submitted',
+  'portal.excuse_reviewed',
+]);
+
+const PortalExcuseSchema = z.object({
+  studentId: z.string().min(1).max(120),
+  studentNameEn: z.string().min(1).max(200),
+  studentNameAr: z.string().min(1).max(200),
+  guardianId: z.string().max(120).optional().nullable(),
+  guardianNameEn: z.string().max(200).optional().nullable(),
+  guardianNameAr: z.string().max(200).optional().nullable(),
+  type: z.enum(['medical', 'family_emergency', 'official_event', 'early_pickup']),
+  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  pickupTime: z.string().max(16).optional().nullable(),
+  reason: z.string().min(3).max(600),
+});
+
+const ReviewPortalExcuseSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  reviewerNote: z.string().max(400).optional(),
+});
+
+const PortalPaymentEventSchema = z.object({
+  invoiceNo: z.string().min(1).max(80),
+  studentNameEn: z.string().min(1).max(200),
+  amount: z.number().positive(),
+  currency: z.string().min(1).max(12).default('SAR'),
+  method: z.string().min(1).max(40),
+  guardianPhone: z.string().max(40).optional(),
+});
+
+const SimulateWebhookSchema = z.object({
+  eventType: WebhookEventEnum,
+  endpointUrl: z.string().url().optional(),
+  integrationName: z.string().min(2).max(120).optional(),
+  summary: z.string().min(2).max(500).optional(),
+  forceFail: z.boolean().default(true),
+  simulatedHttpStatus: z
+    .union([z.literal(429), z.literal(500), z.literal(502), z.literal(503), z.literal(504)])
+    .optional(),
+});
+
+const RetryWebhookSchema = z.object({
+  forceFail: z.boolean().default(false),
+  simulatedHttpStatus: z
+    .union([z.literal(429), z.literal(500), z.literal(502), z.literal(503), z.literal(504)])
+    .optional(),
+});
+
 @Controller('expansion')
 @UseGuards(JwtAuthGuard, PermissionsGuard, BranchScopeGuard)
 export class ExpansionController {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(MESSAGING_PORT) private readonly messaging: MessagingProviderPort,
-    @Inject(TRIP_STREAM_BROKER) private readonly broker: TripStreamBroker
+    @Inject(TRIP_STREAM_BROKER) private readonly broker: TripStreamBroker,
+    @Inject(WEBHOOK_DELIVERY_BROKER) private readonly webhookBroker: WebhookDeliveryBroker,
+    @Inject(PORTAL_WORKSPACE_BROKER) private readonly portalBroker: PortalWorkspaceBroker
   ) {}
 
   private branchFilter(req: AuthedRequest) {
@@ -1176,6 +1241,153 @@ export class ExpansionController {
         completedAt: new Date(),
       },
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. Outbound External ERP Webhook Delivery Logs & Retry Simulation
+  // ---------------------------------------------------------------------------
+
+  @Get('webhooks')
+  @SetMetadata(PERMISSIONS_KEY, ['settings.view'])
+  listWebhookDeliveries(@Req() req: AuthedRequest) {
+    return this.webhookBroker.list(req.user.tenantId);
+  }
+
+  @Post('webhooks/subscriptions/:id/toggle')
+  @SetMetadata(PERMISSIONS_KEY, ['settings.manage'])
+  toggleWebhookSubscription(@Param('id') id: string, @Req() req: AuthedRequest) {
+    const updated = this.webhookBroker.toggleSubscription(req.user.tenantId, id);
+    if (!updated) throw new NotFoundException('Webhook subscription not found.');
+    return updated;
+  }
+
+  @Post('webhooks/simulate')
+  @SetMetadata(PERMISSIONS_KEY, ['settings.manage'])
+  simulateWebhookDelivery(@Body() body: unknown, @Req() req: AuthedRequest) {
+    const parsed = SimulateWebhookSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.webhookBroker.dispatchOrSimulate(req.user.tenantId, parsed.data);
+  }
+
+  @Post('webhooks/retry-failed')
+  @SetMetadata(PERMISSIONS_KEY, ['settings.manage'])
+  retryAllFailedWebhooks(@Req() req: AuthedRequest) {
+    return this.webhookBroker.retryAllFailed(req.user.tenantId);
+  }
+
+  @Post('webhooks/:id/retry')
+  @SetMetadata(PERMISSIONS_KEY, ['settings.manage'])
+  retryWebhookDelivery(@Param('id') id: string, @Body() body: unknown, @Req() req: AuthedRequest) {
+    const parsed = RetryWebhookSchema.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const updated = this.webhookBroker.retryOne(req.user.tenantId, id, parsed.data);
+    if (!updated) throw new NotFoundException('Webhook delivery record not found.');
+    return updated;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. Parent & Student Portal Workflows (Excuses, Homework, Receipts & Alerts)
+  // ---------------------------------------------------------------------------
+
+  @Get('portal')
+  getPortalWorkspace(@Req() req: AuthedRequest) {
+    return this.portalBroker.getSnapshot(req.user.tenantId);
+  }
+
+  @Post('portal/excuses')
+  async submitPortalExcuse(@Body() body: unknown, @Req() req: AuthedRequest) {
+    const parsed = PortalExcuseSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const excuse = this.portalBroker.submitExcuse(req.user.tenantId, parsed.data);
+    const whatsappAlert = await this.messaging.sendTemplateMessage({
+      tenantId: req.user.tenantId,
+      branchId: req.activeBranchId,
+      channel: 'whatsapp',
+      templateCode: 'attendance_excuse_submitted',
+      recipientRef: `guardian:${parsed.data.guardianId || parsed.data.studentId}`,
+      bodyPreview: `Excuse (${parsed.data.type}) submitted for ${parsed.data.studentNameEn} on ${parsed.data.targetDate}.`,
+    });
+    const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
+      eventType: 'portal.excuse_submitted',
+      summary: `${parsed.data.studentNameEn} · ${parsed.data.type} (${parsed.data.targetDate})`,
+      forceFail: false,
+      data: {
+        excuseId: excuse.id,
+        studentId: excuse.studentId,
+        type: excuse.type,
+        targetDate: excuse.targetDate,
+      },
+    });
+    return { excuse, whatsappAlert, webhookDelivery };
+  }
+
+  @Post('portal/excuses/:id/review')
+  @SetMetadata(PERMISSIONS_KEY, ['academics.manage'])
+  async reviewPortalExcuse(@Param('id') id: string, @Body() body: unknown, @Req() req: AuthedRequest) {
+    const parsed = ReviewPortalExcuseSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const updated = this.portalBroker.reviewExcuse(
+      req.user.tenantId,
+      id,
+      parsed.data.decision,
+      parsed.data.reviewerNote
+    );
+    if (!updated) throw new NotFoundException('Portal excuse request not found.');
+    const whatsappAlert = await this.messaging.sendTemplateMessage({
+      tenantId: req.user.tenantId,
+      branchId: req.activeBranchId,
+      channel: 'whatsapp',
+      templateCode: 'attendance_excuse_reviewed',
+      recipientRef: `guardian:${updated.guardianId || updated.studentId}`,
+      bodyPreview: `Excuse ${updated.status} for ${updated.studentNameEn} (${updated.targetDate}).`,
+    });
+    const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
+      eventType: 'portal.excuse_reviewed',
+      summary: `Excuse ${updated.status} for ${updated.studentNameEn} (${updated.targetDate})`,
+      forceFail: false,
+      data: { excuseId: updated.id, status: updated.status, studentId: updated.studentId },
+    });
+    return { excuse: updated, whatsappAlert, webhookDelivery };
+  }
+
+  @Post('portal/homework/:id/toggle')
+  togglePortalHomework(@Param('id') id: string, @Req() req: AuthedRequest) {
+    const updated = this.portalBroker.toggleHomework(req.user.tenantId, id);
+    if (!updated) throw new NotFoundException('Portal homework assignment not found.');
+    return updated;
+  }
+
+  @Post('portal/announcements/:id/acknowledge')
+  acknowledgePortalAnnouncement(@Param('id') announcementId: string, @Req() req: AuthedRequest) {
+    const ack = this.portalBroker.acknowledgeAnnouncement(req.user.tenantId, announcementId);
+    const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
+      eventType: 'announcement.reminder',
+      summary: `Portal acknowledgment logged for ${announcementId}`,
+      forceFail: false,
+      data: { announcementId, userId: req.user.sub, acknowledgedAt: ack.acknowledgedAt },
+    });
+    return { ...ack, webhookDelivery };
+  }
+
+  @Post('portal/payment-events')
+  async recordPortalPaymentEvent(@Body() body: unknown, @Req() req: AuthedRequest) {
+    const parsed = PortalPaymentEventSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const whatsappAlert = await this.messaging.sendTemplateMessage({
+      tenantId: req.user.tenantId,
+      branchId: req.activeBranchId,
+      channel: 'whatsapp',
+      templateCode: 'tuition_payment_receipt',
+      recipientRef: parsed.data.guardianPhone || parsed.data.studentNameEn,
+      bodyPreview: `Payment ${parsed.data.amount} ${parsed.data.currency} received for ${parsed.data.invoiceNo} (${parsed.data.method}).`,
+    });
+    const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
+      eventType: 'finance.invoice_posted',
+      summary: `${parsed.data.invoiceNo} · ${parsed.data.amount} ${parsed.data.currency} Portal Payment (${parsed.data.method})`,
+      forceFail: false,
+      data: parsed.data,
+    });
+    return { whatsappAlert, webhookDelivery };
   }
 
   @Get('health/oneroster-meta')

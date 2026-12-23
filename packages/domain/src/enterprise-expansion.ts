@@ -271,6 +271,7 @@ export type DriverEventType =
   | 'trip_cancelled'
   | 'stop_arrived'
   | 'gps_ping'
+  | 'delay_alert'
   | 'student_boarded'
   | 'student_dropped'
   | 'student_no_show';
@@ -406,6 +407,28 @@ export function computeScheduleVarianceMinutes(scheduledHHMM: string, projectedH
     return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
   };
   return toMin(projectedHHMM) - toMin(scheduledHHMM);
+}
+
+export function bulkUpdateStopBoarding<
+  T extends { studentId: string; stopSeq: number; status: BoardingStatus; updatedAt: string | null }
+>(
+  boarding: readonly T[],
+  stopSeq: number,
+  nextStatus: BoardingStatus,
+  nowIso: string,
+  options?: { onlyPending?: boolean }
+): { updated: T[]; changedStudents: T[] } {
+  const onlyPending = options?.onlyPending ?? false;
+  const changedStudents: T[] = [];
+  const updated = boarding.map((item) => {
+    if (item.stopSeq !== stopSeq) return item;
+    if (onlyPending && item.status !== 'pending') return item;
+    if (item.status === nextStatus) return item;
+    const nextItem = { ...item, status: nextStatus, updatedAt: nowIso };
+    changedStudents.push(nextItem);
+    return nextItem;
+  });
+  return { updated, changedStudents };
 }
 
 
@@ -1376,6 +1399,266 @@ export function buildPunchLogsCsv(logs: readonly ExpansionPunchLog[], language: 
   return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
 }
 
+export type WebhookDeliveryStatus = 'delivered' | 'failed' | 'retrying';
+
+export type WebhookEventType =
+  | 'transport.boarding'
+  | 'transport.delay'
+  | 'cover.assigned'
+  | 'attendance.punch'
+  | 'announcement.reminder'
+  | 'early_warning.triggered'
+  | 'finance.invoice_posted'
+  | 'oneroster.batch_completed'
+  | 'student.enrolled'
+  | 'portal.excuse_submitted'
+  | 'portal.excuse_reviewed';
+
+export interface WebhookAttemptEntry {
+  attempt: number;
+  httpStatus: number;
+  status: WebhookDeliveryStatus;
+  latencyMs: number;
+  timestamp: string;
+  note: string;
+}
+
+export interface WebhookEndpointConfig {
+  id: string;
+  integrationName: string;
+  endpointUrl: string;
+  subscribedEvents: WebhookEventType[];
+  active: boolean;
+  secretHint: string;
+}
+
+export interface ExpansionWebhookDelivery {
+  id: string;
+  integrationName?: string;
+  eventType: WebhookEventType;
+  endpointUrl: string;
+  payloadSummary: string;
+  status: WebhookDeliveryStatus;
+  httpStatus: number;
+  attemptCount: number;
+  maxAttempts: number;
+  latencyMs: number;
+  lastAttemptAt: string;
+  nextRetryAt: string | null;
+  errorMessage?: string | null;
+  signatureHeader?: string;
+  payloadJson?: Record<string, unknown>;
+  attemptHistory?: WebhookAttemptEntry[];
+}
+
+export interface WebhookHealthSummary {
+  total: number;
+  delivered: number;
+  failed: number;
+  retrying: number;
+  successRatePct: number;
+  avgLatencyMs: number;
+}
+
+export function createDefaultWebhookSubscriptions(): WebhookEndpointConfig[] {
+  return [
+    {
+      id: 'sub-erp-finance',
+      integrationName: 'Cloud Accounting ERP Ledger',
+      endpointUrl: 'https://erp-ledger.partner-finance.sa/webhooks/v1/manara',
+      subscribedEvents: ['finance.invoice_posted'],
+      active: true,
+      secretHint: 'whsec_fin_•••8a4c',
+    },
+    {
+      id: 'sub-lms-rostering',
+      integrationName: 'Partner LMS & OneRoster Hub',
+      endpointUrl: 'https://hooks.partner-lms.edu.sa/v1/transport',
+      subscribedEvents: ['transport.boarding', 'transport.delay', 'oneroster.batch_completed', 'student.enrolled'],
+      active: true,
+      secretHint: 'whsec_lms_•••3f19',
+    },
+    {
+      id: 'sub-biometric-cloud',
+      integrationName: 'Biometric & Access Gateway',
+      endpointUrl: 'https://biometric.manara-cloud.internal/sync',
+      subscribedEvents: ['attendance.punch'],
+      active: true,
+      secretHint: 'whsec_bio_•••7e20',
+    },
+    {
+      id: 'sub-staff-comms',
+      integrationName: 'Staff & Parent Notification Relay',
+      endpointUrl: 'https://notify.manara-erp.sa/webhooks/cover',
+      subscribedEvents: [
+        'cover.assigned',
+        'announcement.reminder',
+        'early_warning.triggered',
+        'portal.excuse_submitted',
+        'portal.excuse_reviewed',
+      ],
+      active: true,
+      secretHint: 'whsec_ntf_•••9b51',
+    },
+  ];
+}
+
+export function resolveWebhookIntegrationForEvent(eventType: WebhookEventType): {
+  integrationName: string;
+  endpointUrl: string;
+} {
+  const subs = createDefaultWebhookSubscriptions();
+  const match = subs.find((s) => s.subscribedEvents.includes(eventType));
+  if (match) {
+    return { integrationName: match.integrationName, endpointUrl: match.endpointUrl };
+  }
+  return {
+    integrationName: 'External ERP Gateway',
+    endpointUrl: 'https://hooks.manara-erp.sa/v1/events',
+  };
+}
+
+export function buildWebhookPayloadEnvelope(params: {
+  deliveryId: string;
+  eventType: WebhookEventType;
+  summary: string;
+  timestampIso: string;
+  data?: Record<string, unknown>;
+}): Record<string, unknown> {
+  return {
+    id: params.deliveryId,
+    event: params.eventType,
+    specVersion: '2026-12',
+    source: 'manara-school-erp',
+    timestamp: params.timestampIso,
+    summary: params.summary,
+    data: params.data ?? {
+      eventType: params.eventType,
+      reference: params.deliveryId,
+      summary: params.summary,
+    },
+  };
+}
+
+export function computeWebhookHealthSummary(deliveries: readonly ExpansionWebhookDelivery[]): WebhookHealthSummary {
+  const total = deliveries.length;
+  const delivered = deliveries.filter((d) => d.status === 'delivered').length;
+  const failed = deliveries.filter((d) => d.status === 'failed').length;
+  const retrying = deliveries.filter((d) => d.status === 'retrying').length;
+  const successRatePct = total === 0 ? 100 : Math.round((delivered / total) * 100);
+  const avgLatencyMs =
+    total === 0 ? 0 : Math.round(deliveries.reduce((sum, item) => sum + item.latencyMs, 0) / total);
+  return { total, delivered, failed, retrying, successRatePct, avgLatencyMs };
+}
+
+const BACKOFF_MINUTES_BY_ATTEMPT = [1, 5, 15, 60];
+
+export function simulateWebhookRetry(
+  delivery: ExpansionWebhookDelivery,
+  options?: {
+    forceFail?: boolean;
+    simulatedHttpStatus?: 429 | 500 | 502 | 503 | 504;
+    nowIso?: string;
+    latencyMs?: number;
+  }
+): ExpansionWebhookDelivery {
+  const nowIso = options?.nowIso ?? new Date().toISOString();
+  const nextAttempt = delivery.attemptCount + 1;
+  const forceFail = options?.forceFail ?? false;
+  const existingHistory = delivery.attemptHistory ?? [
+    {
+      attempt: delivery.attemptCount,
+      httpStatus: delivery.httpStatus,
+      status: delivery.status,
+      latencyMs: delivery.latencyMs,
+      timestamp: delivery.lastAttemptAt,
+      note: delivery.errorMessage ?? `HTTP ${delivery.httpStatus} OK`,
+    },
+  ];
+
+  if (!forceFail) {
+    const latencyMs = options?.latencyMs ?? 138;
+    return {
+      ...delivery,
+      status: 'delivered',
+      httpStatus: 200,
+      attemptCount: nextAttempt,
+      latencyMs,
+      lastAttemptAt: nowIso,
+      nextRetryAt: null,
+      errorMessage: null,
+      attemptHistory: [
+        ...existingHistory,
+        {
+          attempt: nextAttempt,
+          httpStatus: 200,
+          status: 'delivered',
+          latencyMs,
+          timestamp: nowIso,
+          note: `HTTP 200 OK delivered in ${latencyMs}ms`,
+        },
+      ],
+    };
+  }
+
+  const exhausted = nextAttempt >= delivery.maxAttempts;
+  const backoffMin =
+    BACKOFF_MINUTES_BY_ATTEMPT[Math.min(Math.max(0, nextAttempt - 1), BACKOFF_MINUTES_BY_ATTEMPT.length - 1)];
+  const nextRetry = exhausted
+    ? null
+    : new Date(new Date(nowIso).getTime() + backoffMin * 60_000).toISOString();
+  const failStatus = exhausted ? 504 : options?.simulatedHttpStatus ?? 502;
+  const latencyMs = options?.latencyMs ?? 1850;
+  const note = exhausted
+    ? 'Max retry attempts exhausted — moved to dead-letter log'
+    : `HTTP ${failStatus} — backoff retry scheduled (+${backoffMin}m)`;
+
+  return {
+    ...delivery,
+    status: exhausted ? 'failed' : 'retrying',
+    httpStatus: failStatus,
+    attemptCount: nextAttempt,
+    latencyMs,
+    lastAttemptAt: nowIso,
+    nextRetryAt: nextRetry,
+    errorMessage: note,
+    attemptHistory: [
+      ...existingHistory,
+      {
+        attempt: nextAttempt,
+        httpStatus: failStatus,
+        status: exhausted ? 'failed' : 'retrying',
+        latencyMs,
+        timestamp: nowIso,
+        note,
+      },
+    ],
+  };
+}
+
+export function buildWebhookDeliveriesCsv(deliveries: readonly ExpansionWebhookDelivery[], language: 'ar' | 'en'): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['آخر محاولة', 'الحدث', 'نقطة النهاية', 'الملخص', 'الحالة', 'HTTP', 'المحاولات', 'زمن الاستجابة (مللي ثانية)', 'الخطأ']
+    : ['Last Attempt', 'Event', 'Endpoint', 'Summary', 'Status', 'HTTP', 'Attempts', 'Latency (ms)', 'Error'];
+  const rows = deliveries.map((d) =>
+    [
+      d.lastAttemptAt,
+      d.eventType,
+      d.endpointUrl,
+      d.payloadSummary,
+      d.status,
+      d.httpStatus,
+      `${d.attemptCount}/${d.maxAttempts}`,
+      d.latencyMs,
+      d.errorMessage ?? '',
+    ]
+      .map(escapeSafeCsvCell)
+      .join(',')
+  );
+  return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
+}
+
 // =============================================================================
 // 5. OneRoster v1.2 Safe Allowlisted Filter Parser
 // =============================================================================
@@ -1505,6 +1788,7 @@ export interface ExpansionCoverSlot {
   matchScore?: number | null;
   subjectMatch?: boolean;
   notifiedAt?: string | null;
+  handoverNotes?: string | null;
 }
 
 export interface ExpansionAnnouncementReach {
@@ -1622,6 +1906,7 @@ export interface ExpansionWorkspaceState {
   riskStudents: ExpansionRiskStudent[];
   apiClients: ExpansionApiClient[];
   batchJobs: ExpansionBatchJob[];
+  webhookDeliveries?: ExpansionWebhookDelivery[];
 }
 
 export function createInitialExpansionState(): ExpansionWorkspaceState {
@@ -1798,6 +2083,8 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
       { id: 'tt-9', teacherId: 'tch-3', branchId: 'branch-riyadh', dayOfWeek: 'Tue', period: 3, startTime: '09:30', endTime: '10:15', sectionLabel: 'Grade 10-B', roomLabel: 'R-108', subjectEn: 'English', subjectAr: 'اللغة الإنجليزية' },
       { id: 'tt-10', teacherId: 'tch-4', branchId: 'branch-riyadh', dayOfWeek: 'Tue', period: 6, startTime: '12:20', endTime: '13:05', sectionLabel: 'Grade 8-A', roomLabel: 'LAB-1', subjectEn: 'Biology', subjectAr: 'الأحياء' },
       { id: 'tt-11', teacherId: 'tch-5', branchId: 'branch-riyadh', dayOfWeek: 'Tue', period: 1, startTime: '07:45', endTime: '08:30', sectionLabel: 'Grade 12-B', roomLabel: 'LAB-3', subjectEn: 'Physics', subjectAr: 'الفيزياء' },
+      { id: 'tt-12', teacherId: 'tch-absent-1', branchId: 'branch-riyadh', dayOfWeek: 'Wed', period: 1, startTime: '07:45', endTime: '08:30', sectionLabel: 'Grade 10-A', roomLabel: 'R-204', subjectEn: 'Mathematics', subjectAr: 'الرياضيات' },
+      { id: 'tt-13', teacherId: 'tch-absent-1', branchId: 'branch-riyadh', dayOfWeek: 'Wed', period: 3, startTime: '09:30', endTime: '10:15', sectionLabel: 'Grade 11-B', roomLabel: 'R-210', subjectEn: 'Mathematics', subjectAr: 'الرياضيات' },
     ],
     dailyAbsences: [
       {
@@ -1835,6 +2122,18 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
         reason: 'emergency',
         notes: 'Family emergency reported by morning check-in.',
         reportedAt: '2026-12-22T07:10:00Z',
+      },
+      {
+        id: 'abs-4',
+        branchId: 'branch-riyadh',
+        serviceDate: '2026-12-23',
+        dayOfWeek: 'Wed',
+        teacherId: 'tch-absent-1',
+        teacherNameEn: 'Sami Al-Anazi',
+        teacherNameAr: 'سامي العنزي',
+        reason: 'sick_leave',
+        notes: 'Two-day medical leave approved.',
+        reportedAt: '2026-12-22T07:15:00Z',
       },
     ],
     coverSlots: [
@@ -1942,6 +2241,49 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
         absentTeacherId: 'tch-absent-3',
         absentTeacherEn: 'Kareem Mansour',
         absentTeacherAr: 'كريم منصور',
+        substituteTeacherId: null,
+        substituteTeacherEn: null,
+        substituteTeacherAr: null,
+        status: 'open',
+      },
+      {
+        id: 'cov-6',
+        absenceId: 'abs-4',
+        branchId: 'branch-riyadh',
+        serviceDate: '2026-12-23',
+        dayOfWeek: 'Wed',
+        period: 1,
+        startTime: '07:45',
+        endTime: '08:30',
+        sectionLabel: 'Grade 10-A',
+        roomLabel: 'R-204',
+        subjectEn: 'Mathematics',
+        subjectAr: 'الرياضيات',
+        absentTeacherId: 'tch-absent-1',
+        absentTeacherEn: 'Sami Al-Anazi',
+        absentTeacherAr: 'سامي العنزي',
+        substituteTeacherId: null,
+        substituteTeacherEn: null,
+        substituteTeacherAr: null,
+        status: 'open',
+        handoverNotes: 'Continue Unit 4 Quadratic Inequalities worksheet (pages 88-90).',
+      },
+      {
+        id: 'cov-7',
+        absenceId: 'abs-4',
+        branchId: 'branch-riyadh',
+        serviceDate: '2026-12-23',
+        dayOfWeek: 'Wed',
+        period: 3,
+        startTime: '09:30',
+        endTime: '10:15',
+        sectionLabel: 'Grade 11-B',
+        roomLabel: 'R-210',
+        subjectEn: 'Mathematics',
+        subjectAr: 'الرياضيات',
+        absentTeacherId: 'tch-absent-1',
+        absentTeacherEn: 'Sami Al-Anazi',
+        absentTeacherAr: 'سامي العنزي',
         substituteTeacherId: null,
         substituteTeacherEn: null,
         substituteTeacherAr: null,
@@ -2236,5 +2578,468 @@ export function createInitialExpansionState(): ExpansionWorkspaceState {
         createdAt: '2026-12-22T02:00:00Z',
       },
     ],
+    webhookDeliveries: [
+      {
+        id: 'wh-5',
+        integrationName: 'Cloud Accounting ERP Ledger',
+        eventType: 'finance.invoice_posted',
+        endpointUrl: 'https://erp-ledger.partner-finance.sa/webhooks/v1/manara',
+        payloadSummary: 'INV-2026-4419 · SAR 18,500 Term 2 Tuition Journal Sync',
+        status: 'delivered',
+        httpStatus: 200,
+        attemptCount: 1,
+        maxAttempts: 5,
+        latencyMs: 124,
+        lastAttemptAt: '2026-12-22T07:22:10Z',
+        nextRetryAt: null,
+        errorMessage: null,
+        signatureHeader: 'sha256=9c441e82b5012a43c90e64e2f4b180e79f34a081d7',
+        payloadJson: {
+          id: 'wh-5',
+          event: 'finance.invoice_posted',
+          source: 'manara-school-erp',
+          timestamp: '2026-12-22T07:22:10Z',
+          data: { invoiceNo: 'INV-2026-4419', amountSar: 18500, studentNo: 'MNR-26-1001', branchCode: 'RYD-01' },
+        },
+        attemptHistory: [
+          {
+            attempt: 1,
+            httpStatus: 200,
+            status: 'delivered',
+            latencyMs: 124,
+            timestamp: '2026-12-22T07:22:10Z',
+            note: 'HTTP 200 OK acknowledged by Cloud Accounting ERP',
+          },
+        ],
+      },
+      {
+        id: 'wh-1',
+        integrationName: 'Partner LMS & OneRoster Hub',
+        eventType: 'transport.boarding',
+        endpointUrl: 'https://hooks.partner-lms.edu.sa/v1/transport',
+        payloadSummary: 'Route R-01 · Omar Al-Harbi boarded at Stop #1',
+        status: 'delivered',
+        httpStatus: 200,
+        attemptCount: 1,
+        maxAttempts: 5,
+        latencyMs: 112,
+        lastAttemptAt: '2026-12-22T06:26:06Z',
+        nextRetryAt: null,
+        errorMessage: null,
+        signatureHeader: 'sha256=4a1983f7e2d10a63b9c85e11740a8c2d5e31c744b9',
+        payloadJson: {
+          id: 'wh-1',
+          event: 'transport.boarding',
+          source: 'manara-school-erp',
+          timestamp: '2026-12-22T06:26:06Z',
+          data: { routeCode: 'R-01', studentId: 'stu-101', stopSeq: 1, status: 'boarded' },
+        },
+        attemptHistory: [
+          {
+            attempt: 1,
+            httpStatus: 200,
+            status: 'delivered',
+            latencyMs: 112,
+            timestamp: '2026-12-22T06:26:06Z',
+            note: 'HTTP 200 OK',
+          },
+        ],
+      },
+      {
+        id: 'wh-2',
+        integrationName: 'Biometric & Access Gateway',
+        eventType: 'attendance.punch',
+        endpointUrl: 'https://biometric.manara-cloud.internal/sync',
+        payloadSummary: 'GATE-NORTH-RFID-01 · STU-2026-0101 check_in',
+        status: 'failed',
+        httpStatus: 502,
+        attemptCount: 2,
+        maxAttempts: 5,
+        latencyMs: 2140,
+        lastAttemptAt: '2026-12-22T06:58:18Z',
+        nextRetryAt: '2026-12-22T07:03:18Z',
+        errorMessage: 'Upstream 502 Bad Gateway — connection reset',
+        signatureHeader: 'sha256=8f710d24a93c51b0e78d4109f6c3221a9d0b18e35c',
+        payloadJson: {
+          id: 'wh-2',
+          event: 'attendance.punch',
+          source: 'manara-school-erp',
+          timestamp: '2026-12-22T06:58:18Z',
+          data: { deviceCode: 'GATE-NORTH-RFID-01', externalUserCode: 'STU-2026-0101', direction: 'check_in' },
+        },
+        attemptHistory: [
+          {
+            attempt: 1,
+            httpStatus: 503,
+            status: 'retrying',
+            latencyMs: 1980,
+            timestamp: '2026-12-22T06:57:18Z',
+            note: 'HTTP 503 Service Unavailable — retry in 1m',
+          },
+          {
+            attempt: 2,
+            httpStatus: 502,
+            status: 'failed',
+            latencyMs: 2140,
+            timestamp: '2026-12-22T06:58:18Z',
+            note: 'Upstream 502 Bad Gateway — connection reset',
+          },
+        ],
+      },
+      {
+        id: 'wh-3',
+        integrationName: 'Staff & Parent Notification Relay',
+        eventType: 'cover.assigned',
+        endpointUrl: 'https://notify.manara-erp.sa/webhooks/cover',
+        payloadSummary: 'Chemistry (Grade 9-A P1) → Reem Al-Rashed',
+        status: 'retrying',
+        httpStatus: 429,
+        attemptCount: 1,
+        maxAttempts: 5,
+        latencyMs: 490,
+        lastAttemptAt: '2026-12-22T07:02:10Z',
+        nextRetryAt: '2026-12-22T07:07:10Z',
+        errorMessage: 'Rate limit exceeded (Retry-After: 300s)',
+        signatureHeader: 'sha256=3e21bc987a54f128d0091c77e305f441b2a6908d31',
+        payloadJson: {
+          id: 'wh-3',
+          event: 'cover.assigned',
+          source: 'manara-school-erp',
+          timestamp: '2026-12-22T07:02:10Z',
+          data: { slotId: 'cov-1', section: 'Grade 9-A', period: 1, substitute: 'Reem Al-Rashed' },
+        },
+        attemptHistory: [
+          {
+            attempt: 1,
+            httpStatus: 429,
+            status: 'retrying',
+            latencyMs: 490,
+            timestamp: '2026-12-22T07:02:10Z',
+            note: 'HTTP 429 Rate limit exceeded (Retry-After: 300s)',
+          },
+        ],
+      },
+      {
+        id: 'wh-4',
+        integrationName: 'Counseling & Early Warning Relay',
+        eventType: 'early_warning.triggered',
+        endpointUrl: 'https://counseling.manara-erp.sa/hooks/alerts',
+        payloadSummary: 'Critical risk alert: Youssef Al-Zahrani (Score 85)',
+        status: 'delivered',
+        httpStatus: 200,
+        attemptCount: 1,
+        maxAttempts: 5,
+        latencyMs: 96,
+        lastAttemptAt: '2026-12-22T07:15:00Z',
+        nextRetryAt: null,
+        errorMessage: null,
+        signatureHeader: 'sha256=7b80cd419f221a09e65077c1f290884a6b5122fe01',
+        payloadJson: {
+          id: 'wh-4',
+          event: 'early_warning.triggered',
+          source: 'manara-school-erp',
+          timestamp: '2026-12-22T07:15:00Z',
+          data: { studentId: 'stu-103', score: 85, tier: 'critical' },
+        },
+        attemptHistory: [
+          {
+            attempt: 1,
+            httpStatus: 200,
+            status: 'delivered',
+            latencyMs: 96,
+            timestamp: '2026-12-22T07:15:00Z',
+            note: 'HTTP 200 OK',
+          },
+        ],
+      },
+    ],
   };
 }
+
+// =============================================================================
+// 7. Parent & Student Portal Workflows, Excuses, Homework & CSV Exports
+// =============================================================================
+
+export type PortalExcuseType = 'medical' | 'family_emergency' | 'official_event' | 'early_pickup';
+export type PortalExcuseStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PortalExcuseRequest {
+  id: string;
+  studentId: string;
+  studentNameEn: string;
+  studentNameAr: string;
+  guardianId?: string | null;
+  guardianNameEn?: string | null;
+  guardianNameAr?: string | null;
+  type: PortalExcuseType;
+  targetDate: string;
+  pickupTime?: string | null;
+  reason: string;
+  status: PortalExcuseStatus;
+  reviewerNote?: string | null;
+  submittedAt: string;
+  reviewedAt?: string | null;
+}
+
+export type PortalHomeworkStatus = 'pending' | 'submitted' | 'graded';
+
+export interface PortalHomeworkItem {
+  id: string;
+  studentId: string;
+  subjectEn: string;
+  subjectAr: string;
+  titleEn: string;
+  titleAr: string;
+  dueDate: string;
+  status: PortalHomeworkStatus;
+  scoreLabel?: string | null;
+  completedAt?: string | null;
+}
+
+export interface PortalWorkspaceState {
+  excuses: PortalExcuseRequest[];
+  homework: PortalHomeworkItem[];
+  acknowledgedAnnouncementIds: Record<string, string>;
+}
+
+export interface PortalStudentSummary {
+  pendingHomework: number;
+  submittedHomework: number;
+  pendingExcuses: number;
+  approvedExcuses: number;
+}
+
+export function createInitialPortalState(): PortalWorkspaceState {
+  return {
+    excuses: [
+      {
+        id: 'exc-1',
+        studentId: 'stu-001',
+        studentNameEn: 'Layla Al-Rashid',
+        studentNameAr: 'ليلى الراشد',
+        guardianId: 'grd-001',
+        guardianNameEn: 'Faisal Al-Rashid',
+        guardianNameAr: 'فيصل الراشد',
+        type: 'early_pickup',
+        targetDate: '2026-12-23',
+        pickupTime: '12:15',
+        reason: 'Dental clinic follow-up appointment in North Riyadh.',
+        status: 'pending',
+        reviewerNote: null,
+        submittedAt: '2026-12-22T07:40:00Z',
+        reviewedAt: null,
+      },
+      {
+        id: 'exc-2',
+        studentId: 'stu-010',
+        studentNameEn: 'Tariq Al-Rashid',
+        studentNameAr: 'طارق الراشد',
+        guardianId: 'grd-001',
+        guardianNameEn: 'Faisal Al-Rashid',
+        guardianNameAr: 'فيصل الراشد',
+        type: 'medical',
+        targetDate: '2026-12-16',
+        pickupTime: null,
+        reason: 'Seasonal flu medical clinic certificate attached.',
+        status: 'approved',
+        reviewerNote: 'Excused absence recorded by Student Affairs.',
+        submittedAt: '2026-12-15T18:20:00Z',
+        reviewedAt: '2026-12-16T07:10:00Z',
+      },
+      {
+        id: 'exc-3',
+        studentId: 'stu-002',
+        studentNameEn: 'Omar Al-Qahtani',
+        studentNameAr: 'عمر القحطاني',
+        guardianId: 'grd-002',
+        guardianNameEn: 'Saad Al-Qahtani',
+        guardianNameAr: 'سعد القحطاني',
+        type: 'official_event',
+        targetDate: '2026-12-24',
+        pickupTime: null,
+        reason: 'Regional Mathematics Olympiad qualifier at King Saud University.',
+        status: 'approved',
+        reviewerNote: 'Approved by Academic Director.',
+        submittedAt: '2026-12-19T10:15:00Z',
+        reviewedAt: '2026-12-20T08:05:00Z',
+      },
+    ],
+    homework: [
+      {
+        id: 'hw-1',
+        studentId: 'stu-001',
+        subjectEn: 'Advanced Mathematics',
+        subjectAr: 'الرياضيات المتقدمة',
+        titleEn: 'Vector Calculus Problem Set #4',
+        titleAr: 'ورقة عمل حساب المتجهات رقم ٤',
+        dueDate: '2026-12-24',
+        status: 'pending',
+        scoreLabel: null,
+        completedAt: null,
+      },
+      {
+        id: 'hw-2',
+        studentId: 'stu-001',
+        subjectEn: 'Applied Physics',
+        subjectAr: 'الفيزياء التطبيقية',
+        titleEn: 'Electromagnetic Induction Lab Report',
+        titleAr: 'تقرير معمل الحث الكهرومغناطيسي',
+        dueDate: '2026-12-25',
+        status: 'pending',
+        scoreLabel: null,
+        completedAt: null,
+      },
+      {
+        id: 'hw-3',
+        studentId: 'stu-001',
+        subjectEn: 'Computer Science',
+        subjectAr: 'علوم الحاسب',
+        titleEn: 'SQL Query Optimization & Indexing Exercise',
+        titleAr: 'تمرين تحسين استعلامات قواعد البيانات',
+        dueDate: '2026-12-20',
+        status: 'graded',
+        scoreLabel: '20/20',
+        completedAt: '2026-12-19T17:30:00Z',
+      },
+      {
+        id: 'hw-4',
+        studentId: 'stu-010',
+        subjectEn: 'Science & Discovery',
+        subjectAr: 'العلوم والاكتشاف',
+        titleEn: 'Solar Cell Circuit Observation Log',
+        titleAr: 'سجل تجربة الخلايا الشمسية',
+        dueDate: '2026-12-24',
+        status: 'pending',
+        scoreLabel: null,
+        completedAt: null,
+      },
+      {
+        id: 'hw-5',
+        studentId: 'stu-002',
+        subjectEn: 'Arabic Rhetoric',
+        subjectAr: 'البلاغة العربية',
+        titleEn: 'Metaphor & Imagery Analysis Essay',
+        titleAr: 'تحليل الصور البيانية في النص الأدبي',
+        dueDate: '2026-12-23',
+        status: 'submitted',
+        scoreLabel: null,
+        completedAt: '2026-12-22T09:10:00Z',
+      },
+    ],
+    acknowledgedAnnouncementIds: {
+      'ann-2': '2026-12-21T14:20:00Z',
+    },
+  };
+}
+
+export function computeStudentPortalSummary(
+  studentId: string,
+  portalState: PortalWorkspaceState
+): PortalStudentSummary {
+  const hw = portalState.homework.filter((item) => item.studentId === studentId);
+  const exc = portalState.excuses.filter((item) => item.studentId === studentId);
+  return {
+    pendingHomework: hw.filter((item) => item.status === 'pending').length,
+    submittedHomework: hw.filter((item) => item.status === 'submitted' || item.status === 'graded').length,
+    pendingExcuses: exc.filter((item) => item.status === 'pending').length,
+    approvedExcuses: exc.filter((item) => item.status === 'approved').length,
+  };
+}
+
+export function buildPortalTranscriptCsv(
+  rows: ReadonlyArray<{
+    studentNo: string;
+    studentName: string;
+    subjectCode: string;
+    subjectName: string;
+    term: string;
+    midterm: number;
+    coursework: number;
+    finalExam: number;
+    total: number;
+    letter: string;
+  }>,
+  language: 'ar' | 'en'
+): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['رقم الطالب', 'اسم الطالب', 'رمز المقرر', 'المقرر', 'الفصل', 'منتصف الفصل', 'أعمال السنة', 'النهائي', 'المجموع', 'التقدير']
+    : ['Student No', 'Student Name', 'Subject Code', 'Subject', 'Term', 'Midterm', 'Coursework', 'Final Exam', 'Total', 'Grade'];
+  const csvRows = rows.map((r) =>
+    [
+      r.studentNo,
+      r.studentName,
+      r.subjectCode,
+      r.subjectName,
+      r.term,
+      r.midterm,
+      r.coursework,
+      r.finalExam,
+      r.total,
+      r.letter,
+    ]
+      .map(escapeSafeCsvCell)
+      .join(',')
+  );
+  return [headers.map(escapeSafeCsvCell).join(','), ...csvRows].join('\n');
+}
+
+export function buildPortalExcusesCsv(
+  excuses: readonly PortalExcuseRequest[],
+  language: 'ar' | 'en'
+): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['رقم الطلب', 'الطالب', 'النوع', 'التاريخ المستهدف', 'وقت الخروج', 'السبب', 'الحالة', 'ملاحظة الإدارة']
+    : ['Request ID', 'Student', 'Type', 'Target Date', 'Pickup Time', 'Reason', 'Status', 'Review Note'];
+  const rows = excuses.map((e) =>
+    [
+      e.id,
+      isAr ? e.studentNameAr : e.studentNameEn,
+      e.type,
+      e.targetDate,
+      e.pickupTime ?? '',
+      e.reason,
+      e.status,
+      e.reviewerNote ?? '',
+    ]
+      .map(escapeSafeCsvCell)
+      .join(',')
+  );
+  return [headers.map(escapeSafeCsvCell).join(','), ...rows].join('\n');
+}
+
+export function buildPortalInvoicesCsv(
+  rows: ReadonlyArray<{
+    invoiceNo: string;
+    studentName: string;
+    category: string;
+    dueDate: string;
+    total: number;
+    paid: number;
+    balance: number;
+    status: string;
+  }>,
+  language: 'ar' | 'en'
+): string {
+  const isAr = language === 'ar';
+  const headers = isAr
+    ? ['رقم الفاتورة', 'الطالب', 'الفئة', 'تاريخ الاستحقاق', 'الإجمالي', 'المدفوع', 'المتبقي', 'الحالة']
+    : ['Invoice No', 'Student', 'Category', 'Due Date', 'Total', 'Paid', 'Balance', 'Status'];
+  const csvRows = rows.map((inv) =>
+    [
+      inv.invoiceNo,
+      inv.studentName,
+      inv.category,
+      inv.dueDate,
+      inv.total,
+      inv.paid,
+      inv.balance,
+      inv.status,
+    ]
+      .map(escapeSafeCsvCell)
+      .join(',')
+  );
+  return [headers.map(escapeSafeCsvCell).join(','), ...csvRows].join('\n');
+}
+

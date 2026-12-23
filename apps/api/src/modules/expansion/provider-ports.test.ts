@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import {
+  PortalWorkspaceBroker,
   SandboxMessagingAdapter,
   TripStreamBroker,
+  WebhookDeliveryBroker,
   hashSecret,
+  signWebhookPayload,
   verifySecret,
   verifyWebhookHmac,
 } from './provider-ports';
@@ -21,6 +24,7 @@ test('verifyWebhookHmac validates sha256 signatures using constant-time comparis
   const secret = 'test-webhook-secret';
   const sig = `sha256=${createHmac('sha256', secret).update(body, 'utf8').digest('hex')}`;
   assert.equal(verifyWebhookHmac(body, sig, secret), true);
+  assert.equal(verifyWebhookHmac(body, signWebhookPayload(body, secret), secret), true);
   assert.equal(verifyWebhookHmac(body, 'sha256=bad', secret), false);
   assert.equal(verifyWebhookHmac(body, undefined, secret), false);
 });
@@ -50,4 +54,58 @@ test('SandboxMessagingAdapter delivers in sandbox mode when live env vars are un
   assert.equal(res.providerMode, 'sandbox');
   assert.equal(res.deliveryStatus, 'delivered_sandbox');
   assert.ok(res.externalMessageId.startsWith('msg_whatsapp_'));
+});
+
+test('WebhookDeliveryBroker isolates tenants and handles simulate + retry workflows', () => {
+  const broker = new WebhookDeliveryBroker();
+  const initialA = broker.list('tenant-a');
+  assert.ok(initialA.deliveries.length >= 5);
+
+  const failed = broker.dispatchOrSimulate('tenant-a', {
+    eventType: 'finance.invoice_posted',
+    forceFail: true,
+    simulatedHttpStatus: 503,
+    summary: 'Simulated invoice failure',
+  });
+  assert.equal(failed.status, 'failed');
+  assert.equal(failed.httpStatus, 503);
+  assert.ok(failed.signatureHeader?.startsWith('sha256='));
+
+  // Tenant B remains unaffected
+  const initialB = broker.list('tenant-b');
+  assert.equal(initialB.deliveries.some((d) => d.id === failed.id), false);
+
+  const retried = broker.retryOne('tenant-a', failed.id, { forceFail: false });
+  assert.equal(retried?.status, 'delivered');
+  assert.equal(retried?.httpStatus, 200);
+  assert.equal(retried?.attemptHistory?.length, 2);
+
+  const bulk = broker.retryAllFailed('tenant-a');
+  assert.ok(bulk.retriedCount >= 2);
+  assert.equal(broker.list('tenant-a').health.failed, 0);
+});
+
+test('PortalWorkspaceBroker isolates tenants and handles excuses, homework, and announcements', () => {
+  const portal = new PortalWorkspaceBroker();
+  const created = portal.submitExcuse('tenant-a', {
+    studentId: 'stu-001',
+    studentNameEn: 'Layla Al-Rashid',
+    studentNameAr: 'ليلى الراشد',
+    guardianId: 'grd-001',
+    type: 'medical',
+    targetDate: '2026-12-26',
+    reason: 'Clinic checkup',
+  });
+  assert.equal(created.status, 'pending');
+  assert.equal(portal.getSnapshot('tenant-b').excuses.some((e) => e.id === created.id), false);
+
+  const reviewed = portal.reviewExcuse('tenant-a', created.id, 'approved', 'Clinic note verified');
+  assert.equal(reviewed?.status, 'approved');
+
+  const hw = portal.toggleHomework('tenant-a', 'hw-1');
+  assert.equal(hw?.status, 'submitted');
+
+  const ack = portal.acknowledgeAnnouncement('tenant-a', 'ann-1');
+  assert.equal(ack.announcementId, 'ann-1');
+  assert.ok(portal.getSnapshot('tenant-a').acknowledgedAnnouncementIds['ann-1']);
 });
