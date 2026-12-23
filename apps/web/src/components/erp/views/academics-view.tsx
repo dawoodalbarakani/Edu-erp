@@ -206,7 +206,7 @@ export function AcademicsView() {
           <div className="flex justify-end"><Button size="sm" onClick={openNewSub}><Plus className="h-3.5 w-3.5" /><span>{language === 'ar' ? 'إضافة مقرر' : 'Add Subject'}</span></Button></div>
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[680px]">
-              <th scope="col"ead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الرمز' : 'Code'}</th><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المقرر الدراسي' : 'Subject'}</th><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.academics.creditHours}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.academics.weeklyPeriods}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead>
+              <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'الرمز' : 'Code'}</th><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'المقرر الدراسي' : 'Subject'}</th><th scope="col" className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.academics.creditHours}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.academics.weeklyPeriods}</th><th scope="col" className="px-4 py-2.5 text-end font-medium">{t.actions}</th></tr></thead>
               <tbody className="divide-y divide-border">{subjects.map((sub) => (
                 <tr key={sub.id}>
                   <td dir="ltr" className="px-4 py-3 font-mono text-xs text-muted-foreground text-start">{sub.code}</td>
@@ -235,7 +235,7 @@ export function AcademicsView() {
           </div>
           <div className="rounded-lg border border-border bg-card overflow-x-auto">
             <table className="w-full text-sm border-collapse min-w-[780px]">
-              <th scope="col"ead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium w-28">{language === 'ar' ? 'الحصة' : 'Period'}</th>{DAYS.map((day) => <th scope="col" key={day} className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? DAY_LABELS_AR[day] : day}</th>)}</tr></thead>
+              <thead><tr className="border-b border-border bg-muted/40 text-xs text-muted-foreground"><th scope="col" className="px-4 py-2.5 text-start font-medium w-28">{language === 'ar' ? 'الحصة' : 'Period'}</th>{DAYS.map((day) => <th scope="col" key={day} className="px-4 py-2.5 text-start font-medium">{language === 'ar' ? DAY_LABELS_AR[day] : day}</th>)}</tr></thead>
               <tbody className="divide-y divide-border">{PERIODS.map((period) => (
                 <tr key={period}>
                   <td className="px-4 py-3 align-top"><div className="font-medium text-foreground tabular-nums">#{formatNumber(period, language)}</div><div dir="ltr" className="text-[10px] font-mono text-muted-foreground mt-0.5 text-start">{PERIOD_TIMES[period]}</div></td>
