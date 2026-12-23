@@ -52,7 +52,6 @@ export function FinanceView() {
   const {
     language,
     t,
-    openStudent360,
     organization,
     branches,
     students,
