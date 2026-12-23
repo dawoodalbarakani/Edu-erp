@@ -25,7 +25,7 @@ function renderTable(props: Partial<React.ComponentProps<typeof DataTable<Row>>>
   return render(
     <ErpProvider>
       <EnglishBridge>
-        <DataTable data={rows} columns={columns} pageSize={2} enableRowSelection {...props} />
+        <DataTable data={rows} columns={columns} pageSize={2} enableRowSelection selectionLabelAccessor={(row) => row.name} {...props} />
       </EnglishBridge>
     </ErpProvider>
   );
