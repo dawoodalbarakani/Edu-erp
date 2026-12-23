@@ -358,6 +358,11 @@ export const erpApi = {
         method: 'POST',
         body: JSON.stringify(field),
       }),
+    updateCustomField: (modelCode: string, fieldName: string, patch: Record<string, unknown>) =>
+      apiRequest<Record<string, unknown>>(
+        `/core/metadata/models/${encodeURIComponent(modelCode)}/fields/${encodeURIComponent(fieldName)}`,
+        { method: 'PATCH', body: JSON.stringify(patch) }
+      ),
     listRecords: (modelCode: string) =>
       apiRequest<Array<{ id: string; tenantId: string; modelCode: string; branchId?: string; state: string; data: Record<string, unknown> }>>(
         `/core/records/${encodeURIComponent(modelCode)}`

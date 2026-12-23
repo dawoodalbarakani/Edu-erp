@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
+import { apiRequest } from '@manara/api-client';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ArrowUpRight, CalendarCheck2, Check, Megaphone, Plus, Receipt, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, CalendarCheck2, Check, Lightbulb, Megaphone, Plus, Receipt, RefreshCw, Sparkles, X } from 'lucide-react';
 import {
   Button, Card, CardContent, CardHeader, CardTitle,
   FacetGrid, type FacetItemData, OverviewPageFloorplan, StatusText,
@@ -12,6 +13,29 @@ import { cn } from '@/lib/utils';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
+type AiSchoolInsight = {
+  id: string;
+  severity: 'info' | 'warning' | 'critical';
+  title: string;
+  summary: string;
+  recommendation: string;
+};
+type AiSchoolInsightsResponse = {
+  generatedAt: string;
+  periodDays: number;
+  metrics: {
+    activeStudents: number;
+    attendanceRecords: number;
+    attendanceRate: number | null;
+    outstandingAmount: number;
+    overdueInvoices: number;
+    currency: string;
+  };
+  insights: AiSchoolInsight[];
+  engine: 'configured-model' | 'rules-fallback';
+  disclaimer: string;
+};
+
 export function DashboardView() {
   const {
     language, t, organization, branches, students, admissions, invoices, paymentReceipts, staff, leaves,
@@ -19,6 +43,26 @@ export function DashboardView() {
     updateLeaveStatus, approvePurchaseOrder,
   } = useErp();
   const { confirmOperation } = useOperationConfirm();
+  const [aiInsights, setAiInsights] = React.useState<AiSchoolInsightsResponse | null>(null);
+  const [aiLoading, setAiLoading] = React.useState(true);
+  const [aiError, setAiError] = React.useState(false);
+  const [aiRefreshKey, setAiRefreshKey] = React.useState(0);
+  React.useEffect(() => {
+    let cancelled = false;
+    apiRequest<AiSchoolInsightsResponse>('/ai/school-insights', {
+      headers: selectedBranchId !== 'all' ? { 'X-Branch-Id': selectedBranchId } : undefined,
+    }).then((response) => {
+      if (!cancelled) {
+        setAiError(false);
+        setAiInsights(response.data ?? null);
+      }
+    }).catch(() => {
+      if (!cancelled) setAiError(true);
+    }).finally(() => {
+      if (!cancelled) setAiLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [aiRefreshKey, selectedBranchId]);
 
   const kpis = React.useMemo(
     () => computeExecutiveKpis({ students, admissions, invoices, staff, branchId: selectedBranchId }),
@@ -200,6 +244,65 @@ export function DashboardView() {
         </section>
       }
     >
+      <Card className="border-primary/20 bg-gradient-to-br from-primary/[0.045] to-card">
+        <CardHeader className="flex-row items-start justify-between gap-3 pb-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="rounded-xl bg-primary/10 p-2.5 text-primary"><Sparkles className="h-5 w-5" /></div>
+            <div className="min-w-0">
+              <CardTitle>{language === 'ar' ? 'منارة للذكاء المدرسي' : 'Manara School Intelligence'}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-1">{language === 'ar' ? 'رؤى تشغيلية من بيانات المؤسسة والفروع · آخر 30 يوماً' : 'Operational insights across your authorized branches · last 30 days'}</p>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => { setAiLoading(true); setAiRefreshKey((key) => key + 1); }} disabled={aiLoading}>
+            <RefreshCw className={cn('h-3.5 w-3.5', aiLoading && 'animate-spin')} />
+            <span>{language === 'ar' ? 'تحديث' : 'Refresh'}</span>
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {aiLoading ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground py-4"><Sparkles className="h-4 w-4 animate-pulse" />{language === 'ar' ? 'جارٍ تحليل المؤشرات...' : 'Analyzing school signals...'}</div>
+          ) : aiError ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground py-3"><AlertTriangle className="h-4 w-4" />{language === 'ar' ? 'تعذر تحميل الرؤى. تحقق من صلاحية التقارير واتصال API.' : 'Insights are unavailable. Check reports permission and API connectivity.'}</div>
+          ) : aiInsights ? (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                {[
+                  { label: language === 'ar' ? 'الطلاب النشطون' : 'Active students', value: formatNumber(aiInsights.metrics.activeStudents, language) },
+                  { label: language === 'ar' ? 'الحضور' : 'Attendance', value: aiInsights.metrics.attendanceRate === null ? '—' : `${formatNumber(aiInsights.metrics.attendanceRate, language, 1)}%` },
+                  { label: language === 'ar' ? 'فواتير متأخرة' : 'Overdue invoices', value: formatNumber(aiInsights.metrics.overdueInvoices, language) },
+                  { label: language === 'ar' ? 'الرصيد المستحق' : 'Outstanding', value: formatCurrency(aiInsights.metrics.outstandingAmount, aiInsights.metrics.currency, language) },
+                ].map((metric) => (
+                  <div key={metric.label} className="rounded-lg border border-border/70 bg-background/70 px-3 py-2">
+                    <div className="text-[11px] text-muted-foreground">{metric.label}</div>
+                    <div className="mt-1 text-sm font-semibold tabular-nums">{metric.value}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {aiInsights.insights.map((insight) => (
+                  <article key={insight.id} className="rounded-lg border border-border/70 bg-background/70 p-3">
+                    <div className="flex items-start gap-2">
+                      <span className={cn('mt-0.5 rounded-md p-1.5', insight.severity === 'critical' ? 'bg-destructive/10 text-destructive' : insight.severity === 'warning' ? 'bg-amber-500/10 text-amber-600' : 'bg-primary/10 text-primary')}>
+                        {insight.severity === 'info' ? <Lightbulb className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-semibold">{insight.title}</h3>
+                        <p className="mt-1 text-xs leading-5 text-muted-foreground">{insight.summary}</p>
+                        <p className="mt-2 text-xs leading-5">{insight.recommendation}</p>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>{aiInsights.engine === 'configured-model' ? (language === 'ar' ? 'تحليل بمزود الذكاء الاصطناعي' : 'AI model analysis') : (language === 'ar' ? 'تحليل قواعد ذكي · يمكن تفعيل مزود AI' : 'Rules-based insights · configure an AI provider for generated analysis')}</span>
+                <span>{aiInsights.disclaimer}</span>
+              </div>
+            </>
+          ) : null}
+        </CardContent>
+      </Card>
+
       {/* Primary Analytics + Pending Action Queue */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <Card className="xl:col-span-7 flex flex-col">

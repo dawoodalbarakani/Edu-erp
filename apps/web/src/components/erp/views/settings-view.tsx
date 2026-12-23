@@ -27,6 +27,8 @@ import {
   ObjectNumber,
   ObjectStatus,
   type DynamicFormField,
+  defineLovRegistry,
+  MANARA_LOV_KEYS,
 } from '@manara/ui';
 import { formatNumber } from '@/lib/erp/domain';
 import { INITIAL_THEME_SETTINGS } from '@/lib/erp/seed-data';
@@ -38,7 +40,8 @@ import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
 const COLOR_PRESETS: Array<{ id: ColorPreset; swatch: string; labelAr: string; labelEn: string }> = [
-  { id: 'fiori-horizon', swatch: '#0070f2', labelAr: 'أفق إنتربرايز (Fiori Horizon)', labelEn: 'Enterprise Horizon Blue' },
+  { id: 'manara-beacon', swatch: '#176b62', labelAr: 'منارة — نبض الهوية', labelEn: 'Manara Beacon' },
+  { id: 'fiori-horizon', swatch: '#0070f2', labelAr: 'أفق إنتربرايز (توافق قديم)', labelEn: 'Legacy Enterprise Horizon' },
   { id: 'deep-sapphire', swatch: '#1d4ed8', labelAr: 'الياقوتي العميق', labelEn: 'Deep Sapphire' },
   { id: 'royal-emerald', swatch: '#0f766e', labelAr: 'الزمردي الملكي', labelEn: 'Royal Emerald' },
   { id: 'corporate-slate', swatch: '#1e293b', labelAr: 'الأردوازي المؤسسي', labelEn: 'Corporate Slate' },
@@ -148,6 +151,17 @@ export function SettingsView() {
   );
   const fclActiveItem = fclSamples.find((item) => item.id === fclSelectedId) ?? null;
 
+  const settingsLovRegistry = React.useMemo(() => defineLovRegistry({
+    [MANARA_LOV_KEYS.branches]: {
+      permission: 'branches.read',
+      options: [
+        { value: 'br-riyadh', labelAr: 'مقر الرياض الرئيسي', labelEn: 'Riyadh Main Campus', descriptionAr: 'الرياض · السعودية', descriptionEn: 'Riyadh · Saudi Arabia', returnValues: { branchName: 'Riyadh Main Campus', branchCountry: 'Saudi Arabia' } },
+        { value: 'br-jeddah', labelAr: 'فرع جدة الدولي', labelEn: 'Jeddah International', descriptionAr: 'جدة · السعودية', descriptionEn: 'Jeddah · Saudi Arabia', returnValues: { branchName: 'Jeddah International', branchCountry: 'Saudi Arabia' } },
+        { value: 'br-sanaa', labelAr: 'فرع صنعاء التعليمي', labelEn: 'Sanaa Learning Campus', descriptionAr: 'صنعاء · اليمن', descriptionEn: 'Sanaa · Yemen' },
+      ],
+    },
+  }), []);
+
   const demoSchema: DynamicFormField[] = React.useMemo(
     () => [
       { name: 'institutionAlias', labelAr: 'الاسم المعتمد في التقارير', labelEn: 'Report Header Title', type: 'text', required: true },
@@ -156,11 +170,8 @@ export function SettingsView() {
         name: 'defaultBranch',
         labelAr: 'نطاق الاختبار',
         labelEn: 'Scope Target',
-        type: 'select',
-        options: [
-          { value: 'br-riyadh', labelAr: 'مقر الرياض الرئيسي', labelEn: 'Riyadh Main Campus' },
-          { value: 'br-jeddah', labelAr: 'فرع جدة الدولي', labelEn: 'Jeddah International' },
-        ],
+        type: 'lov',
+        lovSource: MANARA_LOV_KEYS.branches,
       },
       { name: 'autoAudit', labelAr: 'توثيق تلقائي في سجل التدقيق', labelEn: 'Auto-Audit Changes', type: 'switch' },
     ],
@@ -491,6 +502,7 @@ export function SettingsView() {
             <CardContent>
               <DynamicForm
                 schema={demoSchema}
+                lovRegistry={settingsLovRegistry}
                 values={demoValues}
                 language={language}
                 onChange={(n, v) => setDemoValues((prev) => ({ ...prev, [n]: v }))}
@@ -535,7 +547,7 @@ export function SettingsView() {
               </CardTitle>
               <div className="flex flex-wrap items-center gap-2">
                 <ObjectStatus inverted tone="primary" label={isAr ? 'كثافة: ' + (theme.density === 'compact' ? 'مضغوط' : 'مريح') : `Density: ${theme.density}`} />
-                <ObjectStatus inverted tone="info" label={theme.preset || 'fiori-horizon'} />
+                <ObjectStatus inverted tone="info" label={theme.preset || 'manara-beacon'} />
                 <Button
                   type="button"
                   size="sm"

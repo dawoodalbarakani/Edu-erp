@@ -36,47 +36,51 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-info: var(--info);
+  --color-brand-brass: var(--brand-brass);
+  --color-brand-brass-soft: var(--brand-brass-soft);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
 }
 
 :root {
-  --background: #f5f6f7;
-  --foreground: #12171d;
+  --background: #f6f7f3;
+  --foreground: #172321;
   --card: #ffffff;
-  --card-foreground: #12171d;
+  --card-foreground: #172321;
   --popover: #ffffff;
-  --popover-foreground: #12171d;
-  --surface-subtle: #eff1f4;
+  --popover-foreground: #172321;
+  --surface-subtle: #eef2ed;
   --surface-elevated: #ffffff;
-  --primary: #0070f2;
+  --brand-brass: #94601c;
+  --brand-brass-soft: #f7eddb;
+  --primary: #176b62;
   --primary-foreground: #ffffff;
   --secondary: #eff1f4;
-  --secondary-foreground: #1d2d3e;
+  --secondary-foreground: #233b37;
   --muted: #f0f2f5;
-  --muted-foreground: #556b82;
-  --accent: #e8f3ff;
-  --accent-foreground: #0057b8;
+  --muted-foreground: #526760;
+  --accent: #e7f1ec;
+  --accent-foreground: #14584f;
   --destructive: #c62828;
   --destructive-foreground: #ffffff;
-  --border: #dce1e7;
-  --input: #c6cfd9;
-  --ring: #0070f2;
+  --border: #d9e2db;
+  --input: #bdcbc3;
+  --ring: #176b62;
   --sidebar: #ffffff;
-  --sidebar-foreground: #1d2d3e;
-  --sidebar-border: #dce1e7;
-  --sidebar-accent: #eff3f8;
-  --success: #187e3a;
+  --sidebar-foreground: #233b37;
+  --sidebar-border: #d9e2db;
+  --sidebar-accent: #edf3ee;
+  --success: #26734d;
   --success-surface: #ecf7f0;
-  --warning: #a75200;
+  --warning: #94601c;
   --warning-surface: #fff4e8;
   --danger: #c62828;
   --danger-surface: #fdeeee;
-  --info: #0064d9;
+  --info: #386f8a;
   --info-surface: #e9f3fe;
-  --shadow-surface: 0 1px 2px rgba(29, 45, 62, 0.045), 0 0 1px rgba(29, 45, 62, 0.06);
-  --shadow-floating: 0 10px 28px -6px rgba(29, 45, 62, 0.14), 0 2px 8px -2px rgba(29, 45, 62, 0.08);
+  --shadow-surface: 0 1px 2px rgba(31, 59, 50, 0.055), 0 0 1px rgba(31, 59, 50, 0.07);
+  --shadow-floating: 0 10px 28px -6px rgba(31, 59, 50, 0.16), 0 2px 8px -2px rgba(31, 59, 50, 0.09);
   --radius: 0.5rem;
   --control-h: 2.25rem;
   --cell-py: 0.75rem;
@@ -91,6 +95,8 @@
   --popover-foreground: #f2f5f8;
   --surface-subtle: #151b23;
   --surface-elevated: #222b37;
+  --brand-brass: #d7b36a;
+  --brand-brass-soft: #3a3020;
   --primary: #4db1ff;
   --primary-foreground: #071b2e;
   --secondary: #222b37;
@@ -120,19 +126,21 @@
   --shadow-floating: 0 14px 34px -6px rgba(0, 0, 0, 0.55);
 }
 
-/* Color Theme Presets */
+/* Manara Beacon — signature palette. Fiori remains mapped for saved organizations. */
+[data-theme-preset="manara-beacon"],
 [data-theme-preset="fiori-horizon"] {
-  --primary: #0070f2;
-  --ring: #0070f2;
-  --accent: #e8f3ff;
-  --accent-foreground: #0057b8;
+  --primary: #176b62;
+  --ring: #176b62;
+  --accent: #e7f1ec;
+  --accent-foreground: #14584f;
 }
+.dark[data-theme-preset="manara-beacon"],
 .dark[data-theme-preset="fiori-horizon"] {
-  --primary: #4db1ff;
-  --primary-foreground: #071b2e;
-  --ring: #4db1ff;
-  --accent: #133154;
-  --accent-foreground: #cbe6ff;
+  --primary: #69c2ae;
+  --primary-foreground: #102b27;
+  --ring: #69c2ae;
+  --accent: #173b35;
+  --accent-foreground: #c9eee3;
 }
 
 [data-theme-preset="corporate-slate"] {
@@ -241,21 +249,42 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Hide scrollbars globally while preserving scroll functionality */
+/* Manara browser surfaces: visible, low-noise scrollbars and intentional selection. */
 @layer base {
-  html,
-  body,
   * {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
   }
 
-  html::-webkit-scrollbar,
-  body::-webkit-scrollbar,
   *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
+    width: 10px;
+    height: 10px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--input);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+
+  ::selection {
+    color: var(--primary-foreground);
+    background: var(--primary);
+  }
+
+  :focus-visible {
+    caret-color: var(--primary);
   }
 }
 

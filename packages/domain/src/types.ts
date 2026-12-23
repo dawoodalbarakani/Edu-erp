@@ -1,6 +1,6 @@
 export type Language = 'ar' | 'en';
 export type ThemeMode = 'light' | 'dark' | 'system';
-export type ColorPreset = 'fiori-horizon' | 'corporate-slate' | 'royal-emerald' | 'deep-sapphire' | 'warm-amber';
+export type ColorPreset = 'manara-beacon' | 'fiori-horizon' | 'corporate-slate' | 'royal-emerald' | 'deep-sapphire' | 'warm-amber';
 export type RadiusPreset = 'sharp' | 'balanced' | 'soft';
 export type TableDensity = 'compact' | 'comfortable';
 

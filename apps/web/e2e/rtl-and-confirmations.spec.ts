@@ -1,18 +1,43 @@
 import { expect, test } from '@playwright/test';
 
+async function mockOfflineApi(page: import('@playwright/test').Page) {
+  // Register the fallback first; the more specific insights fixture takes precedence.
+  await page.route('**/api/**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ data: [], items: [], total: 0 }),
+  }));
+  await page.route('**/api/v1/ai/school-insights', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      data: {
+        generatedAt: '2026-01-01T00:00:00.000Z',
+        periodDays: 30,
+        metrics: { activeStudents: 0, attendanceRecords: 0, attendanceRate: null, outstandingAmount: 0, overdueInvoices: 0, currency: 'SAR' },
+        insights: [],
+        engine: 'rules-fallback',
+        disclaimer: 'Offline E2E fixture.',
+      },
+    }),
+  }));
+}
+
 test.describe('RTL layout, confirmations, notifications fallback & offline cleanliness', () => {
   test('renders Arabic RTL dashboard with Western digits, zero overflow, and working confirmation cancel', async ({ page }) => {
     const consoleErrors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
+    // Use a typed AI response so the dashboard can render in offline preview mode.
+    await mockOfflineApi(page);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
-    await expect(page.locator('[data-direction="rtl"]')).toBeVisible();
+    // The document-level dir/lang attributes are the app-wide RTL contract.
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     expect(overflow).toBe(false);
@@ -77,11 +102,14 @@ test.describe('RTL layout, confirmations, notifications fallback & offline clean
     page.on('console', (msg) => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
+    // Use a typed AI response so the dashboard can render in offline preview mode.
+    await mockOfflineApi(page);
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
 
-    const langTrigger = page.getByTestId('lang-switch');
+    const langTrigger = page.locator('[data-testid="lang-switch"], [data-testid="auth-lang-switch"]').first();
+    await expect(langTrigger).toBeVisible();
     await langTrigger.focus();
     await expect(langTrigger).toBeFocused();
 

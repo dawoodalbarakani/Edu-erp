@@ -13,7 +13,11 @@ import {
   MessageStrip,
   ObjectNumber,
   ObjectPageFloorplan,
+  ObjectPageRelatedRecords,
+  ObjectTimeline,
   ObjectStatus,
+  type ObjectTimelineEntry,
+  type RelatedRecordItem,
 } from '@manara/ui';
 import {
   calculateAttendanceSummary, calculateInvoiceBalance, calculateLetterGrade,
@@ -155,6 +159,95 @@ export function Student360Page({
     setClearanceEdits({ studentId, patch: next });
   }, [clearanceDraft, studentId]);
 
+  const relatedRecords = React.useMemo<RelatedRecordItem[]>(() => [
+    ...(bundle?.invoices ?? []).map((invoice) => ({
+      id: `invoice:${invoice.id}`,
+      title: invoice.invoiceNo,
+      subtitle: language === 'ar' ? 'فاتورة رسوم دراسية' : 'Tuition invoice',
+      reference: invoice.dueDate,
+      status: {
+        label: t.finance.statuses[invoice.status],
+        tone: invoice.status === 'paid' ? 'success' as const : invoice.status === 'overdue' ? 'danger' as const : 'warning' as const,
+      },
+      metadata: [{
+        label: t.finance.balance,
+        value: formatCurrency(calculateInvoiceBalance(invoice), organization.currency, language),
+        dir: 'ltr' as const,
+      }],
+    })),
+    ...(bundle?.documents ?? []).map((document) => ({
+      id: `document:${document.id}`,
+      title: language === 'ar' ? document.titleAr : document.titleEn,
+      subtitle: document.fileName,
+      reference: document.uploadedAt,
+      status: {
+        label: document.status === 'verified'
+          ? (language === 'ar' ? 'معتمد' : 'Verified')
+          : document.status === 'rejected'
+            ? (language === 'ar' ? 'مرفوض' : 'Rejected')
+            : (language === 'ar' ? 'قيد المراجعة' : 'Pending review'),
+        tone: document.status === 'verified' ? 'success' as const : document.status === 'rejected' ? 'danger' as const : 'warning' as const,
+      },
+    })),
+  ], [bundle?.documents, bundle?.invoices, language, organization.currency, t.finance.balance, t.finance.statuses]);
+  const canSeeCounselor = canViewCounselorNotes(activeRole);
+  const activityEntries = React.useMemo<ObjectTimelineEntry[]>(() => {
+    const entries: Array<ObjectTimelineEntry & { sortTime: number }> = [
+      ...(bundle?.behaviorRecords ?? []).map((record) => ({
+        id: `behavior:${record.id}`,
+        timestamp: record.recordedDate,
+        sortTime: new Date(record.recordedDate).getTime() || 0,
+        actor: record.recordedBy,
+        action: language === 'ar'
+          ? (record.kind === 'merit' ? 'تسجيل تميز سلوكي' : 'تسجيل ملاحظة سلوكية') + ` · ${record.titleAr}`
+          : (record.kind === 'merit' ? 'Merit recorded' : 'Behavior incident recorded') + ` · ${record.titleEn}`,
+        note: language === 'ar' ? record.description : record.description,
+        category: 'edit' as const,
+        tone: record.kind === 'merit' ? 'success' as const : record.severity === 'high' ? 'danger' as const : 'warning' as const,
+      })),
+      ...(bundle?.documents ?? []).map((document) => ({
+        id: `document:${document.id}`,
+        timestamp: document.uploadedAt,
+        sortTime: new Date(document.uploadedAt).getTime() || 0,
+        actor: document.uploadedBy,
+        action: language === 'ar' ? `رفع مستند · ${document.titleAr}` : `Document uploaded · ${document.titleEn}`,
+        note: document.fileName,
+        category: 'edit' as const,
+        tone: document.status === 'verified' ? 'success' as const : document.status === 'rejected' ? 'danger' as const : 'warning' as const,
+      })),
+      ...(bundle?.transfers ?? []).map((transfer) => ({
+        id: `transfer:${transfer.id}`,
+        timestamp: transfer.transferDate,
+        sortTime: new Date(transfer.transferDate).getTime() || 0,
+        actor: transfer.approvedBy,
+        action: language === 'ar' ? 'اعتماد نقل بين الفروع' : 'Branch transfer approved',
+        note: `${transfer.fromBranchId} → ${transfer.toBranchId} · ${transfer.reason}`,
+        category: 'approval' as const,
+        tone: 'info' as const,
+      })),
+      ...(bundle?.clinicVisits ?? []).map((visit) => ({
+        id: `clinic:${visit.id}`,
+        timestamp: `${visit.visitDate} ${visit.visitTime}`,
+        sortTime: new Date(`${visit.visitDate}T${visit.visitTime}`).getTime() || 0,
+        actor: visit.nurseName,
+        action: language === 'ar' ? visit.symptomsAr : visit.symptomsEn,
+        note: language === 'ar' ? visit.actionTakenAr : visit.actionTakenEn,
+        category: 'system' as const,
+        tone: 'warning' as const,
+      })),
+      ...(canSeeCounselor ? (bundle?.counselorNotes ?? []).map((note) => ({
+        id: `counselor:${note.id}`,
+        timestamp: note.createdAt,
+        sortTime: new Date(note.createdAt).getTime() || 0,
+        actor: note.authorName,
+        action: language === 'ar' ? note.titleAr : note.titleEn,
+        note: note.summary,
+        category: 'comment' as const,
+        tone: 'neutral' as const,
+      })) : []),
+    ];
+    return entries.sort((a, b) => b.sortTime - a.sortTime).map(({ sortTime: _sortTime, ...entry }) => entry);
+  }, [bundle?.behaviorRecords, bundle?.clinicVisits, bundle?.counselorNotes, bundle?.documents, bundle?.transfers, canSeeCounselor, language]);
   if (!bundle) {
     return (
       <Card>
@@ -171,7 +264,6 @@ export function Student360Page({
   const stuAttendance = attendance.filter((a) => a.studentId === student.id);
   const attSummary = calculateAttendanceSummary(stuAttendance);
   const outstandingBalance = bundle.invoices.reduce((sum, inv) => sum + calculateInvoiceBalance(inv), 0);
-  const canSeeCounselor = canViewCounselorNotes(activeRole);
   const hasAllergyAlert = Boolean(
     bundle.healthProfile?.allergiesEn &&
     !/^(none|none reported|no)$/i.test(bundle.healthProfile.allergiesEn.trim())
@@ -383,6 +475,7 @@ export function Student360Page({
           <TabsTrigger value="health">{language === 'ar' ? 'الصحة والعيادة' : 'Health & Clinic'}</TabsTrigger>
           <TabsTrigger value="documents">{language === 'ar' ? 'الوثائق وإخلاء الطرف' : 'Docs & Clearance'}</TabsTrigger>
           <TabsTrigger value="finance">{language === 'ar' ? 'السجل المالي' : 'Finance'}</TabsTrigger>
+          <TabsTrigger value="activity">{language === 'ar' ? 'سجل النشاط' : 'Activity'}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -498,6 +591,8 @@ export function Student360Page({
               </CardContent>
             </Card>
           ) : null}
+
+          <ObjectPageRelatedRecords records={relatedRecords} language={language} />
         </TabsContent>
 
         <TabsContent value="academics">
@@ -967,6 +1062,20 @@ export function Student360Page({
               </CardContent>
             </Card>
           </div>
+        </TabsContent>
+
+        <TabsContent value="activity" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>{language === 'ar' ? 'سجل النشاط والتغييرات' : 'Activity & Change History'}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ObjectTimeline
+                entries={activityEntries}
+                emptyLabel={language === 'ar' ? 'لا يوجد نشاط مسجل لهذا الملف حتى الآن.' : 'No activity has been recorded for this record yet.'}
+              />
+            </CardContent>
+          </Card>
         </TabsContent>
 
         <TabsContent value="finance">

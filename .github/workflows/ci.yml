@@ -2,7 +2,7 @@ name: Momken ERP CI
 
 on:
   push:
-    branches: [main, feat/erp-core-platform, rebuild/nextjs-react19, feature/dashboard-navigation-accessibility]
+    branches: [main, feat/erp-core-platform, rebuild/nextjs-react19, feature/dashboard-navigation-accessibility, feature/enterprise-dynamic-ui]
   pull_request:
     branches: [main]
 
@@ -74,6 +74,8 @@ jobs:
         run: |
           pnpm test
           pnpm exec tsx --test packages/identity/src/identity.test.ts apps/api/src/common/guards/auth.guards.test.ts packages/metadata/src/metadata.test.ts packages/security/src/security.test.ts packages/kernel/src/kernel.test.ts packages/configuration/src/configuration.test.ts packages/workflows/src/workflows.test.ts packages/documents/src/documents.test.ts packages/reporting/src/reporting.test.ts packages/ui-platform/src/ui-platform.test.ts modules/school/src/school-module.test.ts
+      - name: Run UI component tests
+        run: pnpm run test:ui
       - name: Validate CLI & module manifests
         run: |
           pnpm exec tsx apps/cli/src/main.ts doctor
@@ -84,6 +86,9 @@ jobs:
         run: pnpm exec playwright install chromium
       - name: Run browser end-to-end tests
         run: pnpm run test:e2e
+        env:
+          # E2E covers the unauthenticated local-preview workspace; production auth is tested separately.
+          VITE_AUTH_REQUIRED: 'false'
 
   container-build:
     name: Build production container (${{ matrix.image }})

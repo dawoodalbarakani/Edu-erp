@@ -80,6 +80,8 @@ export function MomkenStudioTab() {
   // Registered IR models in React state (synced from NestJS /core/metadata/models)
   const [modelsMap, setModelsMap] = React.useState<Record<string, IrModelDef>>(() => ({ ...INITIAL_REGISTERED_MODELS }));
   const [selectedModelCode, setSelectedModelCode] = React.useState('inventory.item');
+  const [selectedFieldName, setSelectedFieldName] = React.useState('sku');
+  const [fieldSaveState, setFieldSaveState] = React.useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   // Dynamic inventory records (synced from NestJS /core/records/:modelCode) & relational student preview
   const [inventoryItems, setInventoryItems] = React.useState<StudioInventoryItem[]>(INITIAL_DEMO_ITEMS);
@@ -445,29 +447,82 @@ export function MomkenStudioTab() {
         };
         if (apiMode === 'live') {
           try {
-            await erpApi.corePlatform.addCustomField(selectedModelCode, nextField as unknown as Record<string, unknown>);
+            const response = await erpApi.corePlatform.addCustomField(
+              selectedModelCode,
+              nextField as unknown as Record<string, unknown>
+            );
+            const persistedModel = response.data as unknown as IrModelDef;
+            if (persistedModel?.code && Array.isArray(persistedModel.fields)) {
+              setModelsMap((previous) => ({ ...previous, [persistedModel.code]: persistedModel }));
+            } else {
+              await loadFromBackend();
+            }
+            setApiError(null);
           } catch {
-            // keep local metadata update
+            setApiError(
+              isAr
+                ? 'تعذر حفظ الحقل في الخادم. لم تتم إضافته إلى النموذج المحلي.'
+                : 'The server rejected the custom field. It was not added to the local model.'
+            );
+            return;
           }
+        } else {
+          setModelsMap((prev) => {
+            const target = prev[selectedModelCode];
+            if (!target || target.fields.some((field) => field.name === nextField.name)) return prev;
+            return {
+              ...prev,
+              [selectedModelCode]: {
+                ...target,
+                fields: [...target.fields, nextField],
+              },
+            };
+          });
+          setApiError(
+            isAr
+              ? 'أُضيف الحقل إلى معاينة محلية فقط؛ لم يُحفظ في الخادم.'
+              : 'The field was added to the local preview only; it was not saved to the server.'
+          );
         }
-        setModelsMap((prev) => {
-          const target = prev[selectedModelCode];
-          if (!target) return prev;
-          if (target.fields.some((f) => f.name === nextField.name)) return prev;
-          return {
-            ...prev,
-            [selectedModelCode]: {
-              ...target,
-              fields: [...target.fields, nextField],
-            },
-          };
-        });
+        setSelectedFieldName(nextField.name);
         setCustomFieldModalOpen(false);
       },
     });
   };
 
   const selectedModel = modelsMap[selectedModelCode] || modelsMap['inventory.item'];
+  const selectedField = selectedModel.fields.find((field) => field.name === selectedFieldName) ?? selectedModel.fields[0];
+  const updateSelectedField = (patch: Partial<IrFieldDef>) => {
+    if (!selectedField) return;
+    setFieldSaveState('idle');
+    setApiError(null);
+    setModelsMap((previous) => {
+      const model = previous[selectedModelCode];
+      if (!model) return previous;
+      return { ...previous, [selectedModelCode]: { ...model, fields: model.fields.map((field) => field.name === selectedField.name ? { ...field, ...patch } : field) } };
+    });
+  };
+  const saveSelectedCustomField = async () => {
+    if (!selectedField?.isCustom || !isAuthenticated || apiMode !== 'live') return;
+    setFieldSaveState('saving');
+    try {
+      const response = await erpApi.corePlatform.updateCustomField(selectedModelCode, selectedField.name, {
+        labelEn: selectedField.labelEn,
+        labelAr: selectedField.labelAr,
+        required: Boolean(selectedField.required),
+        searchable: Boolean(selectedField.searchable),
+      });
+      const updated = response.data as unknown as IrModelDef;
+      if (updated?.code && Array.isArray(updated.fields)) {
+        setModelsMap((previous) => ({ ...previous, [updated.code]: updated }));
+      } else {
+        await loadFromBackend();
+      }
+      setFieldSaveState('saved');
+    } catch {
+      setFieldSaveState('error');
+    }
+  };
   const inventoryRecords = React.useMemo(() => inventoryItems.map((i) => ({ ...i })), [inventoryItems]);
 
   const effectiveApiMode: ApiSyncMode = !isAuthenticated && apiMode === 'loading' ? 'fallback' : apiMode;
@@ -813,6 +868,38 @@ export function MomkenStudioTab() {
                       </div>
                     ))}
                   </div>
+                </div>
+                <div className="space-y-3 rounded-lg border border-border bg-muted/10 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs font-semibold">{isAr ? 'مفتش خصائص الحقل' : 'Field Property Inspector'}</Label>
+                    {selectedField?.isCustom ? (
+                      <Button size="sm" variant="outline" disabled={!isAuthenticated || apiMode !== 'live' || fieldSaveState === 'saving'} onClick={() => void saveSelectedCustomField()}>
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>{fieldSaveState === 'saving' ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : isAr ? 'حفظ الحقل' : 'Save field'}</span>
+                      </Button>
+                    ) : <span className="text-[10px] text-muted-foreground">{isAr ? 'مسودة محلية' : 'Local draft'}</span>}
+                  </div>
+                  <NativeSelect value={selectedField?.name ?? ''} onChange={(event) => setSelectedFieldName(event.target.value)} className="h-8 text-xs">
+                    {selectedModel.fields.map((field) => <option key={field.name} value={field.name}>{field.name}</option>)}
+                  </NativeSelect>
+                  {selectedField ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div><Label className="text-[11px]">{isAr ? 'التسمية الإنجليزية' : 'English label'}</Label><Input value={selectedField.labelEn} onChange={(event) => updateSelectedField({ labelEn: event.target.value })} className="h-8 text-xs" /></div>
+                        <div><Label className="text-[11px]">{isAr ? 'التسمية العربية' : 'Arabic label'}</Label><Input value={selectedField.labelAr} onChange={(event) => updateSelectedField({ labelAr: event.target.value })} className="h-8 text-xs" /></div>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        {([{ key: 'required', label: isAr ? 'إلزامي' : 'Required' }, { key: 'readonly', label: isAr ? 'للقراءة فقط' : 'Read only' }, { key: 'searchable', label: isAr ? 'قابل للبحث' : 'Searchable' }, { key: 'sortable', label: isAr ? 'قابل للترتيب' : 'Sortable' }] as const).map((property) => (
+                          <label key={property.key} className="flex items-center gap-2 rounded border border-border px-2 py-2">
+                            <input type="checkbox" checked={Boolean(selectedField[property.key])} onChange={(event) => updateSelectedField({ [property.key]: event.target.checked })} />
+                            {property.label}
+                          </label>
+                        ))}
+                      </div>
+                      <div className="max-w-40"><Label className="text-[11px]">{isAr ? 'الحد الأقصى للطول' : 'Maximum length'}</Label><Input type="number" min="1" value={selectedField.maxLength ?? ''} onChange={(event) => updateSelectedField({ maxLength: event.target.value ? Number(event.target.value) : undefined })} className="h-8 text-xs" /></div>
+                      <p className="text-[10px] text-muted-foreground">{selectedField.isCustom ? (fieldSaveState === 'error' ? (isAr ? 'تعذر حفظ الحقل. تحقق من صلاحية settings.write واتصال الخادم.' : 'Could not save field. Check settings.write permission and API connectivity.') : fieldSaveState === 'saved' ? (isAr ? 'تم حفظ الحقل المخصص في بيانات المؤسسة.' : 'Custom field saved to tenant metadata.') : (isAr ? 'يمكن حفظ التسميات والإلزامية والبحث للحقول المخصصة المحفوظة.' : 'Persisted custom fields support saving labels, required, and searchable properties.')) : (isAr ? 'تغييرات الحقول الأساسية تبقى مسودة محلية ولا تُرسل إلى الخادم.' : 'Base-field edits remain local drafts and are not sent to the server.')}</p>
+                    </>
+                  ) : null}
                 </div>
               </CardContent>
             </Card>

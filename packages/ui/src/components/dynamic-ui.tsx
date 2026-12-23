@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { cn } from '../utils';
 import { Button, Input, Label, NativeSelect, Switch, Textarea } from './primitives';
+import { LovField, type LovOption } from './lov-field';
+import { resolveLovSource, type LovRegistry } from '../lov-registry';
 
 export interface DynamicFormFieldOption {
   value: string;
@@ -29,13 +31,21 @@ export interface DynamicFormField {
   name: string;
   labelEn: string;
   labelAr: string;
-  type: 'text' | 'number' | 'email' | 'date' | 'select' | 'switch' | 'textarea';
+  type: 'text' | 'number' | 'email' | 'date' | 'select' | 'switch' | 'textarea' | 'lov';
   required?: boolean;
+  /** UI-level item state; the API must independently enforce write permissions. */
+  disabled?: boolean;
+  readOnly?: boolean;
+  /** Optional positional mask, where 9 accepts a digit and A accepts a letter. */
+  formatMask?: string;
   placeholderEn?: string;
   placeholderAr?: string;
   dir?: 'ltr' | 'rtl';
   colSpan?: 1 | 2;
   options?: DynamicFormFieldOption[];
+  lovOptions?: LovOption[];
+  /** Canonical key in the shared Manara LOV registry. */
+  lovSource?: string;
 }
 
 export function SlideOverDrawer({
@@ -129,6 +139,29 @@ export function MetricStrip({
   );
 }
 
+function applyDynamicFormMask(value: string, mask: string): string {
+  let result = '';
+  let valueIndex = 0;
+  for (const token of mask) {
+    if (valueIndex >= value.length) break;
+    if (token === '9') {
+      const match = value.slice(valueIndex).match(/\d/);
+      if (!match || match.index === undefined) break;
+      result += match[0];
+      valueIndex += match.index + 1;
+    } else if (token === 'A') {
+      const match = value.slice(valueIndex).match(/[a-z]/i);
+      if (!match || match.index === undefined) break;
+      result += match[0];
+      valueIndex += match.index + 1;
+    } else {
+      result += token;
+      if (value[valueIndex] === token) valueIndex += 1;
+    }
+  }
+  return result;
+}
+
 export function DynamicForm({
   schema,
   values,
@@ -139,6 +172,7 @@ export function DynamicForm({
   submitLabel,
   cancelLabel,
   columns = 2,
+  lovRegistry,
 }: {
   schema: DynamicFormField[];
   values: Record<string, string | number | boolean>;
@@ -149,6 +183,7 @@ export function DynamicForm({
   submitLabel?: string;
   cancelLabel?: string;
   columns?: 1 | 2;
+  lovRegistry?: LovRegistry;
 }) {
   const [errors, setErrors] = React.useState<Record<string, string>>({});
 
@@ -176,6 +211,7 @@ export function DynamicForm({
           const placeholder = language === 'ar' ? field.placeholderAr : field.placeholderEn;
           const fieldVal = values[field.name];
           const err = errors[field.name];
+          const lovSource = resolveLovSource(lovRegistry, field.lovSource);
 
           if (field.type === 'switch') {
             return (
@@ -190,6 +226,7 @@ export function DynamicForm({
                 <Switch
                   checked={Boolean(fieldVal)}
                   onCheckedChange={(checked) => onChange(field.name, checked)}
+                  disabled={field.disabled || field.readOnly}
                   aria-label={label}
                 />
               </div>
@@ -198,14 +235,36 @@ export function DynamicForm({
 
           return (
             <div key={field.name} className={cn(field.colSpan === 2 && columns === 2 && 'sm:col-span-2')}>
-              <Label>
-                {label}
-                {field.required ? <span className="text-destructive ms-1">*</span> : null}
-              </Label>
-              {field.type === 'select' ? (
+              {field.type === 'lov' ? null : (
+                <Label>
+                  {label}
+                  {field.required ? <span className="text-destructive ms-1">*</span> : null}
+                </Label>
+              )}
+              {field.type === 'lov' ? (
+                <LovField
+                  value={String(fieldVal ?? '')}
+                  options={field.lovOptions || lovSource?.options || []}
+                  loadOptions={lovSource?.loadOptions}
+                  minQueryLength={lovSource?.minQueryLength}
+                  language={language}
+                  label={label}
+                  placeholder={placeholder}
+                  required={field.required}
+                  disabled={field.disabled || field.readOnly}
+                  dir={field.dir}
+                  onChange={(nextValue, option) => {
+                    onChange(field.name, nextValue);
+                    if (option?.returnValues) {
+                      Object.entries(option.returnValues).forEach(([target, returnValue]) => onChange(target, returnValue));
+                    }
+                  }}
+                />
+              ) : field.type === 'select' ? (
                 <NativeSelect
                   value={String(fieldVal ?? '')}
                   onChange={(e) => onChange(field.name, e.target.value)}
+                  disabled={field.disabled || field.readOnly}
                   aria-label={label}
                 >
                   {(field.options || []).map((opt) => (
@@ -220,6 +279,8 @@ export function DynamicForm({
                   value={String(fieldVal ?? '')}
                   placeholder={placeholder}
                   onChange={(e) => onChange(field.name, e.target.value)}
+                  disabled={field.disabled || field.readOnly}
+                  readOnly={field.readOnly}
                 />
               ) : (
                 <Input
@@ -227,9 +288,13 @@ export function DynamicForm({
                   dir={field.dir}
                   value={String(fieldVal ?? '')}
                   placeholder={placeholder}
-                  onChange={(e) =>
-                    onChange(field.name, field.type === 'number' ? Number(e.target.value || 0) : e.target.value)
-                  }
+                  disabled={field.disabled || field.readOnly}
+                  readOnly={field.readOnly}
+                  onChange={(e) => {
+                    const rawValue = e.target.value;
+                    const maskedValue = field.formatMask ? applyDynamicFormMask(rawValue, field.formatMask) : rawValue;
+                    onChange(field.name, field.type === 'number' ? Number(maskedValue || 0) : maskedValue);
+                  }}
                 />
               )}
               {err ? <p className="mt-1 text-[11px] text-destructive">{err}</p> : null}
@@ -280,6 +345,9 @@ export function DynamicDataTable<T extends { id: string }>({
   exportFilename,
   defaultDensity = 'comfortable',
   pageSize = 8,
+  selectable = false,
+  onSelectionChange,
+  bulkActions,
 }: {
   data: T[];
   columns: DynamicTableColumn<T>[];
@@ -294,8 +362,16 @@ export function DynamicDataTable<T extends { id: string }>({
   exportFilename?: string;
   defaultDensity?: 'compact' | 'comfortable';
   pageSize?: number;
+  selectable?: boolean;
+  onSelectionChange?: (selectedIds: string[]) => void;
+  bulkActions?: (selectedRows: T[]) => React.ReactNode;
 }) {
   const [query, setQuery] = React.useState('');
+  const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const selectedRows = React.useMemo(
+    () => data.filter((row) => selectedIds.includes(row.id)),
+    [data, selectedIds]
+  );
   const [sortCol, setSortCol] = React.useState<string | null>(null);
   const [sortDir, setSortDir] = React.useState<'asc' | 'desc'>('asc');
   const [page, setPage] = React.useState(0);
@@ -333,6 +409,25 @@ export function DynamicDataTable<T extends { id: string }>({
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, totalPages - 1);
   const pageRows = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize);
+
+  const pageIds = sorted.slice(safePage * pageSize, safePage * pageSize + pageSize).map((row) => row.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+  const somePageSelected = pageIds.some((id) => selectedIds.includes(id));
+  const updateSelection = (next: string[]) => {
+    setSelectedIds(next);
+    onSelectionChange?.(next);
+  };
+  const togglePageSelection = () => {
+    const next = allPageSelected
+      ? selectedIds.filter((id) => !pageIds.includes(id))
+      : Array.from(new Set([...selectedIds, ...pageIds]));
+    updateSelection(next);
+  };
+  const toggleRowSelection = (id: string) => {
+    updateSelection(selectedIds.includes(id)
+      ? selectedIds.filter((selectedId) => selectedId !== id)
+      : [...selectedIds, id]);
+  };
 
   const toggleCol = (id: string) => {
     setHiddenCols((prev) => {
@@ -416,6 +511,11 @@ export function DynamicDataTable<T extends { id: string }>({
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {selectable && selectedRows.length > 0 ? (
+            <span className="text-xs font-medium text-primary tabular-nums" aria-live="polite">
+              {language === 'ar' ? `تم تحديد ${selectedRows.length}` : `${selectedRows.length} selected`}
+            </span>
+          ) : null}
           {toolbarRight}
           <Button
             variant="outline"
@@ -470,12 +570,25 @@ export function DynamicDataTable<T extends { id: string }>({
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="border-b border-border/80 bg-muted/30">
+              {selectable ? (
+                <th scope="col" className="w-10 px-3 py-2.5 text-center">
+                  <input
+                    type="checkbox"
+                    checked={allPageSelected}
+                    ref={(node) => { if (node) node.indeterminate = !allPageSelected && somePageSelected; }}
+                    onChange={togglePageSelection}
+                    aria-label={language === 'ar' ? 'تحديد كل سجلات الصفحة' : 'Select all rows on this page'}
+                    className="accent-primary"
+                  />
+                </th>
+              ) : null}
               {visibleColumns.map((col) => {
                 const isSorted = sortCol === col.id;
                 const SortIcon = !isSorted ? ArrowUpDown : sortDir === 'asc' ? ArrowUp : ArrowDown;
                 return (
                   <th
                     key={col.id}
+                    aria-sort={col.sortable ? sortCol === col.id ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none' : undefined}
                     className={cn(
                       'px-4 py-2.5 text-xs font-medium text-muted-foreground whitespace-nowrap',
                       col.align === 'end' ? 'text-end' : col.align === 'center' ? 'text-center' : 'text-start'
@@ -510,7 +623,7 @@ export function DynamicDataTable<T extends { id: string }>({
           <tbody>
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <td colSpan={visibleColumns.length + (selectable ? 1 : 0)} className="px-4 py-10 text-center text-sm text-muted-foreground">
                   {language === 'ar' ? 'لا توجد سجلات مطابقة لمعايير البحث الحالية.' : 'No records match the current filters.'}
                 </td>
               </tr>
@@ -519,8 +632,19 @@ export function DynamicDataTable<T extends { id: string }>({
                 <tr
                   key={row.id}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
-                  className={cn('border-b border-border last:border-b-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-muted/45')}
+                  className={cn('border-b border-border last:border-b-0 transition-colors', onRowClick && 'cursor-pointer hover:bg-muted/45', selectable && selectedIds.includes(row.id) && 'bg-primary/5')}
                 >
+                  {selectable ? (
+                    <td className="w-10 px-3 text-center" onClick={(event) => event.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(row.id)}
+                        onChange={() => toggleRowSelection(row.id)}
+                        aria-label={language === 'ar' ? `تحديد السجل ${row.id}` : `Select row ${row.id}`}
+                        className="accent-primary"
+                      />
+                    </td>
+                  ) : null}
                   {visibleColumns.map((col) => (
                     <td
                       key={col.id}
@@ -539,6 +663,15 @@ export function DynamicDataTable<T extends { id: string }>({
           </tbody>
         </table>
       </div>
+
+      {selectable && selectedRows.length > 0 && bulkActions ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3 no-print" aria-label={language === 'ar' ? 'إجراءات السجلات المحددة' : 'Selected row actions'}>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {language === 'ar' ? `الإجراءات على ${selectedRows.length} سجل` : `Actions for ${selectedRows.length} records`}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">{bulkActions(selectedRows)}</div>
+        </div>
+      ) : null}
 
       {sorted.length > pageSize ? (
         <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-muted-foreground no-print">
