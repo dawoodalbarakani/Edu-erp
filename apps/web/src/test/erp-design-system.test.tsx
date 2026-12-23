@@ -33,6 +33,7 @@ import { ErpProvider, useErp } from '@/components/erp/store';
 import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
 import { DashboardView } from '@/components/erp/views/dashboard-view';
+import { AcademicsView } from '@/components/erp/views/academics-view';
 import { AdmissionsView } from '@/components/erp/views/admissions-view';
 import { StudentsView } from '@/components/erp/views/students-view';
 import { FinanceView } from '@/components/erp/views/finance-view';
@@ -140,6 +141,19 @@ function assertCleanFioriDom() {
   expect(document.body.textContent || '').not.toMatch(/[٠-٩]/);
 }
 
+
+
+describe('academic workspace accessibility', () => {
+  it('exposes a localized tab list and scoped table headers', async () => {
+    await renderWithErp(<AcademicsView />, 'en');
+    expect(screen.getByRole('tablist', { name: 'Academic workspace sections' })).toBeInTheDocument();
+    for (const table of screen.getAllByRole('table')) {
+      for (const header of within(table).getAllByRole('columnheader')) {
+        expect(header).toHaveAttribute('scope', 'col');
+      }
+    }
+  });
+});
 describe('Manara Enterprise Design System (SAP Fiori Horizon)', () => {
   beforeEach(() => {
     window.localStorage.clear();
