@@ -37,7 +37,24 @@ export function buildZodSchemaForFields(
       shape[b.field] = req ? str : str.optional();
     }
   }
-  return z.object(shape);
+  return z.object(shape).superRefine((values, context) => {
+    for (const binding of bindings) {
+      if (!binding.requiredWhen) continue;
+      try {
+        const isRequired = Boolean(evaluateSafeExpression(binding.requiredWhen, { record: values }));
+        const value = values[binding.field];
+        if (isRequired && (value === undefined || value === null || value === '')) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [binding.field],
+            message: language === 'ar' ? 'هذا الحقل مطلوب' : 'This field is required',
+          });
+        }
+      } catch {
+        // Invalid conditional expressions are handled by UI document validation.
+      }
+    }
+  });
 }
 
 export function DynamicFormEngine({
