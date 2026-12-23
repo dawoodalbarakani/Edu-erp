@@ -34,6 +34,7 @@ import { CoreProvider } from '@/modules/core/hooks/use-core-store';
 import { SisProvider } from '@/modules/sis/hooks/use-sis-store';
 import { DashboardView } from '@/components/erp/views/dashboard-view';
 import { AcademicsView } from '@/components/erp/views/academics-view';
+import { AttendanceView } from '@/components/erp/views/attendance-view';
 import { AdmissionsView } from '@/components/erp/views/admissions-view';
 import { StudentsView } from '@/components/erp/views/students-view';
 import { FinanceView } from '@/components/erp/views/finance-view';
@@ -142,6 +143,26 @@ function assertCleanFioriDom() {
 }
 
 
+
+
+describe('attendance workspace Manara floorplan', () => {
+  it('renders in English LTR and Arabic RTL with semantic attendance table headers', async () => {
+    const enView = await renderWithErp(<AttendanceView />, 'en');
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(4);
+    for (const header of within(table).getAllByRole('columnheader')) {
+      expect(header).toHaveAttribute('scope', 'col');
+    }
+    expect(screen.getByTestId('directional-root')).toHaveAttribute('dir', 'ltr');
+    enView.unmount();
+
+    const arView = await renderWithErp(<AttendanceView />, 'ar');
+    expect(screen.getByTestId('directional-root')).toHaveAttribute('dir', 'rtl');
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    arView.unmount();
+  });
+});
 
 describe('academic workspace accessibility', () => {
   it('exposes a localized tab list and scoped table headers', async () => {
