@@ -493,6 +493,7 @@ export function FilterBar({
               size="sm"
               className="h-8 px-2.5 text-xs"
               onClick={() => setExpanded((prev) => !prev)}
+              aria-expanded={expanded}
             >
               <Filter className="h-3.5 w-3.5" />
               <span>{expanded ? (isAr ? 'إخفاء الفلاتر' : 'Hide Filters') : isAr ? 'إظهار الفلاتر' : 'Show Filters'}</span>
