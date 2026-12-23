@@ -10,6 +10,7 @@ import {
   NativeSelect, StatusText, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
 } from '@/components/ui/primitives';
 import {
+  LovField,
   MessageStrip,
   ObjectNumber,
   ObjectPageFloorplan,
@@ -38,7 +39,7 @@ export function Student360Page({
   onSelectStudent: (id: string) => void;
 }) {
   const {
-    language, t, organization, branches, guardians, attendance, activeRole,
+    language, t, organization, branches, guardians, attendance, classes, activeRole,
     updateStudent, transferStudent, promoteStudent, linkGuardianToStudent, unlinkGuardianFromStudent, addGuardian,
   } = useErp();
   const {
@@ -375,7 +376,7 @@ export function Student360Page({
     >
 
       <Tabs defaultValue="overview">
-        <TabsList>
+        <TabsList aria-label={language === 'ar' ? 'أقسام ملف الطالب' : 'Student record sections'}>
           <TabsTrigger value="overview">{language === 'ar' ? 'الملف والأسرة' : 'Overview & Household'}</TabsTrigger>
           <TabsTrigger value="academics">{language === 'ar' ? 'الأكاديمي والدرجات' : 'Academics'}</TabsTrigger>
           <TabsTrigger value="attendance">{language === 'ar' ? 'الحضور' : 'Attendance'}</TabsTrigger>
@@ -1055,8 +1056,37 @@ export function Student360Page({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{t.students.nameAr}</Label><Input value={editForm.nameAr} onChange={(e) => setEditForm((p) => ({ ...p, nameAr: e.target.value }))} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={editForm.nameEn} onChange={(e) => setEditForm((p) => ({ ...p, nameEn: e.target.value }))} required /></div>
-              <div><Label>{t.students.grade}</Label><Input dir="ltr" value={editForm.gradeLevel} onChange={(e) => setEditForm((p) => ({ ...p, gradeLevel: e.target.value }))} required /></div>
-              <div><Label>{t.students.section}</Label><Input dir="ltr" value={editForm.section} onChange={(e) => setEditForm((p) => ({ ...p, section: e.target.value }))} required /></div>
+              <LovField
+                label={t.students.grade}
+                value={editForm.gradeLevel || null}
+                selectedLabel={editForm.gradeLevel || undefined}
+                options={[...new Set(classes.filter((item) => item.branchId === student.branchId).map((item) => item.gradeLevel))]
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((grade) => ({ id: grade, label: grade }))}
+                onValueChange={(option) => setEditForm((previous) => ({ ...previous, gradeLevel: option?.id ?? '', section: '' }))}
+                placeholder={language === 'ar' ? 'اختر الصف' : 'Select a grade'}
+                searchPlaceholder={language === 'ar' ? 'ابحث عن صف' : 'Search grades'}
+                emptyMessage={language === 'ar' ? 'لا توجد صفوف لهذا الفرع' : 'No grades found for this branch'}
+                required
+                dir={language === 'ar' ? 'rtl' : 'ltr'}
+              />
+              <LovField
+                label={t.students.section}
+                value={editForm.section || null}
+                selectedLabel={editForm.section || undefined}
+                options={[...new Set(classes
+                  .filter((item) => item.branchId === student.branchId && item.gradeLevel === editForm.gradeLevel)
+                  .map((item) => item.section))]
+                  .sort((a, b) => a.localeCompare(b))
+                  .map((section) => ({ id: section, label: section }))}
+                onValueChange={(option) => setEditForm((previous) => ({ ...previous, section: option?.id ?? '' }))}
+                placeholder={language === 'ar' ? 'اختر الشعبة' : 'Select a section'}
+                searchPlaceholder={language === 'ar' ? 'ابحث عن شعبة' : 'Search sections'}
+                emptyMessage={language === 'ar' ? 'لا توجد شعب لهذا الصف' : 'No sections found for this grade'}
+                disabled={!editForm.gradeLevel}
+                required
+                dir={language === 'ar' ? 'rtl' : 'ltr'}
+              />
               <div>
                 <Label>{t.status}</Label>
                 <NativeSelect value={editForm.status} onChange={(e) => setEditForm((p) => ({ ...p, status: e.target.value as typeof editForm.status }))}>
@@ -1103,13 +1133,43 @@ export function Student360Page({
             }}
             className="space-y-4"
           >
-            <div>
-              <Label>{language === 'ar' ? 'الفرع المستهدف' : 'Target Branch'}</Label>
-              <NativeSelect value={transferForm.branchId} onChange={(e) => setTransferForm((p) => ({ ...p, branchId: e.target.value }))}>
-                {branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}
-              </NativeSelect>
-            </div>
-            <div><Label>{language === 'ar' ? 'الشعبة الجديدة' : 'New Section'}</Label><Input dir="ltr" value={transferForm.section} onChange={(e) => setTransferForm((p) => ({ ...p, section: e.target.value }))} required /></div>
+            <LovField
+              label={language === 'ar' ? 'الفرع المستهدف' : 'Target Branch'}
+              value={transferForm.branchId || null}
+              selectedLabel={(() => {
+                const selected = branches.find((item) => item.id === transferForm.branchId);
+                return selected ? (language === 'ar' ? selected.nameAr : selected.nameEn) : undefined;
+              })()}
+              options={branches.map((item) => ({
+                id: item.id,
+                label: language === 'ar' ? item.nameAr : item.nameEn,
+                keywords: [item.nameAr, item.nameEn],
+                disabled: item.id === student.branchId,
+              }))}
+              onValueChange={(option) => setTransferForm((previous) => ({ ...previous, branchId: option?.id ?? '', section: '' }))}
+              placeholder={language === 'ar' ? 'اختر الفرع' : 'Select a branch'}
+              searchPlaceholder={language === 'ar' ? 'ابحث عن فرع' : 'Search branches'}
+              emptyMessage={language === 'ar' ? 'لا توجد فروع مطابقة' : 'No matching branches'}
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+              required
+            />
+            <LovField
+              label={language === 'ar' ? 'الشعبة الجديدة' : 'New Section'}
+              value={transferForm.section || null}
+              selectedLabel={transferForm.section || undefined}
+              options={[...new Set(classes
+                .filter((item) => item.branchId === transferForm.branchId && item.gradeLevel === student.gradeLevel)
+                .map((item) => item.section))]
+                .sort((a, b) => a.localeCompare(b))
+                .map((section) => ({ id: section, label: section }))}
+              onValueChange={(option) => setTransferForm((previous) => ({ ...previous, section: option?.id ?? '' }))}
+              placeholder={language === 'ar' ? 'اختر الشعبة' : 'Select a section'}
+              searchPlaceholder={language === 'ar' ? 'ابحث عن شعبة' : 'Search sections'}
+              emptyMessage={language === 'ar' ? 'لا توجد شعب لهذا الصف في الفرع المحدد' : 'No sections found for this grade and branch'}
+              disabled={!transferForm.branchId}
+              required
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+            />
             <div><Label>{language === 'ar' ? 'سبب النقل' : 'Transfer Reason'}</Label><Input value={transferForm.reason} onChange={(e) => setTransferForm((p) => ({ ...p, reason: e.target.value }))} /></div>
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={() => setTransferOpen(false)}>{t.cancel}</Button>
@@ -1464,12 +1524,26 @@ export function Student360Page({
               </Button>
             </div>
             {linkForm.mode === 'existing' ? (
-              <div>
-                <Label>{language === 'ar' ? 'اختر ولي الأمر' : 'Select Guardian'}</Label>
-                <NativeSelect value={linkForm.guardianId} onChange={(e) => setLinkForm((p) => ({ ...p, guardianId: e.target.value }))}>
-                  {guardians.map((g) => <option key={g.id} value={g.id}>{language === 'ar' ? g.fullNameAr : g.fullNameEn} ({g.phone})</option>)}
-                </NativeSelect>
-              </div>
+              <LovField
+                label={language === 'ar' ? 'اختر ولي الأمر' : 'Select Guardian'}
+                value={linkForm.guardianId || null}
+                selectedLabel={(() => {
+                  const selected = guardians.find((guardian) => guardian.id === linkForm.guardianId);
+                  return selected ? `${language === 'ar' ? selected.fullNameAr : selected.fullNameEn} (${selected.phone})` : undefined;
+                })()}
+                options={guardians.map((guardian) => ({
+                  id: guardian.id,
+                  label: language === 'ar' ? guardian.fullNameAr : guardian.fullNameEn,
+                  description: guardian.phone,
+                  keywords: [guardian.fullNameAr, guardian.fullNameEn, guardian.phone],
+                }))}
+                onValueChange={(option) => setLinkForm((previous) => ({ ...previous, guardianId: option?.id ?? '' }))}
+                placeholder={language === 'ar' ? 'اختر ولي الأمر' : 'Select a guardian'}
+                searchPlaceholder={language === 'ar' ? 'ابحث بالاسم أو رقم الهاتف' : 'Search by name or phone'}
+                emptyMessage={language === 'ar' ? 'لا توجد نتائج مطابقة' : 'No matching guardians'}
+                dir={language === 'ar' ? 'rtl' : 'ltr'}
+                required
+              />
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><Label>{t.students.guardianAr}</Label><Input value={linkForm.fullNameAr} onChange={(e) => setLinkForm((p) => ({ ...p, fullNameAr: e.target.value }))} required /></div>

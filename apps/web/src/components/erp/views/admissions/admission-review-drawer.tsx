@@ -40,6 +40,7 @@ import {
   TabsTrigger,
   Textarea,
 } from '@/components/ui/primitives';
+import { LovField } from '@manara/ui';
 import {
   ALLOWED_ADMISSION_TRANSITIONS,
   REQUIRED_ADMISSION_DOC_CATEGORIES,
@@ -150,6 +151,13 @@ function AdmissionReviewDrawerInner({
   const [guardianMode, setGuardianMode] = React.useState<'none' | 'existing' | 'new'>('none');
   const [guardianSearch, setGuardianSearch] = React.useState('');
   const [linkRelationship, setLinkRelationship] = React.useState<GuardianRelationship>('father');
+  const relationshipOptions = React.useMemo(
+    () => (Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[]).map((relationship) => ({
+      id: relationship,
+      label: isAr ? RELATIONSHIP_LABELS[relationship].ar : RELATIONSHIP_LABELS[relationship].en,
+    })),
+    [isAr]
+  );
   const [linkIsPrimary, setLinkIsPrimary] = React.useState(false);
   const [linkPickup, setLinkPickup] = React.useState(true);
   const [newGuardian, setNewGuardian] = React.useState({
@@ -1125,12 +1133,16 @@ function AdmissionReviewDrawerInner({
                 <div className="rounded-lg border border-border bg-card p-4 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <Label>{isAr ? 'صلة القرابة' : 'Relationship'}</Label>
-                      <NativeSelect value={linkRelationship} onChange={(e) => setLinkRelationship(e.target.value as GuardianRelationship)}>
-                        {(Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[]).map((rel) => (
-                          <option key={rel} value={rel}>{isAr ? RELATIONSHIP_LABELS[rel].ar : RELATIONSHIP_LABELS[rel].en}</option>
-                        ))}
-                      </NativeSelect>
+                      <LovField
+                        value={linkRelationship}
+                        options={relationshipOptions}
+                        label={isAr ? 'صلة القرابة' : 'Relationship'}
+                        placeholder={isAr ? 'اختر صلة القرابة' : 'Select relationship'}
+                        searchPlaceholder={isAr ? 'ابحث عن صلة القرابة' : 'Search relationships'}
+                        emptyMessage={isAr ? 'لا توجد صلات قرابة مطابقة' : 'No matching relationships'}
+                        dir={isAr ? 'rtl' : 'ltr'}
+                        onValueChange={(option) => option && setLinkRelationship(option.id as GuardianRelationship)}
+                      />
                     </div>
                     <div className="flex items-end gap-4 pb-1.5">
                       <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
@@ -1179,7 +1191,7 @@ function AdmissionReviewDrawerInner({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><Label>{t.students.guardianAr}</Label><Input value={newGuardian.fullNameAr} onChange={(e) => setNewGuardian({ ...newGuardian, fullNameAr: e.target.value })} required /></div>
                     <div><Label>{t.students.guardianEn}</Label><Input dir="ltr" value={newGuardian.fullNameEn} onChange={(e) => setNewGuardian({ ...newGuardian, fullNameEn: e.target.value })} required /></div>
-                    <div><Label>{isAr ? 'صلة القرابة' : 'Relationship'}</Label><NativeSelect value={linkRelationship} onChange={(e) => setLinkRelationship(e.target.value as GuardianRelationship)}>{(Object.keys(RELATIONSHIP_LABELS) as GuardianRelationship[]).map((rel) => (<option key={rel} value={rel}>{isAr ? RELATIONSHIP_LABELS[rel].ar : RELATIONSHIP_LABELS[rel].en}</option>))}</NativeSelect></div>
+                    <div><LovField value={linkRelationship} options={relationshipOptions} label={isAr ? 'صلة القرابة' : 'Relationship'} placeholder={isAr ? 'اختر صلة القرابة' : 'Select relationship'} searchPlaceholder={isAr ? 'ابحث عن صلة القرابة' : 'Search relationships'} emptyMessage={isAr ? 'لا توجد صلات قرابة مطابقة' : 'No matching relationships'} dir={isAr ? 'rtl' : 'ltr'} onValueChange={(option) => option && setLinkRelationship(option.id as GuardianRelationship)} /></div>
                     <div><Label>{t.students.phone}</Label><Input dir="ltr" value={newGuardian.phone} onChange={(e) => setNewGuardian({ ...newGuardian, phone: e.target.value })} required /></div>
                     <div><Label>{t.students.email}</Label><Input dir="ltr" type="email" value={newGuardian.email} onChange={(e) => setNewGuardian({ ...newGuardian, email: e.target.value })} /></div>
                     <div><Label>{isAr ? 'رقم الهوية / الإقامة' : 'National ID'}</Label><Input dir="ltr" value={newGuardian.nationalId} onChange={(e) => setNewGuardian({ ...newGuardian, nationalId: e.target.value })} /></div>
