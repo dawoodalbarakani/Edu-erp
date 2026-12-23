@@ -1104,12 +1104,26 @@ export function Student360Page({
             }}
             className="space-y-4"
           >
-            <div>
-              <Label>{language === 'ar' ? 'الفرع المستهدف' : 'Target Branch'}</Label>
-              <NativeSelect value={transferForm.branchId} onChange={(e) => setTransferForm((p) => ({ ...p, branchId: e.target.value }))}>
-                {branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}
-              </NativeSelect>
-            </div>
+            <LovField
+              label={language === 'ar' ? 'الفرع المستهدف' : 'Target Branch'}
+              value={transferForm.branchId || null}
+              selectedLabel={(() => {
+                const selected = branches.find((item) => item.id === transferForm.branchId);
+                return selected ? (language === 'ar' ? selected.nameAr : selected.nameEn) : undefined;
+              })()}
+              options={branches.map((item) => ({
+                id: item.id,
+                label: language === 'ar' ? item.nameAr : item.nameEn,
+                keywords: [item.nameAr, item.nameEn],
+                disabled: item.id === student.branchId,
+              }))}
+              onValueChange={(option) => setTransferForm((previous) => ({ ...previous, branchId: option?.id ?? '' }))}
+              placeholder={language === 'ar' ? 'اختر الفرع' : 'Select a branch'}
+              searchPlaceholder={language === 'ar' ? 'ابحث عن فرع' : 'Search branches'}
+              emptyMessage={language === 'ar' ? 'لا توجد فروع مطابقة' : 'No matching branches'}
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+              required
+            />
             <div><Label>{language === 'ar' ? 'الشعبة الجديدة' : 'New Section'}</Label><Input dir="ltr" value={transferForm.section} onChange={(e) => setTransferForm((p) => ({ ...p, section: e.target.value }))} required /></div>
             <div><Label>{language === 'ar' ? 'سبب النقل' : 'Transfer Reason'}</Label><Input value={transferForm.reason} onChange={(e) => setTransferForm((p) => ({ ...p, reason: e.target.value }))} /></div>
             <div className="flex justify-end gap-2">
