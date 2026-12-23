@@ -428,6 +428,8 @@ export function FinanceView() {
             searchAccessor={(r) => `${r.invoiceNo} ${r.studentNameAr} ${r.studentNameEn}`}
             onRowClick={(r) => setDetailInvId(r.id)}
             exportFilename="manara-invoices"
+            pdfTitleAr="سجل الفواتير والرسوم الدراسية"
+            pdfTitleEn="Manara School ERP — Student Invoices & Receivables"
           />
         </TabsContent>
 

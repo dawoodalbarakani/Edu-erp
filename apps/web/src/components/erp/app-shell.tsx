@@ -40,6 +40,7 @@ const SECTION_ICONS: Record<NavSectionId, React.ComponentType<{ className?: stri
   hr: Users,
   operations: Bus,
   communication: MessageSquare,
+  expansion: Globe,
   core_identity: KeyRound,
   core_platform: Blocks,
   core_config: Sliders,

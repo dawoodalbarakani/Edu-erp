@@ -1,11 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { Check, CheckCircle2, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
+import { Check, CheckCircle2, FileSpreadsheet, FileText, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
 import { LovField } from '@manara/ui';
 import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@/components/ui/primitives';
-import { calculateNetSalary, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { buildCsvExport, calculateNetSalary, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { downloadUtf8Csv, exportStructuredTablePdf } from '@/lib/tabular-report-export';
 import type { LeaveRequest, StaffMember } from '@/lib/erp/types';
+import { toast } from 'sonner';
 import { useErp } from '../store';
 import { useOperationConfirm } from '../operation-confirm-context';
 
@@ -120,12 +122,78 @@ export function HrView() {
     });
   };
 
+  const handleExportCsv = () => {
+    const headers =
+      language === 'ar'
+        ? ['الرقم الوظيفي', 'الموظف', 'القسم', 'المسمى الوظيفي', 'الراتب الأساسي', 'البدلات', 'الحسميات', 'صافي الراتب', 'الحالة']
+        : ['Employee No', 'Employee', 'Department', 'Role', 'Base Salary', 'Allowances', 'Deductions', 'Net Salary', 'Status'];
+    const csv = buildCsvExport(
+      headers,
+      scopedStaff.map((m) => {
+        const calc = calculateNetSalary(m);
+        return [
+          m.employeeNo,
+          language === 'ar' ? m.nameAr : m.nameEn,
+          language === 'ar' ? m.departmentAr : m.departmentEn,
+          language === 'ar' ? m.roleTitleAr : m.roleTitleEn,
+          m.baseSalary,
+          m.allowances,
+          calc.totalDeductions,
+          calc.net,
+          m.status,
+        ];
+      })
+    );
+    downloadUtf8Csv(`hr-staff-payroll-${new Date().toISOString().slice(0, 10)}.csv`, csv);
+    toast.success(language === 'ar' ? `تم تصدير كشف الموظفين والرواتب (${scopedStaff.length}).` : `Exported HR directory & payroll (${scopedStaff.length} staff) to CSV.`);
+  };
+
+  const handleExportPdf = () => {
+    const filename = exportStructuredTablePdf({
+      filename: `hr-staff-payroll-${new Date().toISOString().slice(0, 10)}.pdf`,
+      language,
+      orientation: language === 'ar' ? 'portrait' : 'landscape',
+      titleAr: 'كشف الموارد البشرية ومسيرات الرواتب',
+      titleEn: 'Manara School ERP — Staff Directory & Payroll Summary',
+      subtitleAr: `إجمالي الموظفين: ${scopedStaff.length} · صافي الرواتب: ${formatCurrency(totalPayroll, organization.currency, language)}`,
+      subtitleEn: `Headcount: ${scopedStaff.length} | Total Net Payroll: ${formatCurrency(totalPayroll, organization.currency, language)}`,
+      columns: [
+        { labelAr: 'الرقم', labelEn: 'No.', widthWeight: 12 },
+        { labelAr: 'الموظف', labelEn: 'Employee', widthWeight: 26 },
+        { labelAr: 'القسم', labelEn: 'Department', widthWeight: 20 },
+        { labelAr: 'الأساسي', labelEn: 'Base', widthWeight: 14, align: 'end' },
+        { labelAr: 'الصافي', labelEn: 'Net Pay', widthWeight: 16, align: 'end' },
+        { labelAr: 'الحالة', labelEn: 'Status', widthWeight: 12 },
+      ],
+      rows: scopedStaff.map((m) => {
+        const calc = calculateNetSalary(m);
+        return [
+          m.employeeNo,
+          language === 'ar' ? m.nameAr : m.nameEn,
+          language === 'ar' ? m.departmentAr : m.departmentEn,
+          formatCurrency(m.baseSalary, organization.currency, language),
+          formatCurrency(calc.net, organization.currency, language),
+          m.status,
+        ];
+      }),
+    });
+    toast.success(language === 'ar' ? `تم تنزيل التقرير: ${filename}` : `Downloaded PDF report: ${filename}`);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={t.hr.title} subtitle={t.hr.subtitle}
         actions={
           <>
+            <Button variant="outline" onClick={handleExportCsv} disabled={scopedStaff.length === 0}>
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>CSV</span>
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf} disabled={scopedStaff.length === 0}>
+              <FileText className="h-4 w-4" />
+              <span>PDF</span>
+            </Button>
             <Button variant="outline" onClick={() => setLeaveOpen(true)}><Plus className="h-4 w-4" /><span>{language === 'ar' ? 'طلب إجازة' : 'Request Leave'}</span></Button>
             <Button variant="outline" onClick={openNewStaff}><Plus className="h-4 w-4" /><span>{language === 'ar' ? 'تعيين موظف' : 'Add Staff'}</span></Button>
             <Button

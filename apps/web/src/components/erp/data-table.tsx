@@ -1,10 +1,22 @@
 'use client';
 
 import * as React from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Download, Search, X } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  FileSpreadsheet,
+  FileText,
+  Search,
+  X,
+} from 'lucide-react';
 import { Button, IllustratedMessage, Input } from '@manara/ui';
 import { buildCsvExport } from '@/lib/erp/domain';
+import { downloadUtf8Csv, exportStructuredTablePdf } from '@/lib/tabular-report-export';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 import { useErp } from './store';
 
 export interface DataColumn<T> {
@@ -28,6 +40,8 @@ export function DataTable<T extends { id: string }>({
   onRowClick,
   toolbarRight,
   exportFilename,
+  pdfTitleAr,
+  pdfTitleEn,
   pageSize = 8,
 }: {
   data: T[];
@@ -40,6 +54,8 @@ export function DataTable<T extends { id: string }>({
   onRowClick?: (row: T) => void;
   toolbarRight?: React.ReactNode;
   exportFilename?: string;
+  pdfTitleAr?: string;
+  pdfTitleEn?: string;
   pageSize?: number;
 }) {
   const { language, t, theme } = useErp();
@@ -82,14 +98,43 @@ export function DataTable<T extends { id: string }>({
 
   const handleExport = () => {
     const exportCols = columns.filter((c) => c.exportValue || c.accessor);
-    const csv = `\uFEFF${buildCsvExport(exportCols.map((c) => c.header), sorted.map((row) => exportCols.map((c) => (c.exportValue ? c.exportValue(row) : c.accessor!(row)))))}`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${exportFilename || 'export'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const csv = buildCsvExport(
+      exportCols.map((c) => c.header),
+      sorted.map((row) => exportCols.map((c) => (c.exportValue ? c.exportValue(row) : c.accessor!(row))))
+    );
+    const name = `${exportFilename || 'export'}.csv`;
+    downloadUtf8Csv(name, csv);
+    toast.success(
+      language === 'ar'
+        ? `تم تصدير ${sorted.length} سجل بصيغة CSV.`
+        : `Exported ${sorted.length} record(s) to CSV.`
+    );
+  };
+
+  const handleExportPdf = () => {
+    const exportCols = columns.filter((c) => c.exportValue || c.accessor);
+    const baseName = exportFilename || 'manara-report';
+    const filename = exportStructuredTablePdf({
+      filename: `${baseName}.pdf`,
+      language,
+      orientation: language === 'ar' ? 'portrait' : 'landscape',
+      titleAr: pdfTitleAr || 'تقرير بيانات نظام منارة ERP',
+      titleEn: pdfTitleEn || `Manara School ERP — ${baseName}`,
+      subtitleAr: `السجلات المطابقة: ${sorted.length}`,
+      subtitleEn: `Filtered records: ${sorted.length}`,
+      columns: exportCols.map((col) => ({
+        labelAr: col.header,
+        labelEn: col.header,
+        widthWeight: Math.max(10, Math.floor(100 / Math.max(1, exportCols.length))),
+        align: col.align === 'end' ? 'end' : 'start',
+      })),
+      rows: sorted.map((row) =>
+        exportCols.map((c) => String(c.exportValue ? c.exportValue(row) : c.accessor!(row) ?? '—'))
+      ),
+    });
+    toast.success(
+      language === 'ar' ? `تم تنزيل التقرير: ${filename}` : `Downloaded PDF report: ${filename}`
+    );
   };
 
   const padY = theme.density === 'compact' ? 'py-2' : 'py-3';
@@ -129,10 +174,16 @@ export function DataTable<T extends { id: string }>({
           <div className="flex flex-wrap items-center gap-2">
             {toolbarRight}
             {exportFilename ? (
-              <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExport}>
-                <Download className="h-3.5 w-3.5" />
-                <span>{t.exportCsv}</span>
-              </Button>
+              <>
+                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExport}>
+                  <FileSpreadsheet className="h-3.5 w-3.5" />
+                  <span>{t.exportCsv}</span>
+                </Button>
+                <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleExportPdf}>
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>PDF</span>
+                </Button>
+              </>
             ) : null}
           </div>
         </div>

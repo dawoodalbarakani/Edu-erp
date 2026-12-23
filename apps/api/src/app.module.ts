@@ -13,6 +13,7 @@ import { AdmissionsController } from './modules/admissions.controller';
 import { NotificationsController } from './modules/notifications.controller';
 import { CoreModule } from './modules/core/core.module';
 import { SisModule } from './modules/sis/sis.module';
+import { ExpansionModule } from './modules/expansion/expansion.module';
 import {
   AcademicsController, AccessControlController, BranchesController, FinanceController,
   HrController, OperationsController, OrganizationController, PlatformController, StudentsController,
@@ -30,6 +31,7 @@ const jwtFallbackSecret = randomBytes(32).toString('hex');
     }),
     CoreModule,
     SisModule,
+    ExpansionModule,
   ],
   controllers: [
     HealthController,

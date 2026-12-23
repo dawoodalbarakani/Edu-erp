@@ -2,9 +2,11 @@
 
 import * as React from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { AlertTriangle, ArrowUpRight, Printer } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle, PageHeader } from '@/components/ui/primitives';
-import { computeExecutiveKpis, computeFeeAgingReport, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { buildCsvExport, computeExecutiveKpis, computeFeeAgingReport, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
+import { downloadUtf8Csv, exportStructuredTablePdf } from '@/lib/tabular-report-export';
+import { toast } from 'sonner';
 import { useErp } from '../store';
 import { ReportsSmartTab } from '@/modules/smart-school/reports-smart-tab';
 
@@ -31,6 +33,70 @@ export function ReportsView() {
   const branchData = React.useMemo(() => branches.map((b) => { const bk = computeExecutiveKpis({ students, admissions, invoices, staff, branchId: b.id }); return { name: language === 'ar' ? b.cityAr : b.cityEn, attendance: bk.avgAttendance, collection: bk.collectionRate }; }), [admissions, branches, invoices, language, staff, students]);
   const aging = React.useMemo(() => computeFeeAgingReport(invoices, todayIso, selectedBranchId), [invoices, selectedBranchId, todayIso]);
 
+  const branchSummaryRows = React.useMemo(
+    () =>
+      branches.map((branch) => {
+        const bk = computeExecutiveKpis({ students, admissions, invoices, staff, branchId: branch.id });
+        return {
+          name: language === 'ar' ? branch.nameAr : branch.nameEn,
+          students: bk.totalStudents,
+          attendance: `${bk.avgAttendance}%`,
+          collectionRate: `${bk.collectionRate}%`,
+          collected: formatCurrency(bk.totalCollected, organization.currency, language),
+          outstanding: formatCurrency(bk.totalOutstanding, organization.currency, language),
+        };
+      }),
+    [admissions, branches, invoices, language, organization.currency, staff, students]
+  );
+
+  const handleExportCsv = () => {
+    const headers =
+      language === 'ar'
+        ? ['الفرع', 'الطلاب', 'الحضور %', 'التحصيل %', 'المحصّل', 'المتبقي']
+        : ['Branch', 'Students', 'Attendance %', 'Collection %', 'Collected', 'Outstanding'];
+    const csv = buildCsvExport(
+      headers,
+      branchSummaryRows.map((r) => [r.name, r.students, r.attendance, r.collectionRate, r.collected, r.outstanding])
+    );
+    downloadUtf8Csv(`executive-branch-summary-${todayIso}.csv`, csv);
+    toast.success(language === 'ar' ? 'تم تصدير ملخص الفروع (CSV).' : 'Exported executive branch summary to CSV.');
+  };
+
+  const handleExportPdf = () => {
+    const filename = exportStructuredTablePdf({
+      filename: `executive-branch-summary-${todayIso}.pdf`,
+      language,
+      orientation: language === 'ar' ? 'portrait' : 'landscape',
+      titleAr: 'التقرير التنفيذي وأعمار الديون والفروع',
+      titleEn: 'Manara School ERP — Executive Branch & Receivables Report',
+      subtitleAr: `تاريخ التقرير: ${todayIso}`,
+      subtitleEn: `Report Date: ${todayIso}`,
+      kpis: [
+        { labelAr: 'حالية', labelEn: 'Current', value: formatCurrency(aging.current, organization.currency, language) },
+        { labelAr: 'متأخرة 1-30', labelEn: '1-30d Overdue', value: formatCurrency(aging.days_1_30, organization.currency, language) },
+        { labelAr: 'متأخرة 31-60', labelEn: '31-60d Overdue', value: formatCurrency(aging.days_31_60, organization.currency, language) },
+        { labelAr: 'إجمالي الذمم', labelEn: 'Total Receivables', value: formatCurrency(aging.totalReceivable, organization.currency, language) },
+      ],
+      columns: [
+        { labelAr: 'الفرع', labelEn: 'Branch', widthWeight: 26 },
+        { labelAr: 'الطلاب', labelEn: 'Students', widthWeight: 12, align: 'end' },
+        { labelAr: 'الحضور', labelEn: 'Attendance', widthWeight: 14, align: 'end' },
+        { labelAr: 'التحصيل', labelEn: 'Collection', widthWeight: 14, align: 'end' },
+        { labelAr: 'المحصّل', labelEn: 'Collected', widthWeight: 17, align: 'end' },
+        { labelAr: 'المتبقي', labelEn: 'Outstanding', widthWeight: 17, align: 'end' },
+      ],
+      rows: branchSummaryRows.map((r) => [
+        r.name,
+        String(r.students),
+        r.attendance,
+        r.collectionRate,
+        r.collected,
+        r.outstanding,
+      ]),
+    });
+    toast.success(language === 'ar' ? `تم تنزيل التقرير: ${filename}` : `Downloaded PDF report: ${filename}`);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -44,6 +110,14 @@ export function ReportsView() {
                 <ArrowUpRight className="h-4 w-4" />
               </Button>
             ) : null}
+            <Button variant="outline" onClick={handleExportCsv}>
+              <FileSpreadsheet className="h-4 w-4" />
+              <span>CSV</span>
+            </Button>
+            <Button variant="outline" onClick={handleExportPdf}>
+              <FileText className="h-4 w-4" />
+              <span>PDF</span>
+            </Button>
             <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4" /><span>{t.print}</span></Button>
           </>
         }

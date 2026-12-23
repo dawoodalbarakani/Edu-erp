@@ -1266,7 +1266,7 @@ function AdmissionReviewDrawerInner({
                     src={previewDoc.dataUrl}
                     title={previewDoc.title}
                     sandbox=""
-                    className="w-full h-[60vh] rounded-md border border-border bg-white"
+                    className="w-full h-[60vh] rounded-md border border-border bg-white dark:bg-card"
                   />
                 )
               ) : (

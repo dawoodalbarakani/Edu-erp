@@ -773,6 +773,9 @@ model GradingScale {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   name           String
+  frameworkCode  String?
+  isTemplate     Boolean      @default(false)
+  maxPoints      Decimal?     @db.Decimal(6, 2)
   bandsJson      Json
   isDefault      Boolean      @default(false)
 }
@@ -1277,6 +1280,8 @@ model RouteStop {
   name    String
   time    String
   order   Int
+  lat     Decimal?       @db.Decimal(9, 6)
+  lng     Decimal?       @db.Decimal(9, 6)
 }
 
 model TransportAssignment {
@@ -2599,5 +2604,223 @@ model ReportHeaderConfig {
   signaturesTitle String
   signaturesJson  Json
   updatedAt       DateTime @updatedAt
+}
+
+// ============================================================================
+// Enterprise Competitive Expansion: Live Transport, Cover, Read Receipts,
+// Connectors (WhatsApp & Biometric/RFID), Early Warning, OneRoster v1.2
+// ============================================================================
+
+model TransportTrip {
+  id             String                @id @default(cuid())
+  tenantId       String
+  branchId       String
+  routeId        String?
+  routeCode      String
+  routeNameEn    String
+  routeNameAr    String
+  vehicleId      String?
+  vehiclePlate   String
+  driverNameEn   String
+  driverNameAr   String
+  direction      String                @default("pickup")
+  serviceDate    String
+  status         String                @default("scheduled")
+  currentStopSeq Int                   @default(0)
+  currentLat     Decimal?              @db.Decimal(9, 6)
+  currentLng     Decimal?              @db.Decimal(9, 6)
+  speedKph       Decimal?              @db.Decimal(5, 2)
+  stopsJson      Json
+  startedAt      DateTime?
+  endedAt        DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  pings          TripLocationPing[]
+  boardings      TripStudentBoarding[]
+
+  @@index([tenantId, branchId, serviceDate])
+  @@index([tenantId, status])
+}
+
+model TripLocationPing {
+  id         String        @id @default(cuid())
+  tripId     String
+  trip       TransportTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  lat        Decimal       @db.Decimal(9, 6)
+  lng        Decimal       @db.Decimal(9, 6)
+  speedKph   Decimal       @default(0) @db.Decimal(5, 2)
+  heading    Decimal?      @db.Decimal(5, 2)
+  recordedAt DateTime      @default(now())
+
+  @@index([tripId, recordedAt])
+}
+
+model TripStudentBoarding {
+  id            String        @id @default(cuid())
+  tripId        String
+  trip          TransportTrip @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  studentId     String
+  studentNameEn String
+  studentNameAr String
+  stopSeq       Int
+  status        String        @default("pending")
+  actorUserId   String?
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([tripId, studentId])
+  @@index([studentId, status])
+}
+
+model TeacherSubstitution {
+  id                  String    @id @default(cuid())
+  tenantId            String
+  branchId            String
+  timetableId         String?
+  leaveRequestId      String?
+  serviceDate         String
+  dayOfWeek           String
+  period              Int
+  startTime           String
+  sectionLabel        String
+  subjectEn           String
+  subjectAr           String
+  absentTeacherId     String
+  absentTeacherEn     String
+  absentTeacherAr     String
+  substituteTeacherId String?
+  substituteTeacherEn String?
+  substituteTeacherAr String?
+  status              String    @default("open")
+  assignedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([tenantId, branchId, serviceDate, period, absentTeacherId])
+  @@index([tenantId, branchId, status])
+}
+
+model AnnouncementReadReceipt {
+  id             String    @id @default(cuid())
+  tenantId       String
+  announcementId String
+  userId         String
+  channel        String    @default("portal")
+  readAt         DateTime  @default(now())
+  acknowledgedAt DateTime?
+
+  @@unique([announcementId, userId])
+  @@index([tenantId, announcementId])
+}
+
+model BiometricDevice {
+  id            String              @id @default(cuid())
+  tenantId      String
+  branchId      String
+  deviceCode    String
+  protocol      String              @default("rfid")
+  secretHash    String
+  isActive      Boolean             @default(true)
+  lastSeenAt    DateTime?
+  createdAt     DateTime            @default(now())
+  punchLogs     BiometricPunchLog[]
+
+  @@unique([tenantId, deviceCode])
+}
+
+model BiometricPunchLog {
+  id               String           @id @default(cuid())
+  tenantId         String
+  branchId         String
+  deviceId         String?
+  device           BiometricDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  deviceCode       String
+  externalUserCode String
+  direction        String           @default("check_in")
+  resolutionStatus String
+  resolvedEntityId String?
+  resolvedName     String?
+  punchedAt        DateTime
+  createdAt        DateTime         @default(now())
+
+  @@unique([tenantId, deviceCode, externalUserCode, punchedAt])
+  @@index([tenantId, branchId, punchedAt])
+}
+
+model MessageDispatchLog {
+  id             String   @id @default(cuid())
+  tenantId       String
+  branchId       String?
+  channel        String
+  templateCode   String
+  recipientRef   String
+  providerMode   String   @default("sandbox")
+  deliveryStatus String   @default("delivered_sandbox")
+  payloadSummary String
+  createdAt      DateTime @default(now())
+
+  @@index([tenantId, channel, createdAt])
+}
+
+model EarlyWarningRule {
+  id                       String   @id @default(cuid())
+  tenantId                 String
+  branchId                 String?
+  absenceThresholdPct      Decimal  @default(10) @db.Decimal(5, 2)
+  absenceWeight            Int      @default(35)
+  consecutiveAbsenceWeight Int      @default(20)
+  gradeDropThresholdPct    Decimal  @default(12) @db.Decimal(5, 2)
+  gradeDropWeight          Int      @default(25)
+  behaviorIncidentWeight   Int      @default(12)
+  missingTaskWeight        Int      @default(8)
+  updatedAt                DateTime @updatedAt
+
+  @@unique([tenantId, branchId])
+}
+
+model StudentRiskSnapshot {
+  id               String   @id @default(cuid())
+  tenantId         String
+  branchId         String
+  studentId        String
+  score            Int
+  tier             String
+  factorsJson      Json
+  interventionNote String?
+  evaluatedAt      DateTime @default(now())
+
+  @@index([tenantId, branchId, tier])
+  @@index([studentId, evaluatedAt])
+}
+
+model IntegrationApiClient {
+  id         String    @id @default(cuid())
+  tenantId   String
+  name       String
+  clientId   String    @unique
+  secretHash String
+  scopes     String[]
+  branchCode String    @default("ALL")
+  status     String    @default("active")
+  expiresAt  DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([tenantId, status])
+}
+
+model BatchExportJob {
+  id          String    @id @default(cuid())
+  tenantId    String
+  requestedBy String?
+  dataset     String
+  format      String    @default("csv")
+  status      String    @default("queued")
+  rowCount    Int       @default(0)
+  artifactRef String?
+  errorText   String?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, status, createdAt])
 }
 

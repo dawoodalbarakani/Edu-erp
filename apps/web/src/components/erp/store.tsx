@@ -218,7 +218,7 @@ function parseInitialRoute(): {
   }
   const known: NavSectionId[] = [
     'dashboard', 'organization', 'admissions', 'students', 'academics',
-    'attendance', 'exams', 'finance', 'hr', 'operations', 'communication',
+    'attendance', 'exams', 'finance', 'hr', 'operations', 'communication', 'expansion',
     'portals', 'reports', 'object_page', 'settings',
   ];
   const seg = clean.slice(1) as NavSectionId;
@@ -270,6 +270,7 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
   const [documents, setDocuments] = React.useState<DocumentItem[]>(INITIAL_DOCUMENTS);
   const [auditLogs, setAuditLogs] = React.useState<AuditEntry[]>(INITIAL_AUDIT);
   const [roleMatrix, setRoleMatrix] = React.useState<RolePermissionMatrixItem[]>(INITIAL_ROLE_MATRIX);
+  const [prefsHydrated, setPrefsHydrated] = React.useState<boolean>(false);
   const t = React.useMemo(() => getDictionary(language), [language]);
 
   // Hydrate persisted UI prefs safely after mount
@@ -277,14 +278,17 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     const timer = window.setTimeout(() => {
       try {
         const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as { language?: Language; theme?: Partial<ThemeSettings>; readAlertIds?: string[]; activeRole?: SystemRole };
-        if (parsed.language === 'ar' || parsed.language === 'en') setLanguageState(parsed.language);
-        if (parsed.theme) setTheme((prev) => ({ ...prev, ...parsed.theme }));
-        if (Array.isArray(parsed.readAlertIds)) setReadAlertIds(parsed.readAlertIds);
-        if (!initialRole && parsed.activeRole) setActiveRoleState(parsed.activeRole);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { language?: Language; theme?: Partial<ThemeSettings>; readAlertIds?: string[]; activeRole?: SystemRole };
+          if (parsed.language === 'ar' || parsed.language === 'en') setLanguageState(parsed.language);
+          if (parsed.theme) setTheme((prev) => ({ ...prev, ...parsed.theme }));
+          if (Array.isArray(parsed.readAlertIds)) setReadAlertIds(parsed.readAlertIds);
+          if (!initialRole && parsed.activeRole) setActiveRoleState(parsed.activeRole);
+        }
       } catch {
         // ignore invalid stored prefs
+      } finally {
+        setPrefsHydrated(true);
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -315,12 +319,13 @@ export function ErpProvider({ children, initialRole }: { children: React.ReactNo
     }
     const prefersDark = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     root.classList.toggle('dark', theme.mode === 'dark' || (theme.mode === 'system' && prefersDark));
+    if (!prefsHydrated) return;
     try {
       window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ language, theme, readAlertIds, activeRole }));
     } catch {
       // ignore quota error
     }
-  }, [activeRole, language, readAlertIds, theme]);
+  }, [activeRole, language, prefsHydrated, readAlertIds, theme]);
 
   // Hydrate ERP dataset safely after mount (zero SSR mismatch)
   React.useEffect(() => {

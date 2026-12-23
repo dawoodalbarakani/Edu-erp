@@ -39,6 +39,7 @@ import { ReportsView } from './views/reports-view';
 import { SettingsView } from './views/settings-view';
 import { UnifiedObjectPageView } from './views/unified-object-page-view';
 import { AnalyticalGradingView } from './views/analytical-grading-view';
+import { EnterpriseExpansionView } from '@/modules/expansion/enterprise-expansion-view';
 import { buildObjectDeepLinkSearch, parseObjectDeepLinkSearch, type ErpInspectableRef } from './views/object-page-adapters';
 
 function resolvePathForState(
@@ -118,7 +119,7 @@ function parseRouteState(
 
   const known: NavSectionId[] = [
     'dashboard', 'organization', 'admissions', 'students', 'academics',
-    'attendance', 'exams', 'finance', 'hr', 'operations', 'communication',
+    'attendance', 'exams', 'finance', 'hr', 'operations', 'communication', 'expansion',
     'portals', 'reports', 'object_page', 'analytics_grades', 'settings',
   ];
   const seg = clean.slice(1) as NavSectionId;
@@ -157,11 +158,12 @@ function WorkspaceRouter() {
       activeSection === 'students' ? selectedStudent360Id : null,
       activeSection === 'object_page' ? inspectedObjectRef : null
     );
-    if (fullLocation !== targetPath) {
+    const preserveQuery = activeSection === 'expansion' && location.pathname === targetPath;
+    if (!preserveQuery && fullLocation !== targetPath) {
       lastLocationRef.current = targetPath;
       navigate(targetPath, { replace: false });
     }
-  }, [activeSection, fullLocation, inspectedObjectRef, navigate, selectedStudent360Id]);
+  }, [activeSection, fullLocation, inspectedObjectRef, location.pathname, navigate, selectedStudent360Id]);
 
   const isAllowed = canAccess(activeSection);
   const roleMeta = roleMatrix.find((r) => r.role === activeRole);
@@ -194,6 +196,7 @@ function WorkspaceRouter() {
       case 'hr': return <HrView />;
       case 'operations': return <OperationsView />;
       case 'communication': return <CommunicationView />;
+      case 'expansion': return <EnterpriseExpansionView />;
       case 'core_identity': return <IdentityRbacPage />;
       case 'core_platform': return <PlatformRegistryPage />;
       case 'core_config': return <ConfigLocalizationPage />;
