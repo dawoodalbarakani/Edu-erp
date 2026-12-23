@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Check, CheckCircle2, Pencil, Plus, Printer, Trash2, X } from 'lucide-react';
+import { LovField } from '@manara/ui';
 import { Button, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, StatusText, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@/components/ui/primitives';
 import { calculateNetSalary, filterByBranch, formatCurrency, formatNumber } from '@/lib/erp/domain';
 import type { LeaveRequest, StaffMember } from '@/lib/erp/types';
@@ -17,6 +18,16 @@ export function HrView() {
   const { confirmOperation } = useOperationConfirm();
 
   const scopedStaff = React.useMemo(() => filterByBranch(staff, selectedBranchId), [selectedBranchId, staff]);
+  const leaveStaff = React.useMemo(() => filterByBranch(staff, selectedBranchId), [selectedBranchId, staff]);
+  const branchOptions = React.useMemo(() => branches.map((branch) => ({
+    id: branch.id, label: language === 'ar' ? branch.nameAr : branch.nameEn,
+  })), [branches, language]);
+  const leaveStaffOptions = React.useMemo(() => leaveStaff.map((member) => ({
+    id: member.id,
+    label: `${language === 'ar' ? member.nameAr : member.nameEn} (${member.employeeNo})`,
+    description: language === 'ar' ? member.departmentAr : member.departmentEn,
+    keywords: [member.employeeNo, member.nameAr, member.nameEn, member.email],
+  })), [language, leaveStaff]);
   const scopedLeaves = React.useMemo(() => filterByBranch(leaves, selectedBranchId), [leaves, selectedBranchId]);
   const totalPayroll = React.useMemo(() => scopedStaff.reduce((sum, m) => sum + calculateNetSalary(m).net, 0), [scopedStaff]);
 
@@ -192,7 +203,7 @@ export function HrView() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div><Label>{t.students.nameAr}</Label><Input value={stfForm.nameAr} onChange={(e) => setStfForm({ ...stfForm, nameAr: e.target.value })} required /></div>
               <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={stfForm.nameEn} onChange={(e) => setStfForm({ ...stfForm, nameEn: e.target.value })} required /></div>
-              <div><Label>{t.branch}</Label><NativeSelect value={stfForm.branchId} onChange={(e) => setStfForm({ ...stfForm, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{language === 'ar' ? b.nameAr : b.nameEn}</option>)}</NativeSelect></div>
+              <LovField value={stfForm.branchId} options={branchOptions} label={t.branch} placeholder={language === 'ar' ? 'اختر الفرع' : 'Select branch'} searchPlaceholder={language === 'ar' ? 'ابحث عن فرع' : 'Search branches'} emptyMessage={language === 'ar' ? 'لا توجد فروع مطابقة' : 'No matching branches'} dir={language === 'ar' ? 'rtl' : 'ltr'} onValueChange={(option) => setStfForm((current) => ({ ...current, branchId: option?.id ?? current.branchId }))} />
               <div><Label>{t.status}</Label><NativeSelect value={stfForm.status} onChange={(e) => setStfForm({ ...stfForm, status: e.target.value as StaffMember['status'] })}><option value="active">{language === 'ar' ? 'على رأس العمل' : 'Active'}</option><option value="on_leave">{language === 'ar' ? 'في إجازة' : 'On Leave'}</option><option value="inactive">{language === 'ar' ? 'غير نشط' : 'Inactive'}</option></NativeSelect></div>
               <div><Label>{language === 'ar' ? 'القسم (AR)' : 'Department (AR)'}</Label><Input value={stfForm.departmentAr} onChange={(e) => setStfForm({ ...stfForm, departmentAr: e.target.value })} required /></div>
               <div><Label>{language === 'ar' ? 'القسم (EN)' : 'Department (EN)'}</Label><Input dir="ltr" value={stfForm.departmentEn} onChange={(e) => setStfForm({ ...stfForm, departmentEn: e.target.value })} required /></div>
@@ -215,7 +226,7 @@ export function HrView() {
         <DialogContent title={language === 'ar' ? 'تقديم طلب إجازة جديد' : 'Submit Leave Request'}>
           <form onSubmit={(e) => void submitLeave(e)} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2"><Label>{language === 'ar' ? 'الموظف' : 'Employee'}</Label><NativeSelect value={lvForm.staffId} onChange={(e) => setLvForm({ ...lvForm, staffId: e.target.value })}>{staff.map((m) => <option key={m.id} value={m.id}>{language === 'ar' ? m.nameAr : m.nameEn} ({m.employeeNo})</option>)}</NativeSelect></div>
+              <div className="sm:col-span-2"><LovField value={leaveStaff.some((member) => member.id === lvForm.staffId) ? lvForm.staffId : (leaveStaff[0]?.id ?? null)} options={leaveStaffOptions} label={language === 'ar' ? 'الموظف' : 'Employee'} placeholder={language === 'ar' ? 'اختر الموظف' : 'Select employee'} searchPlaceholder={language === 'ar' ? 'ابحث بالاسم أو الرقم الوظيفي' : 'Search by name or employee number'} emptyMessage={language === 'ar' ? 'لا يوجد موظفون ضمن الفرع الحالي' : 'No employees in the current branch'} dir={language === 'ar' ? 'rtl' : 'ltr'} disabled={leaveStaff.length === 0} required onValueChange={(option) => setLvForm((current) => ({ ...current, staffId: option?.id ?? '' }))} /></div>
               <div><Label>{language === 'ar' ? 'نوع الإجازة' : 'Leave Type'}</Label><NativeSelect value={lvForm.type} onChange={(e) => setLvForm({ ...lvForm, type: e.target.value as LeaveRequest['type'] })}><option value="annual">{leaveTypeLabel('annual')}</option><option value="sick">{leaveTypeLabel('sick')}</option><option value="emergency">{leaveTypeLabel('emergency')}</option><option value="academic">{leaveTypeLabel('academic')}</option></NativeSelect></div>
               <div><Label>{language === 'ar' ? 'عدد الأيام' : 'Days'}</Label><Input dir="ltr" type="number" min={1} max={365} value={lvForm.days} onChange={(e) => setLvForm({ ...lvForm, days: e.target.value })} required /></div>
               <div><Label>{language === 'ar' ? 'من تاريخ' : 'Start Date'}</Label><Input dir="ltr" type="date" value={lvForm.startDate} onChange={(e) => setLvForm({ ...lvForm, startDate: e.target.value })} required /></div>
