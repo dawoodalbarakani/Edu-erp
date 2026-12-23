@@ -376,7 +376,7 @@ export function Student360Page({
     >
 
       <Tabs defaultValue="overview">
-        <TabsList>
+        <TabsList aria-label={language === 'ar' ? 'أقسام ملف الطالب' : 'Student record sections'}>
           <TabsTrigger value="overview">{language === 'ar' ? 'الملف والأسرة' : 'Overview & Household'}</TabsTrigger>
           <TabsTrigger value="academics">{language === 'ar' ? 'الأكاديمي والدرجات' : 'Academics'}</TabsTrigger>
           <TabsTrigger value="attendance">{language === 'ar' ? 'الحضور' : 'Attendance'}</TabsTrigger>
