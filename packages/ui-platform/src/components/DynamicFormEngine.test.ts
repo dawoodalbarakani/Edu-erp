@@ -4,7 +4,7 @@ import type { UiFieldBinding } from '../schema/ui-document';
 import { buildZodSchemaForFields } from './DynamicFormEngine';
 
 function schemaFor(required: boolean) {
-  const bindings = [{ field: 'amount' }] as UiFieldBinding[];
+  const bindings = [{ field: 'amount' }] as unknown as UiFieldBinding[];
   const fields = new Map([
     ['amount', {
       name: 'amount',
