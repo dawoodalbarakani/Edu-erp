@@ -12,6 +12,7 @@ import {
   Input,
   Label,
   ListReportFloorplan,
+  LovField,
   MessageStrip,
   NativeSelect,
   ObjectStatus,
@@ -43,6 +44,7 @@ export function AdmissionsView() {
     theme,
     updateTheme,
     branches,
+    classes,
     admissions,
     selectedBranchId,
     setActiveSection,
@@ -85,6 +87,13 @@ export function AdmissionsView() {
     notes: '',
     photoUrl: undefined as string | undefined,
   });
+
+  const branchOptions = React.useMemo(() => branches.map((branch) => ({ id: branch.id, label: isAr ? branch.nameAr : branch.nameEn })), [branches, isAr]);
+  const gradeOptions = React.useMemo(() => {
+    const catalogGrades = [...new Set(classes.filter((item) => item.branchId === form.branchId).map((item) => item.gradeLevel))];
+    if (form.targetGrade && !catalogGrades.includes(form.targetGrade)) catalogGrades.push(form.targetGrade);
+    return catalogGrades.map((grade) => ({ id: grade, label: grade }));
+  }, [classes, form.branchId, form.targetGrade]);
 
   const branchScoped = React.useMemo(() => filterByBranch(admissions, selectedBranchId), [admissions, selectedBranchId]);
   const scoped = React.useMemo(
@@ -551,8 +560,8 @@ export function AdmissionsView() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div><Label>{t.students.nameAr}</Label><Input value={form.nameAr} onChange={(e) => setForm({ ...form, nameAr: e.target.value })} required /></div>
                 <div><Label>{t.students.nameEn}</Label><Input dir="ltr" value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} required /></div>
-                <div><Label>{t.branch}</Label><NativeSelect value={form.branchId} onChange={(e) => setForm({ ...form, branchId: e.target.value })}>{branches.map((b) => <option key={b.id} value={b.id}>{isAr ? b.nameAr : b.nameEn}</option>)}</NativeSelect></div>
-                <div><Label>{t.admissions.targetGrade}</Label><Input dir="ltr" value={form.targetGrade} onChange={(e) => setForm({ ...form, targetGrade: e.target.value })} required /></div>
+                <LovField value={form.branchId} options={branchOptions} label={t.branch} placeholder={isAr ? 'اختر الفرع' : 'Select branch'} searchPlaceholder={isAr ? 'ابحث عن فرع' : 'Search branches'} emptyMessage={isAr ? 'لا توجد فروع مطابقة' : 'No matching branches'} dir={isAr ? 'rtl' : 'ltr'} onValueChange={(option) => setForm((current) => ({ ...current, branchId: option?.id ?? current.branchId }))} />
+                <LovField value={form.targetGrade} options={gradeOptions} label={t.admissions.targetGrade} placeholder={isAr ? 'اختر الصف' : 'Select grade'} searchPlaceholder={isAr ? 'ابحث عن صف' : 'Search grades'} emptyMessage={isAr ? 'لا توجد صفوف لهذا الفرع' : 'No grades for this branch'} dir="ltr" onValueChange={(option) => setForm((current) => ({ ...current, targetGrade: option?.id ?? current.targetGrade }))} />
                 <div><Label>{isAr ? 'الجنس' : 'Gender'}</Label><NativeSelect value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value as 'male' | 'female' })}><option value="male">{isAr ? 'ذكر' : 'Male'}</option><option value="female">{isAr ? 'أنثى' : 'Female'}</option></NativeSelect></div>
                 <div><Label>{isAr ? 'تاريخ الميلاد' : 'Date of Birth'}</Label><Input dir="ltr" type="date" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} /></div>
                 <div><Label>{isAr ? 'الجنسية' : 'Nationality'}</Label><Input value={form.nationality} onChange={(e) => setForm({ ...form, nationality: e.target.value })} /></div>
