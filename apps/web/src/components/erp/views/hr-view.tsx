@@ -17,6 +17,8 @@ export function HrView() {
   } = useErp();
   const { confirmOperation } = useOperationConfirm();
 
+  const [editingStaff, setEditingStaff] = React.useState<StaffMember | null>(null);
+
   const scopedStaff = React.useMemo(() => filterByBranch(staff, selectedBranchId), [selectedBranchId, staff]);
   const scopedLeaves = React.useMemo(() => filterByBranch(leaves, selectedBranchId), [leaves, selectedBranchId]);
   const totalPayroll = React.useMemo(() => scopedStaff.reduce((sum, m) => sum + calculateNetSalary(m).net, 0), [scopedStaff]);
@@ -50,7 +52,6 @@ export function HrView() {
   }, [branches, editingStaff, language, leaves]);
 
   const [staffOpen, setStaffOpen] = React.useState(false);
-  const [editingStaff, setEditingStaff] = React.useState<StaffMember | null>(null);
   const [deletingStaff, setDeletingStaff] = React.useState<StaffMember | null>(null);
   const [slipMember, setSlipMember] = React.useState<StaffMember | null>(null);
   const [leaveOpen, setLeaveOpen] = React.useState(false);
