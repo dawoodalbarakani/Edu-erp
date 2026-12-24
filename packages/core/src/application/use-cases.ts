@@ -1,5 +1,5 @@
-import type { SystemRole } from '@manara/domain';
 import type {
+  CoreRoleCode,
   ActionPermissionKey,
   ApprovalRequestItem,
   ApprovalWorkflowDef,
@@ -39,7 +39,7 @@ export class CoreUseCases {
     return this.repo.getSnapshot();
   }
 
-  async setModuleStatus(code: string, isActive: boolean, actorName: string, actorRole: SystemRole) {
+  async setModuleStatus(code: string, isActive: boolean, actorName: string, actorRole: CoreRoleCode) {
     const snapshot = await this.repo.getSnapshot();
     const target = snapshot.modules.find((m) => m.code === code);
     if (!target) throw new Error(`Module ${code} not found`);
@@ -69,12 +69,12 @@ export class CoreUseCases {
   }
 
   async setRoleActionPermission(
-    role: SystemRole,
+    role: CoreRoleCode,
     moduleCode: string,
     action: ActionPermissionKey,
     enabled: boolean,
     actorName: string,
-    actorRole: SystemRole
+    actorRole: CoreRoleCode
   ) {
     if (role === 'super_admin' && !enabled) {
       throw new Error('Super Admin permissions are locked and cannot be revoked');
@@ -96,7 +96,7 @@ export class CoreUseCases {
     return updated;
   }
 
-  async saveUser(user: CoreUserAccount, actorName: string, actorRole: SystemRole) {
+  async saveUser(user: CoreUserAccount, actorName: string, actorRole: CoreRoleCode) {
     const saved = await this.repo.upsertUser(user);
     await this.recordAudit({
       actorName,
@@ -124,7 +124,7 @@ export class CoreUseCases {
     return this.repo.upsertGroup(group);
   }
 
-  async revokeSession(sessionId: string, actorName: string, actorRole: SystemRole) {
+  async revokeSession(sessionId: string, actorName: string, actorRole: CoreRoleCode) {
     const revoked = await this.repo.revokeSession(sessionId);
     if (revoked) {
       await this.recordAudit({
@@ -161,7 +161,7 @@ export class CoreUseCases {
     return { formatted, rule: nextRule };
   }
 
-  async saveConfig(entry: GlobalConfigEntry, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+  async saveConfig(entry: GlobalConfigEntry, actorName = 'System', actorRole: CoreRoleCode = 'super_admin') {
     const validation = validateConfigEntry(entry);
     if (!validation.valid) {
       throw new Error(validation.errorsEn.join(' '));
@@ -193,7 +193,7 @@ export class CoreUseCases {
     return saved;
   }
 
-  async deleteConfig(key: string, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+  async deleteConfig(key: string, actorName = 'System', actorRole: CoreRoleCode = 'super_admin') {
     const snapshot = await this.repo.getSnapshot();
     const target = snapshot.configs.find((c) => c.key === key);
     if (!target) return false;
@@ -219,7 +219,7 @@ export class CoreUseCases {
     return removed;
   }
 
-  async saveVariable(entry: GlobalVariableEntry, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+  async saveVariable(entry: GlobalVariableEntry, actorName = 'System', actorRole: CoreRoleCode = 'super_admin') {
     const validation = validateGlobalVariableEntry(entry);
     if (!validation.valid) {
       throw new Error(validation.errorsEn.join(' '));
@@ -265,7 +265,7 @@ export class CoreUseCases {
     return saved;
   }
 
-  async deleteVariable(key: string, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+  async deleteVariable(key: string, actorName = 'System', actorRole: CoreRoleCode = 'super_admin') {
     const snapshot = await this.repo.getSnapshot();
     const target = snapshot.variables.find((v) => v.key === key);
     if (!target) return false;
@@ -316,7 +316,7 @@ export class CoreUseCases {
     return buildSettingsBundle(snapshot);
   }
 
-  async importSettingsBundle(raw: unknown, actorName = 'System', actorRole: SystemRole = 'super_admin') {
+  async importSettingsBundle(raw: unknown, actorName = 'System', actorRole: CoreRoleCode = 'super_admin') {
     const validated = validateSettingsBundle(raw);
     if (!validated.valid || !validated.bundle) {
       throw new Error(validated.errorsEn.join(' '));
@@ -359,7 +359,7 @@ export class CoreUseCases {
 
   async decideApproval(
     requestId: string,
-    actor: { name: string; role: SystemRole; decision: 'approved' | 'rejected'; comment: string }
+    actor: { name: string; role: CoreRoleCode; decision: 'approved' | 'rejected'; comment: string }
   ): Promise<ApprovalRequestItem> {
     const snapshot = await this.repo.getSnapshot();
     const existing = snapshot.approvalRequests.find((r) => r.id === requestId);
