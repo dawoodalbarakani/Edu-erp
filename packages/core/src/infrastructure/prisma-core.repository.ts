@@ -49,9 +49,9 @@ export type PrismaCoreClient = {
   securityPolicy?: PrismaDelegate;
   sequence: PrismaDelegate;
   configuration: PrismaDelegate;
-  globalVariable?: PrismaDelegate;
-  localizationOverride?: PrismaDelegate;
-  systemMessage?: PrismaDelegate;
+  globalVariable: PrismaDelegate;
+  localizationOverride: PrismaDelegate;
+  systemMessage: PrismaDelegate;
   approvalWorkflow: PrismaDelegate;
   approvalRequest: PrismaDelegate;
   printTemplate?: PrismaDelegate;
@@ -81,9 +81,9 @@ export class PrismaCoreRepository implements CoreRepository {
         this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
         this.prisma.session.findMany({ orderBy: { createdAt: 'desc' }, take: 30 }),
         this.prisma.navigationItem.findMany({ orderBy: { sortOrder: 'asc' } }),
-        this.prisma.globalVariable ? this.prisma.globalVariable.findMany().catch(() => []) : Promise.resolve([]),
-        this.prisma.localizationOverride ? this.prisma.localizationOverride.findMany().catch(() => []) : Promise.resolve([]),
-        this.prisma.systemMessage ? this.prisma.systemMessage.findMany().catch(() => []) : Promise.resolve([]),
+        this.prisma.globalVariable.findMany(),
+        this.prisma.localizationOverride.findMany(),
+        this.prisma.systemMessage.findMany(),
       ]);
 
     return {
@@ -368,9 +368,6 @@ export class PrismaCoreRepository implements CoreRepository {
   }
 
   async upsertConfig(entry: GlobalConfigEntry): Promise<GlobalConfigEntry> {
-    const idx = this.fallback.configs.findIndex((c) => c.key === entry.key && c.branchId === entry.branchId);
-    if (idx >= 0) this.fallback.configs[idx] = structuredClone(entry);
-    else this.fallback.configs.push(structuredClone(entry));
     const organizationId = await this.getOrgId();
     const valueJson = {
       category: entry.category,
@@ -383,15 +380,17 @@ export class PrismaCoreRepository implements CoreRepository {
       descriptionAr: entry.descriptionAr,
       isSystem: entry.isSystem ?? false,
     };
-    try {
-      await this.prisma.configuration.upsert({
-        where: { organizationId_key: { organizationId, key: entry.key } },
-        update: { valueJson },
-        create: { organizationId, key: entry.key, valueJson },
-      });
-    } catch {
-      // Ignore if offline
-    }
+
+    // A successful return means the durable write completed.
+    await this.prisma.configuration.upsert({
+      where: { organizationId_key: { organizationId, key: entry.key } },
+      update: { valueJson },
+      create: { organizationId, key: entry.key, valueJson },
+    });
+
+    const idx = this.fallback.configs.findIndex((c) => c.key === entry.key && c.branchId === entry.branchId);
+    if (idx >= 0) this.fallback.configs[idx] = structuredClone(entry);
+    else this.fallback.configs.push(structuredClone(entry));
     return structuredClone(entry);
   }
 
