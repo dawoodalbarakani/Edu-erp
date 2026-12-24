@@ -63,6 +63,13 @@ export type PrismaCoreClient = {
   auditLog: PrismaDelegate;
 };
 
+export class CorePersistenceUnsupportedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CorePersistenceUnsupportedError';
+  }
+}
+
 export class PrismaCoreRepository implements CoreRepository {
   private readonly fallback = createInitialCoreSnapshot();
 
@@ -501,8 +508,8 @@ export class PrismaCoreRepository implements CoreRepository {
     return structuredClone(action);
   }
   async upsertUser(_user: CoreUserAccount): Promise<CoreUserAccount> {
-    throw new Error(
-      'Core user writes are unsupported until they are routed through the identity provisioning workflow.'
+    throw new CorePersistenceUnsupportedError(
+      'Core user writes are not supported here; use the identity provisioning workflow.'
     );
   }
   async upsertGroup(group: UserGroup): Promise<UserGroup> {
