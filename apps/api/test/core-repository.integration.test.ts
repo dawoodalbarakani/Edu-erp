@@ -36,6 +36,9 @@ test('PrismaCoreRepository persists Core configuration across repository instanc
 
     assert.equal(persisted?.value, entry.value);
     assert.equal(persisted?.labelEn, entry.labelEn);
+
+    const teacherGrant = snapshot.roleGrants.find((grant) => grant.role === 'teacher');
+    assert.ok(teacherGrant?.permissions.academics.includes('view'));
   } finally {
     await repository.deleteConfig(key);
   }
