@@ -13,8 +13,8 @@ Operating constraints:
 
 | Phase | Journey skill | Scope / deliverables | Status |
 |---|---|---|---|
-| 1 | `working-with-legacy-code` | Safety net, `docs/TESTING.md`, `docs/TECH-DEBT.md`, characterization backlog | In progress — baseline captured; database integration safety net remains to be completed |
-| 2 | `refactoring-patterns` | Apply safe, behavior-preserving refactoring patterns to an approved, tested seam | Pending |
+| 1 | `working-with-legacy-code` | Safety net, `docs/TESTING.md`, `docs/TECH-DEBT.md`, characterization backlog | In progress — documentation merged; PostgreSQL migration parity gate remains failing in CI |
+| 2 | `refactoring-patterns` | Extract initial expansion workspace factory and isolate its shared risk-weight defaults | Complete — tests, typecheck, and targeted lint pass; merged in `<commit>` |
 | 3 | `clean-code` | Improve clarity and local maintainability without changing behavior | Pending |
 | 4 | `software-design-philosophy` | Review boundaries, coupling, cohesion, and pragmatic trade-offs | Pending |
 | 5 | `clean-architecture` | Document and improve dependency direction; maintain modular-monolith boundaries; `docs/ARCHITECTURE.md` | Pending |

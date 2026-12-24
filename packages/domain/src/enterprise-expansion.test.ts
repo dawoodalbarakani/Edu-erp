@@ -52,6 +52,29 @@ import {
   summarizeDailyCoverBoard,
 } from './enterprise-expansion';
 
+test('initial expansion workspace factory returns independent nested state snapshots', () => {
+  const first = createInitialExpansionState();
+  const second = createInitialExpansionState();
+
+  assert.notEqual(first, second);
+  assert.notEqual(first.trips, second.trips);
+  assert.notEqual(first.trips[0], second.trips[0]);
+  assert.notEqual(first.trips[0].stops, second.trips[0].stops);
+  assert.notEqual(first.trips[0].boarding, second.trips[0].boarding);
+  assert.equal(first.activeFramework, 'national_sa');
+  assert.ok(first.trips.length > 0);
+  assert.ok(first.teachers.length > 0);
+  assert.ok(first.webhookDeliveries && first.webhookDeliveries.length > 0);
+
+  first.trips[0].routeNameEn = 'mutated';
+  first.trips[0].stops[0].nameEn = 'mutated stop';
+  first.trips[0].boarding[0].status = 'absent_no_show';
+
+  assert.notEqual(second.trips[0].routeNameEn, 'mutated');
+  assert.notEqual(second.trips[0].stops[0].nameEn, 'mutated stop');
+  assert.notEqual(second.trips[0].boarding[0].status, 'absent_no_show');
+});
+
 test('multi-curriculum grade conversion maps scores accurately across National, IB, Cambridge, and US frameworks', () => {
   assert.equal(convertScoreToCurriculumGrade(96, 'national_sa').symbol, 'A+');
   assert.equal(convertScoreToCurriculumGrade(45, 'national_sa').passing, false);
