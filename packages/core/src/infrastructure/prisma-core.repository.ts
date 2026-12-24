@@ -122,7 +122,7 @@ export class PrismaCoreRepository implements CoreRepository {
       this.prisma.systemLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
     ]);
 
-    const staticModuleMetadata = new Map(this.fallback.modules.map((module) => [module.code, module]));
+    const staticModuleMetadata = new Map<string, ErpModuleDef>(\n      this.fallback.modules.map((module) => [module.code, module] as const)\n    );
     const modules: ErpModuleDef[] = moduleRows.map((row) => {
       const metadata = staticModuleMetadata.get(String(row.code));
       return {
