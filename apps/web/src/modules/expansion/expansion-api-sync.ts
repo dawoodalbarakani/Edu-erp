@@ -112,6 +112,8 @@ export interface ApiCoverSlotRow {
 
 export interface ApiConnectorLogsResponse {
   providerMode: 'live' | 'sandbox';
+  metaCloudConfigured?: boolean;
+  automatedTriggers?: string[];
   messages: Array<{
     id: string;
     channel: string;
@@ -120,6 +122,10 @@ export interface ApiConnectorLogsResponse {
     deliveryStatus: string;
     payloadSummary: string;
     createdAt: string;
+    providerMode?: 'live' | 'sandbox';
+    retryCount?: number;
+    lastError?: string | null;
+    triggerEvent?: string | null;
   }>;
   punches: Array<{
     id: string;
@@ -130,6 +136,15 @@ export interface ApiConnectorLogsResponse {
     resolutionStatus: 'matched_student' | 'matched_employee' | 'unmatched' | 'duplicate';
     punchedAt: string;
   }>;
+}
+
+export interface ApiWhatsAppStatusResponse {
+  providerMode: 'live' | 'sandbox';
+  metaCloudConfigured: boolean;
+  hasPhoneNumberId: boolean;
+  hasApiToken: boolean;
+  automatedTriggers: string[];
+  health: import('@manara/domain').WhatsAppHealthSummary;
 }
 
 export const expansionApiSync = {
@@ -274,13 +289,29 @@ export const expansionApiSync = {
     return tryApiRequest<ApiConnectorLogsResponse>('/expansion/connectors/logs');
   },
 
+  async fetchWhatsAppStatus() {
+    return tryApiRequest<ApiWhatsAppStatusResponse>('/expansion/connectors/whatsapp/status');
+  },
+
   async sendWhatsAppTest(payload: {
     templateCode: string;
     recipientRef: string;
     bodyPreview: string;
     branchId?: string;
+    triggerEvent?: string;
+    simulateFailure?: boolean;
   }) {
-    return tryApiRequest('/expansion/connectors/whatsapp/test', {
+    return tryApiRequest<ExpansionMessageLog & { externalMessageId?: string; errorMessage?: string | null }>('/expansion/connectors/whatsapp/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async transitionWhatsAppStatus(
+    messageId: string,
+    payload: { status: 'delivered_sandbox' | 'read' | 'failed'; errorMessage?: string }
+  ) {
+    return tryApiRequest<ExpansionMessageLog>(`/expansion/connectors/whatsapp/${encodeURIComponent(messageId)}/status`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

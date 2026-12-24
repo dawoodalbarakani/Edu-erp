@@ -498,7 +498,7 @@ function AdmissionReviewDrawerInner({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs rounded-lg border border-border p-4 bg-card">
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'تاريخ التقديم' : 'Submitted'}</div>
-                  <div dir="ltr" className="font-medium mt-0.5 tabular-nums text-start">{admission.submittedDate}</div>
+                  <div className="font-medium mt-0.5 tabular-nums text-start"><span dir="ltr">{admission.submittedDate}</span></div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'الجنس' : 'Gender'}</div>
@@ -508,7 +508,7 @@ function AdmissionReviewDrawerInner({
                 </div>
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'تاريخ الميلاد' : 'Date of Birth'}</div>
-                  <div dir="ltr" className="font-medium mt-0.5 tabular-nums text-start">{admission.dob || '—'}</div>
+                  <div className="font-medium mt-0.5 tabular-nums text-start"><span dir="ltr">{admission.dob || '—'}</span></div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'الجنسية' : 'Nationality'}</div>
@@ -551,6 +551,7 @@ function AdmissionReviewDrawerInner({
                   <div className="sm:col-span-2">
                     <Label>{isAr ? 'ملاحظات لجنة المقابلة' : 'Interview Notes'}</Label>
                     <Textarea
+                      dir="auto"
                       value={interviewNotes}
                       onChange={(e) => setInterviewNotes(e.target.value)}
                       placeholder={isAr ? 'توصية اللجنة، نقاط القوة، أو أي ملاحظات أكاديمية...' : 'Committee notes, placement recommendations...'}
@@ -1172,7 +1173,7 @@ function AdmissionReviewDrawerInner({
                         <div key={grd.id} className="flex items-center justify-between gap-2 px-3 py-2 hover:bg-muted/35">
                           <div className="min-w-0">
                             <div className="text-xs font-medium text-foreground truncate">{isAr ? grd.fullNameAr : grd.fullNameEn}</div>
-                            <div dir="ltr" className="text-[11px] text-muted-foreground tabular-nums text-start">{grd.phone} · {grd.nationalId}</div>
+                            <div className="text-[11px] text-muted-foreground tabular-nums text-start"><span dir="ltr">{grd.phone} · {grd.nationalId}</span></div>
                           </div>
                           <Button size="sm" variant="outline" onClick={() => void handleLinkExisting(grd.id)}>
                             <Link2 className="h-3.5 w-3.5" />
@@ -1231,10 +1232,10 @@ function AdmissionReviewDrawerInner({
                       </div>
                       {item.fromStage && item.toStage ? (
                         <div className="text-[11px] text-muted-foreground">
-                          {t.admissions.stages[item.fromStage]} → {t.admissions.stages[item.toStage]}
+                          {t.admissions.stages[item.fromStage]} {isAr ? '←' : '→'} {t.admissions.stages[item.toStage]}
                         </div>
                       ) : null}
-                      <p className="text-xs text-foreground">{item.comment}</p>
+                      <p dir="auto" className="text-xs text-foreground">{item.comment}</p>
                       <div className="text-[11px] text-muted-foreground">{item.actorName}</div>
                     </div>
                   ))}

@@ -1517,8 +1517,8 @@ function AdmissionWizardInner({
                           <div className="font-medium text-foreground">
                             {isAr ? match.fullNameAr : match.fullNameEn}
                           </div>
-                          <div className="text-muted-foreground" dir="ltr">
-                            {match.phone} · {match.email}
+                          <div className="text-muted-foreground text-start">
+                            <span dir="ltr">{match.phone} · {match.email}</span>
                           </div>
                         </div>
                         <Button
@@ -1881,7 +1881,7 @@ function AdmissionWizardInner({
                 </div>
                 <div>
                   <div className="text-muted-foreground">{t.admissions.targetGrade}</div>
-                  <div className="font-medium text-foreground mt-0.5" dir="ltr">{targetGrade}</div>
+                  <div className="font-medium text-foreground mt-0.5 text-start"><span dir="ltr">{targetGrade}</span></div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'الجنس' : 'Gender'}</div>
@@ -1891,7 +1891,7 @@ function AdmissionWizardInner({
                 </div>
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'تاريخ الميلاد' : 'Date of Birth'}</div>
-                  <div className="font-medium text-foreground mt-0.5 tabular-nums" dir="ltr">{dob || '—'}</div>
+                  <div className="font-medium text-foreground mt-0.5 tabular-nums text-start"><span dir="ltr">{dob || '—'}</span></div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">{t.admissions.score}</div>
@@ -1901,7 +1901,7 @@ function AdmissionWizardInner({
                 </div>
                 <div>
                   <div className="text-muted-foreground">{isAr ? 'موعد المقابلة' : 'Interview Date'}</div>
-                  <div className="font-medium text-foreground mt-0.5 tabular-nums" dir="ltr">{interviewDate || '—'}</div>
+                  <div className="font-medium text-foreground mt-0.5 tabular-nums text-start"><span dir="ltr">{interviewDate || '—'}</span></div>
                 </div>
               </div>
               {notes.trim() ? (
@@ -1940,8 +1940,8 @@ function AdmissionWizardInner({
                         {isAr ? newGuardian.fullNameAr : newGuardian.fullNameEn}{' '}
                         <span className="text-muted-foreground">({isAr ? 'جديد' : 'New'})</span>
                       </div>
-                      <div className="text-muted-foreground" dir="ltr">
-                        {newGuardian.phone} {newGuardian.email ? `· ${newGuardian.email}` : ''}
+                      <div className="text-muted-foreground text-start">
+                        <span dir="ltr">{newGuardian.phone} {newGuardian.email ? `· ${newGuardian.email}` : ''}</span>
                       </div>
                     </div>
                     <StatusText
@@ -1961,8 +1961,8 @@ function AdmissionWizardInner({
                         <span>{isAr ? record.fullNameAr : record.fullNameEn}</span>
                         {link.isPrimary ? <StatusText tone="success" label={isAr ? 'رئيسي' : 'Primary'} /> : null}
                       </div>
-                      <div className="text-muted-foreground" dir="ltr">
-                        {record.phone} · {record.email}
+                      <div className="text-muted-foreground text-start">
+                        <span dir="ltr">{record.phone} · {record.email}</span>
                       </div>
                     </div>
                     <span className="text-muted-foreground">

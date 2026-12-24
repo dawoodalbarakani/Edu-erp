@@ -10,6 +10,7 @@ import type {
   GlobalConfigEntry,
   GlobalVariableEntry,
   LocalizationOverrideEntry,
+  NavigationMenuEntry,
   RoleActionGrant,
   SecurityPolicyConfig,
   SequenceRule,
@@ -627,3 +628,26 @@ export function sanitizeBatchExportCell(value: string | number | boolean | null 
   const safe = /^[=+\-@]/.test(trimmed) ? `'${str}` : str;
   return `"${safe.replaceAll('"', '""')}"`;
 }
+
+export function mergeCoreNavigation(
+  existing: NavigationMenuEntry[],
+  defaults: NavigationMenuEntry[]
+): NavigationMenuEntry[] {
+  const defaultCodes = new Set(defaults.map((d) => d.code));
+  const replaceLegacyExpansion = !defaultCodes.has('expansion') && defaultCodes.has('exp_transport');
+  const filteredExisting = replaceLegacyExpansion
+    ? existing.filter((item) => item.code !== 'expansion' && item.id !== 'nav-exp')
+    : existing;
+  const seenCodes = new Set(filteredExisting.map((item) => item.code));
+  const seenIds = new Set(filteredExisting.map((item) => item.id));
+  const merged = [...filteredExisting];
+  for (const def of defaults) {
+    if (!seenCodes.has(def.code) && !seenIds.has(def.id)) {
+      merged.push(structuredClone(def));
+      seenCodes.add(def.code);
+      seenIds.add(def.id);
+    }
+  }
+  return merged.sort((a, b) => a.sortOrder - b.sortOrder);
+}
+

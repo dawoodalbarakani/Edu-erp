@@ -25,7 +25,7 @@ export interface NavigationMenuEntry {
   id: string;
   code: NavSectionId;
   moduleCode: string;
-  groupKey: 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'core' | 'portals';
+  groupKey: 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'enterprise' | 'core' | 'portals';
   labelEn: string;
   labelAr: string;
   iconName: string;

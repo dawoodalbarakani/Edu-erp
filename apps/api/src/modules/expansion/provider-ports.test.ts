@@ -6,6 +6,7 @@ import {
   SandboxMessagingAdapter,
   TripStreamBroker,
   WebhookDeliveryBroker,
+  WhatsAppDispatchBroker,
   hashSecret,
   signWebhookPayload,
   verifySecret,
@@ -42,8 +43,12 @@ test('TripStreamBroker isolates real-time events strictly by tenantId and branch
   assert.deepEqual(received, ['t1:branch-1']);
 });
 
-test('SandboxMessagingAdapter delivers in sandbox mode when live env vars are unset', async () => {
+test('SandboxMessagingAdapter delivers in sandbox mode, reports status, and simulates failures cleanly', async () => {
   const adapter = new SandboxMessagingAdapter();
+  const status = adapter.getProviderStatus();
+  assert.equal(status.providerMode, 'sandbox');
+  assert.ok(status.automatedTriggers.includes('admission.status_changed'));
+
   const res = await adapter.sendTemplateMessage({
     tenantId: 'tenant-a',
     channel: 'whatsapp',
@@ -54,6 +59,41 @@ test('SandboxMessagingAdapter delivers in sandbox mode when live env vars are un
   assert.equal(res.providerMode, 'sandbox');
   assert.equal(res.deliveryStatus, 'delivered_sandbox');
   assert.ok(res.externalMessageId.startsWith('msg_whatsapp_'));
+
+  const failRes = await adapter.sendTemplateMessage({
+    tenantId: 'tenant-a',
+    channel: 'whatsapp',
+    templateCode: 'admission_status_update',
+    recipientRef: '+966500000000',
+    bodyPreview: 'Status updated.',
+    simulateFailure: true,
+  });
+  assert.equal(failRes.deliveryStatus, 'failed');
+  assert.ok(failRes.errorMessage?.includes('131026'));
+});
+
+test('WhatsAppDispatchBroker isolates tenants and tracks simulated failures, retries, and read receipts', () => {
+  const broker = new WhatsAppDispatchBroker();
+  const created = broker.record('tenant-a', {
+    templateCode: 'admission_status_update',
+    recipientLabel: '+966500001234',
+    bodyPreview: 'Application approved.',
+    status: 'failed',
+    providerMode: 'sandbox',
+    externalMessageId: 'msg_test_1',
+    lastError: 'Simulated 131026',
+    triggerEvent: 'admission.status_changed',
+  });
+  assert.equal(broker.list('tenant-b').messages.some((m) => m.id === created.id), false);
+
+  const retried = broker.transitionStatus('tenant-a', created.id, 'delivered_sandbox');
+  assert.equal(retried?.status, 'delivered_sandbox');
+  assert.equal(retried?.retryCount, 1);
+  assert.equal(retried?.lastError, null);
+
+  const read = broker.transitionStatus('tenant-a', created.id, 'read');
+  assert.equal(read?.status, 'read');
+  assert.ok(broker.list('tenant-a').health.read >= 1);
 });
 
 test('WebhookDeliveryBroker isolates tenants and handles simulate + retry workflows', () => {

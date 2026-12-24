@@ -25,6 +25,7 @@ import type {
   UserGroup,
 } from '../domain/entities';
 import { createInitialCoreSnapshot } from '../domain/seed-core';
+import { mergeCoreNavigation } from '../domain/rules';
 
 interface PrismaDelegate {
   findMany: (args?: Record<string, unknown>) => Promise<Array<Record<string, unknown>>>;
@@ -88,19 +89,22 @@ export class PrismaCoreRepository implements CoreRepository {
     return {
       ...structuredClone(this.fallback),
       navigation: navRows.length > 0
-        ? navRows.map((n) => ({
-            id: String(n.id),
-            code: String(n.code) as NavigationMenuEntry['code'],
-            moduleCode: String(n.groupKey || 'core'),
-            groupKey: String(n.groupKey || 'core') as NavigationMenuEntry['groupKey'],
-            labelEn: String(n.labelEn),
-            labelAr: String(n.labelAr),
-            iconName: String(n.icon || 'LayoutDashboard'),
-            route: String(n.route || '/'),
-            requiredPermission: String(n.requiredPermission || 'core.view'),
-            sortOrder: Number(n.sortOrder ?? 0),
-            isActive: Boolean(n.isActive ?? true),
-          }))
+        ? mergeCoreNavigation(
+            navRows.map((n) => ({
+              id: String(n.id),
+              code: String(n.code) as NavigationMenuEntry['code'],
+              moduleCode: String(n.groupKey || 'core'),
+              groupKey: String(n.groupKey || 'core') as NavigationMenuEntry['groupKey'],
+              labelEn: String(n.labelEn),
+              labelAr: String(n.labelAr),
+              iconName: String(n.icon || 'LayoutDashboard'),
+              route: String(n.route || '/'),
+              requiredPermission: String(n.requiredPermission || 'core.view'),
+              sortOrder: Number(n.sortOrder ?? 0),
+              isActive: Boolean(n.isActive ?? true),
+            })),
+            structuredClone(this.fallback.navigation)
+          )
         : structuredClone(this.fallback.navigation),
       sequences: sequences.length > 0
         ? sequences.map((s) => ({

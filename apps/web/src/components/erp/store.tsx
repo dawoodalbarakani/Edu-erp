@@ -200,6 +200,22 @@ function parseInitialRoute(): {
   if (clean === '/sis/health') return { section: 'sis_health', studentId: null, objectRef: null };
   if (clean === '/sis/documents') return { section: 'sis_documents', studentId: null, objectRef: null };
   if (clean === '/sis/transfers') return { section: 'sis_transfers', studentId: null, objectRef: null };
+  if (clean === '/expansion/transport') return { section: 'exp_transport', studentId: null, objectRef: null };
+  if (clean === '/expansion/cover') return { section: 'exp_cover', studentId: null, objectRef: null };
+  if (clean === '/expansion/receipts') return { section: 'exp_receipts', studentId: null, objectRef: null };
+  if (clean === '/expansion/curriculum') return { section: 'exp_curriculum', studentId: null, objectRef: null };
+  if (clean === '/expansion/connectors') return { section: 'exp_connectors', studentId: null, objectRef: null };
+  if (clean === '/expansion') {
+    const tab = new URLSearchParams(window.location.search).get('tab');
+    const tabMap: Record<string, NavSectionId> = {
+      transport: 'exp_transport',
+      cover: 'exp_cover',
+      receipts: 'exp_receipts',
+      curriculum: 'exp_curriculum',
+      connectors: 'exp_connectors',
+    };
+    return { section: (tab && tabMap[tab]) || 'exp_transport', studentId: null, objectRef: null };
+  }
   if (clean === '/core/identity') return { section: 'core_identity', studentId: null, objectRef: null };
   if (clean === '/core/platform') return { section: 'core_platform', studentId: null, objectRef: null };
   if (clean === '/core/config') return { section: 'core_config', studentId: null, objectRef: null };
@@ -219,6 +235,7 @@ function parseInitialRoute(): {
   const known: NavSectionId[] = [
     'dashboard', 'organization', 'admissions', 'students', 'academics',
     'attendance', 'exams', 'finance', 'hr', 'operations', 'communication', 'expansion',
+    'exp_transport', 'exp_cover', 'exp_receipts', 'exp_curriculum', 'exp_connectors',
     'portals', 'reports', 'object_page', 'settings',
   ];
   const seg = clean.slice(1) as NavSectionId;

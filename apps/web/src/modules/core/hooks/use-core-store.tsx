@@ -14,6 +14,7 @@ import {
   coerceConfigValue,
   createInitialCoreSnapshot,
   interpolateTemplateVars,
+  mergeCoreNavigation,
   parseAndValidateCsvImport,
   REDACTED_SECRET_MARKER,
   resolveConfigEntry,
@@ -111,16 +112,19 @@ function loadInitialCoreState(): CoreSnapshot {
     const base = createInitialCoreSnapshot();
     const defaultByCode = new Map(base.navigation.map((item) => [item.code, item]));
     const navigation = Array.isArray(parsed.navigation)
-      ? parsed.navigation.map((item) => {
-          const next = defaultByCode.get(item.code);
-          if (!next) return item;
-          const labelEn = LEGACY_NAV_LABEL_EN.has(item.labelEn) ? next.labelEn : item.labelEn;
-          const labelAr = LEGACY_NAV_LABEL_AR.has(item.labelAr) ? next.labelAr : item.labelAr;
-          if (labelEn !== item.labelEn || labelAr !== item.labelAr) {
-            return { ...item, labelEn, labelAr };
-          }
-          return item;
-        })
+      ? mergeCoreNavigation(
+          parsed.navigation.map((item) => {
+            const next = defaultByCode.get(item.code);
+            if (!next) return item;
+            const labelEn = LEGACY_NAV_LABEL_EN.has(item.labelEn) ? next.labelEn : item.labelEn;
+            const labelAr = LEGACY_NAV_LABEL_AR.has(item.labelAr) ? next.labelAr : item.labelAr;
+            if (labelEn !== item.labelEn || labelAr !== item.labelAr) {
+              return { ...item, labelEn, labelAr };
+            }
+            return item;
+          }),
+          base.navigation
+        )
       : base.navigation;
     return {
       ...base,

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Award, CheckCircle2, Download, Printer, QrCode, ShieldCheck, X } from 'lucide-react';
+import { Award, Printer, QrCode, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/primitives';
 import { Button } from '@/components/ui/primitives';
 import type { StudentGradeSummary } from '../views/analytical-list-page-adapters';
@@ -34,22 +34,20 @@ export function BilingualReportCardDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="كشف الدرجات والنتائج الأكاديمية الرسمي · Official Academic Report Card"
-        className="max-w-4xl p-0 overflow-hidden bg-background"
+        className="max-w-4xl bg-background"
+        bodyClassName="p-0"
       >
         {/* Modal Toolbar (hidden when printing) */}
-        <div className="flex items-center justify-between px-6 py-3 border-b border-border bg-muted/40 no-print">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 border-b border-border bg-muted/40 no-print">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-primary">{documentSerial}</span>
+            <span dir="ltr" className="font-mono text-xs font-semibold text-primary">{documentSerial}</span>
             <span className="text-muted-foreground text-xs">·</span>
-            <span className="text-xs text-muted-foreground">{summary.academicYear} · {summary.term}</span>
+            <span className="text-xs text-muted-foreground"><span dir="ltr">{summary.academicYear}</span> · {summary.term}</span>
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" variant="outline" onClick={handlePrint} className="cursor-pointer">
               <Printer className="h-3.5 w-3.5" />
               <span>طباعة المستند الرسمي (PDF)</span>
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)} className="cursor-pointer">
-              <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -128,7 +126,7 @@ export function BilingualReportCardDialog({
             </div>
             <div>
               <span className="text-muted-foreground block">نسبة الحضور التراكمية:</span>
-              <span className="font-semibold text-foreground font-mono">{summary.attendanceRate}%</span>
+              <span dir="ltr" className="font-semibold text-foreground font-mono">{summary.attendanceRate}%</span>
             </div>
           </div>
 
@@ -149,7 +147,7 @@ export function BilingualReportCardDialog({
           )}
 
           {/* 3. Detailed Courses & Grades Table */}
-          <div className="rounded-md border border-border overflow-hidden">
+          <div className="rounded-md border border-border overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/60 text-muted-foreground">
@@ -196,15 +194,15 @@ export function BilingualReportCardDialog({
 
           {/* 4. Term Summary Box */}
           <div className="rounded-md border border-border p-4 bg-muted/10 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div className="border-e border-border/80 pe-3">
+            <div className="sm:border-e sm:border-border/80 sm:pe-3">
               <span className="text-muted-foreground block">الساعات المكتسبة:</span>
               <span className="text-base font-bold font-mono text-foreground">{summary.totalCredits} ساعة</span>
             </div>
-            <div className="border-e border-border/80 pe-3">
+            <div className="sm:border-e sm:border-border/80 sm:pe-3">
               <span className="text-muted-foreground block">المعدل الفصلي (Term GPA):</span>
               <span className="text-base font-extrabold font-mono text-primary" dir="ltr">{summary.gpa.toFixed(2)} / 4.00</span>
             </div>
-            <div className="border-e border-border/80 pe-3">
+            <div className="sm:border-e sm:border-border/80 sm:pe-3">
               <span className="text-muted-foreground block">المعدل التراكمي (Cumulative):</span>
               <span className="text-base font-extrabold font-mono text-foreground" dir="ltr">{summary.cumulativeGpa.toFixed(2)} / 4.00</span>
             </div>

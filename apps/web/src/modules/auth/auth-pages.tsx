@@ -538,7 +538,7 @@ export function LoginPage() {
               id="login-password"
               type={showPassword ? 'text' : 'password'}
               dir="ltr"
-              className="min-h-[44px] pr-11 text-left"
+              className="min-h-[44px] pe-11 text-start"
               autoComplete="current-password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -548,7 +548,7 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPassword((v) => !v)}
               aria-label={ar ? 'إظهار أو إخفاء كلمة المرور' : 'Toggle password visibility'}
-              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+              className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
               data-testid="login-password-toggle"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -751,7 +751,7 @@ export function ForgotPasswordPage() {
                 id="reset-new-password"
                 type={showPassword ? 'text' : 'password'}
                 dir="ltr"
-                className="min-h-[44px] pr-11 text-left"
+                className="min-h-[44px] pe-11 text-start"
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
@@ -762,7 +762,7 @@ export function ForgotPasswordPage() {
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={ar ? 'إظهار أو إخفاء كلمة المرور' : 'Toggle password visibility'}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                className="absolute inset-y-0 end-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
