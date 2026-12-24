@@ -135,7 +135,7 @@ async function main() {
     });
   }
 
-  const modules = ['organization', 'branches', 'students', 'admissions', 'academics', 'attendance', 'examinations', 'finance', 'accounting', 'hr', 'payroll', 'library', 'transportation', 'inventory', 'procurement', 'facilities', 'communication', 'documents', 'reports', 'settings'];
+  const modules = ['core', 'organization', 'branches', 'students', 'admissions', 'academics', 'attendance', 'examinations', 'finance', 'accounting', 'hr', 'payroll', 'library', 'transportation', 'inventory', 'procurement', 'facilities', 'communication', 'documents', 'reports', 'settings'];
   for (const m of modules) {
     for (const action of ['read', 'write', 'approve']) {
       const code = `${m}.${action}`;
