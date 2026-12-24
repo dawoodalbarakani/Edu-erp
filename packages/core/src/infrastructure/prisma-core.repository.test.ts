@@ -25,10 +25,11 @@ function createDelegate(overrides: DelegateOverrides = {}) {
 function createPrismaClient(overrides: {
   configuration?: DelegateOverrides;
   globalVariable?: DelegateOverrides;
+  navigationItem?: DelegateOverrides;
 } = {}): PrismaCoreClient {
   return {
     organization: createDelegate({ findFirst: async () => ({ id: 'org-test' }) }),
-    navigationItem: createDelegate(),
+    navigationItem: createDelegate(overrides.navigationItem),
     user: createDelegate(),
     role: createDelegate(),
     session: createDelegate(),
@@ -80,4 +81,26 @@ test('PrismaCoreRepository does not expose a failed configuration write through 
   const snapshot = await repository.getSnapshot();
 
   assert.equal(snapshot.configs.some((config) => config.key === entry.key), false);
+});
+
+test('PrismaCoreRepository keeps fallback navigation unchanged when the database update fails', async () => {
+  const databaseError = new Error('navigation database unavailable');
+  const repository = new PrismaCoreRepository(
+    createPrismaClient({
+      navigationItem: {
+        update: async () => {
+          throw databaseError;
+        },
+      },
+    })
+  );
+  const original = createInitialCoreSnapshot().navigation[0];
+
+  await assert.rejects(
+    repository.updateNavigationItem(original.id, { labelEn: 'not persisted' }),
+    (error) => error === databaseError
+  );
+  const snapshot = await repository.getSnapshot();
+
+  assert.equal(snapshot.navigation.find((item) => item.id === original.id)?.labelEn, original.labelEn);
 });
