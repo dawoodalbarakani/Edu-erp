@@ -51,7 +51,8 @@ The migration parity check is a release gate, not a warning. Do not bypass it or
 | Database migrations | Ordered, repeatable fresh-database migration chain | `packages/database/prisma/migrations/*/migration.sql`; CI PostgreSQL service | Local disposable PostgreSQL workflow remains to be standardized |
 | `packages/domain` | Domain invariants and business rules | `packages/domain/src/*.test.ts`; included by `pnpm test` | Expand only when a specific unpinned behavior is encountered |
 | `apps/web` | UI state and adapter behavior | Web component node tests; browser E2E in CI | Full browser suite not run locally in Phase 1 |
-| Core persistence adapter | Persisted snapshot reads and durable writes; explicit unsupported operations | `apps/api/test/core-repository.integration.test.ts`; fake-delegate characterization tests | User provisioning and user-group membership remain explicitly unsupported/open |\n| API / worker / scheduler | Contracts, guards, service compilation | CI typecheck/build and package tests | Runtime integration coverage to be expanded in later phases |
+| Core persistence adapter | Persisted snapshot reads and durable writes; explicit unsupported operations | `apps/api/test/core-repository.integration.test.ts`; fake-delegate characterization tests | User provisioning and user-group membership remain explicitly unsupported/open |
+| API / worker / scheduler | Contracts, guards, service compilation | CI typecheck/build and package tests | Runtime integration coverage to be expanded in later phases |
 
 ## Characterization Backlog
 
