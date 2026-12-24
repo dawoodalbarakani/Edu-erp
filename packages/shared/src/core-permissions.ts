@@ -1,0 +1,136 @@
+export const PERMISSION_MODULE_CODES = [
+  'core',
+  'organization',
+  'branches',
+  'students',
+  'admissions',
+  'academics',
+  'attendance',
+  'examinations',
+  'finance',
+  'accounting',
+  'hr',
+  'payroll',
+  'library',
+  'transportation',
+  'inventory',
+  'procurement',
+  'facilities',
+  'communication',
+  'documents',
+  'reports',
+  'settings',
+  'operations',
+] as const;
+
+export const CORE_ACTION_PERMISSION_KEYS = [
+  'view',
+  'create',
+  'update',
+  'delete',
+  'approve',
+  'export',
+  'print',
+] as const;
+
+export type CoreActionPermissionKey = (typeof CORE_ACTION_PERMISSION_KEYS)[number];
+
+export const CORE_DEFAULT_ROLE_ACTION_GRANTS = [
+  {
+    role: 'super_admin',
+    labelEn: 'Super Admin',
+    labelAr: 'مدير النظام العام',
+    permissions: {
+      core: CORE_ACTION_PERMISSION_KEYS,
+      organization: CORE_ACTION_PERMISSION_KEYS,
+      students: CORE_ACTION_PERMISSION_KEYS,
+      admissions: CORE_ACTION_PERMISSION_KEYS,
+      academics: CORE_ACTION_PERMISSION_KEYS,
+      finance: CORE_ACTION_PERMISSION_KEYS,
+      hr: CORE_ACTION_PERMISSION_KEYS,
+      operations: CORE_ACTION_PERMISSION_KEYS,
+      communication: CORE_ACTION_PERMISSION_KEYS,
+      reports: CORE_ACTION_PERMISSION_KEYS,
+    },
+  },
+  {
+    role: 'branch_admin',
+    labelEn: 'Branch Principal',
+    labelAr: 'مدير الفرع',
+    permissions: {
+      core: ['view'],
+      organization: ['view', 'update'],
+      students: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      admissions: ['view', 'create', 'update', 'approve', 'export'],
+      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      finance: ['view', 'export', 'print'],
+      hr: ['view', 'approve'],
+      operations: ['view', 'create', 'update', 'approve'],
+      communication: ['view', 'create', 'update'],
+      reports: ['view', 'export', 'print'],
+    },
+  },
+  {
+    role: 'academic_director',
+    labelEn: 'Academic Director',
+    labelAr: 'المدير الأكاديمي',
+    permissions: {
+      core: ['view'],
+      students: ['view', 'update', 'approve', 'export', 'print'],
+      admissions: ['view', 'update', 'approve'],
+      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      communication: ['view', 'create'],
+      reports: ['view', 'export', 'print'],
+    },
+  },
+  {
+    role: 'accountant',
+    labelEn: 'Chief Accountant',
+    labelAr: 'المحاسب المالي',
+    permissions: {
+      students: ['view'],
+      finance: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      operations: ['view', 'approve', 'export'],
+      reports: ['view', 'export', 'print'],
+    },
+  },
+  {
+    role: 'hr_manager',
+    labelEn: 'HR Manager',
+    labelAr: 'مدير الموارد البشرية',
+    permissions: {
+      hr: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      communication: ['view', 'create'],
+      reports: ['view', 'export'],
+    },
+  },
+  {
+    role: 'teacher',
+    labelEn: 'Teacher',
+    labelAr: 'معلم',
+    permissions: {
+      students: ['view'],
+      academics: ['view', 'create', 'update'],
+      communication: ['view'],
+    },
+  },
+  {
+    role: 'parent',
+    labelEn: 'Parent / Guardian',
+    labelAr: 'ولي أمر',
+    permissions: {
+      students: ['view', 'print'],
+      finance: ['view', 'print'],
+      communication: ['view'],
+    },
+  },
+  {
+    role: 'student',
+    labelEn: 'Student',
+    labelAr: 'طالب',
+    permissions: {
+      academics: ['view', 'print'],
+      communication: ['view'],
+    },
+  },
+] as const;
