@@ -1,3 +1,5 @@
+export * from './core-permissions';
+
 export type Language = 'ar' | 'en';
 
 export interface LocalizedLabel {
