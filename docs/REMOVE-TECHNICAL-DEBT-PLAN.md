@@ -16,8 +16,8 @@ Operating constraints:
 | 1 | `working-with-legacy-code` | Safety net, `docs/TESTING.md`, `docs/TECH-DEBT.md`, characterization backlog | Complete — forward migration `202612260001` resolves all four recorded schema differences; CI PostgreSQL migration, seed, and zero-diff parity gate passed in run `51682990457` |
 | 2 | `refactoring-patterns` | Extract initial expansion workspace factory and isolate its shared risk-weight defaults | Complete — tests, typecheck, and targeted lint pass; merged in `c90bf2d` |
 | 3 | `clean-code` | Document the seed factory contract and retain its readable literal-data structure; characterization test verifies fresh nested snapshots | Complete — no behavior change; merged in `90f851a` |
-| 4 | `software-design-philosophy` | Review boundaries, coupling, cohesion, and pragmatic trade-offs | Pending |
-| 5 | `clean-architecture` | Document and improve dependency direction; maintain modular-monolith boundaries; `docs/ARCHITECTURE.md` | Pending |
+| 4 | `software-design-philosophy` | Review Core module boundaries, production persistence semantics, dependency leakage, and alternatives | Complete — review in `docs/DESIGN-REVIEW.md`, merged in `3163fd1` |
+| 5 | `clean-architecture` | Make Core production persistence strict, preserve dependency inversion, remove school-vertical type dependency, and create `docs/ARCHITECTURE.md` | Ready — Phase 4 decisions approved as implementation direction |
 | 6 | `pragmatic-programmer` | Improve engineering feedback loops, automation, and operational practices | Pending |
 | 7 | `release-it` | Release/reliability workflow and `docs/RELIABILITY.md` | Pending |
 | 8 | `domain-driven-design` | Clarify bounded contexts, ubiquitous language, and domain ownership; finalize architecture documentation | Pending |
