@@ -1,6 +1,6 @@
-import type { SystemRole } from '@manara/domain';
 import type { CoreRepository } from '../application/ports';
 import type {
+  CoreRoleCode,
   ActionPermissionKey,
   ActiveSessionRecord,
   ApprovalRequestItem,
@@ -73,7 +73,7 @@ export class InMemoryCoreRepository implements CoreRepository {
   }
 
   async updateRoleActionGrant(
-    role: SystemRole,
+    role: CoreRoleCode,
     moduleCode: string,
     action: ActionPermissionKey,
     enabled: boolean
