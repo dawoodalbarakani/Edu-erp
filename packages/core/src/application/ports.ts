@@ -1,4 +1,5 @@
 import type {
+  CoreRoleCode,
   ActionPermissionKey,
   ActiveSessionRecord,
   ApprovalRequestItem,
@@ -22,7 +23,6 @@ import type {
   SystemMessageEntry,
   UserGroup,
 } from '../domain/entities';
-import type { SystemRole } from '@manara/domain';
 
 export interface CoreRepository {
   getSnapshot(): Promise<CoreSnapshot>;
@@ -31,7 +31,7 @@ export interface CoreRepository {
   toggleAction(id: string, isActive: boolean): Promise<SystemActionDef | null>;
   upsertUser(user: CoreUserAccount): Promise<CoreUserAccount>;
   upsertGroup(group: UserGroup): Promise<UserGroup>;
-  updateRoleActionGrant(role: SystemRole, moduleCode: string, action: ActionPermissionKey, enabled: boolean): Promise<RoleActionGrant | null>;
+  updateRoleActionGrant(role: CoreRoleCode, moduleCode: string, action: ActionPermissionKey, enabled: boolean): Promise<RoleActionGrant | null>;
   revokeSession(sessionId: string): Promise<ActiveSessionRecord | null>;
   updateSecurityPolicy(patch: Partial<SecurityPolicyConfig>): Promise<SecurityPolicyConfig>;
   upsertSequence(rule: SequenceRule): Promise<SequenceRule>;
