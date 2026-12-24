@@ -214,7 +214,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const getSectionLabel = React.useCallback(
     (code: NavSectionId): string => {
       const navItem = navigation.find((n) => n.code === code);
-      const fallback = t.nav[code];
+      const fallback = (t.nav as Record<string, string>)[code] ?? code;
       if (!navItem) return fallback;
       const liveLabel = language === 'ar' ? navItem.labelAr : navItem.labelEn;
       return liveLabel || fallback;
