@@ -1,3 +1,4 @@
+import { CORE_DEFAULT_ROLE_ACTION_GRANTS } from '@momken/shared';
 import type {
   ActiveSessionRecord,
   ApprovalRequestItem,
@@ -370,106 +371,14 @@ export const INITIAL_CORE_USERS: CoreUserAccount[] = [
   },
 ];
 
-export const INITIAL_ROLE_ACTION_GRANTS: RoleActionGrant[] = [
-  {
-    role: 'super_admin',
-    labelEn: 'Super Admin',
-    labelAr: 'مدير النظام العام',
-    permissions: {
-      core: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      organization: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      students: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      admissions: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      academics: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      finance: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      hr: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      operations: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      communication: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-      reports: ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'],
-    },
-  },
-  {
-    role: 'branch_admin',
-    labelEn: 'Branch Principal',
-    labelAr: 'مدير الفرع',
-    permissions: {
-      core: ['view'],
-      organization: ['view', 'update'],
-      students: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      admissions: ['view', 'create', 'update', 'approve', 'export'],
-      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      finance: ['view', 'export', 'print'],
-      hr: ['view', 'approve'],
-      operations: ['view', 'create', 'update', 'approve'],
-      communication: ['view', 'create', 'update'],
-      reports: ['view', 'export', 'print'],
-    },
-  },
-  {
-    role: 'academic_director',
-    labelEn: 'Academic Director',
-    labelAr: 'المدير الأكاديمي',
-    permissions: {
-      core: ['view'],
-      students: ['view', 'update', 'approve', 'export', 'print'],
-      admissions: ['view', 'update', 'approve'],
-      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      communication: ['view', 'create'],
-      reports: ['view', 'export', 'print'],
-    },
-  },
-  {
-    role: 'accountant',
-    labelEn: 'Chief Accountant',
-    labelAr: 'المحاسب المالي',
-    permissions: {
-      students: ['view'],
-      finance: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      operations: ['view', 'approve', 'export'],
-      reports: ['view', 'export', 'print'],
-    },
-  },
-  {
-    role: 'hr_manager',
-    labelEn: 'HR Manager',
-    labelAr: 'مدير الموارد البشرية',
-    permissions: {
-      hr: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      communication: ['view', 'create'],
-      reports: ['view', 'export'],
-    },
-  },
-  {
-    role: 'teacher',
-    labelEn: 'Teacher',
-    labelAr: 'معلم',
-    permissions: {
-      students: ['view'],
-      academics: ['view', 'create', 'update'],
-      communication: ['view'],
-    },
-  },
-  {
-    role: 'parent',
-    labelEn: 'Parent / Guardian',
-    labelAr: 'ولي أمر',
-    permissions: {
-      students: ['view', 'print'],
-      finance: ['view', 'print'],
-      communication: ['view'],
-    },
-  },
-  {
-    role: 'student',
-    labelEn: 'Student',
-    labelAr: 'طالب',
-    permissions: {
-      academics: ['view', 'print'],
-      communication: ['view'],
-    },
-  },
-];
-
+export const INITIAL_ROLE_ACTION_GRANTS: RoleActionGrant[] = CORE_DEFAULT_ROLE_ACTION_GRANTS.map((grant) => ({
+  role: grant.role,
+  labelEn: grant.labelEn,
+  labelAr: grant.labelAr,
+  permissions: Object.fromEntries(
+    Object.entries(grant.permissions).map(([moduleCode, actions]) => [moduleCode, [...actions]])
+  ),
+}));
 export const INITIAL_SESSIONS: ActiveSessionRecord[] = [
   {
     id: 'ses-101',
