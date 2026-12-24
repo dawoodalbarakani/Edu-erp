@@ -60,16 +60,21 @@ Production persistence is fail-closed:
 - A durable operation must be covered by a PostgreSQL integration test that reads the value back using a newly constructed repository instance.
 - Preserve the migration parity CI gate: fresh PostgreSQL + `prisma migrate deploy` + seed + `prisma migrate diff --exit-code`.
 
-## Verified Current-State Risks
+## Verified Core Persistence Boundary (implemented 2026-12-25)
 
-The Core module currently has a deliberate boundary in its public API (`CoreRepository` + `CoreUseCases`), but its Prisma adapter violates the production persistence contract:
-- `PrismaCoreRepository` owns a seeded fallback snapshot.
-- Several write methods mutate only that snapshot.
-- Other writes catch database errors and return the in-memory value.
-- Optional Prisma delegates and `.catch(() => [])` hide missing models or read failures.
-- `apps/api/src/modules/core/core.module.ts` wires this hybrid adapter into the production API.
+The Core production adapter now follows the persistence contract:
+- `PrismaCoreRepository.getSnapshot()` reads live persisted rows; it does not return demo users, groups, navigation, workflows, sessions, or audit data when tables are empty.
+- No in-memory fallback state remains in `PrismaCoreRepository`. The remaining static module metadata is descriptive metadata only.
+- Database errors propagate. Successful writes are backed by Prisma operations; there are no catch-and-return-success fallbacks.
+- Core role and navigation identifiers are platform-owned dynamic string contracts. `packages/core` depends on `@momken/shared`, not the school-specific `@manara/domain`.
+- Fine-grained role action permissions are persisted through `Permission` and `RolePermission`; seed defaults are added only for roles with no existing grants.
+- User provisioning is deliberately delegated to Identity. The Core user-write endpoint returns HTTP 501 instead of pretending to persist.
+- `apps/api/test/core-repository.integration.test.ts` verifies configuration survives repository reconstruction against PostgreSQL and verifies the seeded teacher grant.
+- `InMemoryCoreRepository` remains the explicit test/preview adapter.
 
-See `docs/DESIGN-REVIEW.md` for evidence, impact, alternatives, and acceptance criteria. Phase 5 must correct the adapter before claiming the persistence boundary is complete.
+CI run `51688578110` passed the fresh PostgreSQL migration/seed/schema-parity gate, typechecks, builds, lint, 164 unit/integration tests, browser E2E, and all four production container builds. Production deployment was not performed.
+
+See `docs/DESIGN-REVIEW.md` for the decision record. Remaining identity/user-group gaps are tracked in `docs/TECH-DEBT.md`.
 
 ## Transaction and Event Rules
 
@@ -86,11 +91,7 @@ See `docs/DESIGN-REVIEW.md` for evidence, impact, alternatives, and acceptance c
 - A missing tenant or branch scope must not silently broaden a query.
 - Repository integration tests must include cross-tenant and cross-branch denial cases.
 
-## Phase 5 Work Plan
+## Phase 5 Implementation Result
 
-1. Make Core's production Prisma adapter strict and persistence-only.
-2. Add PostgreSQL persistence/restart tests for the Core operations currently served by fallback state.
-3. Remove school-vertical type dependencies from `packages/core` without changing API JSON contracts.
-4. Keep `InMemoryCoreRepository` explicit for tests and preview composition.
-5. Run workspace/API tests, PostgreSQL migration and integration checks, typecheck, lint, web build, and production container builds.
+All five Phase 5 work items are complete and verified in CI run `51688578110`. The remaining Core user provisioning and user-group membership limitations are explicit backlog items, not hidden fallback behavior.
 
