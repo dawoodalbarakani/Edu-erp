@@ -161,6 +161,79 @@ async function main() {
     }
   }
 
+  // Apply the baseline Core role matrix only to roles with no existing grants.
+  // This keeps seeding repeatable without overwriting administrator changes.
+  const defaultRoleActionGrants: Record<string, Record<string, string[]>> = {
+    super_admin: Object.fromEntries(modules.map((moduleCode) => [moduleCode, coreActions])),
+    branch_admin: {
+      core: ['view'],
+      organization: ['view', 'update'],
+      students: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      admissions: ['view', 'create', 'update', 'approve', 'export'],
+      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      finance: ['view', 'export', 'print'],
+      hr: ['view', 'approve'],
+      operations: ['view', 'create', 'update', 'approve'],
+      communication: ['view', 'create', 'update'],
+      reports: ['view', 'export', 'print'],
+    },
+    academic_director: {
+      core: ['view'],
+      students: ['view', 'update', 'approve', 'export', 'print'],
+      admissions: ['view', 'update', 'approve'],
+      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      communication: ['view', 'create'],
+      reports: ['view', 'export', 'print'],
+    },
+    accountant: {
+      students: ['view'],
+      finance: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      operations: ['view', 'approve', 'export'],
+      reports: ['view', 'export', 'print'],
+    },
+    hr_manager: {
+      hr: ['view', 'create', 'update', 'approve', 'export', 'print'],
+      communication: ['view', 'create'],
+      reports: ['view', 'export'],
+    },
+    teacher: {
+      students: ['view'],
+      academics: ['view', 'create', 'update'],
+      communication: ['view'],
+    },
+    parent: {
+      students: ['view', 'print'],
+      finance: ['view', 'print'],
+      communication: ['view'],
+    },
+    student: {
+      academics: ['view', 'print'],
+      communication: ['view'],
+    },
+  };
+
+  for (const [roleCode, grantsByModule] of Object.entries(defaultRoleActionGrants)) {
+    const role = await prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } });
+    if (!role) continue;
+    const existingGrantCount = await prisma.rolePermission.count({ where: { roleId: role.id } });
+    if (existingGrantCount > 0) continue;
+
+    for (const [moduleCode, actions] of Object.entries(grantsByModule)) {
+      for (const action of actions) {
+        const permission = await prisma.permission.findUnique({
+          where: { code: `${moduleCode}.${action}` },
+          select: { id: true },
+        });
+        if (!permission) continue;
+        await prisma.rolePermission.upsert({
+          where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+          update: {},
+          create: { roleId: role.id, permissionId: permission.id },
+        });
+      }
+    }
+  }
+
   // 5. Chart of Accounts (SAR Default)
   const accounts = [
     { code: '1010', nameEn: 'Bank & Treasury', nameAr: 'النقدية والبنوك', type: 'asset' },
