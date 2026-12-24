@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { Download, FileText, Printer, QrCode, ShieldCheck, X } from 'lucide-react';
+import { Printer, QrCode, ShieldCheck } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/primitives';
 import { Button } from '@/components/ui/primitives';
 import type { Invoice, Student } from '@manara/domain';
@@ -46,22 +46,20 @@ export function BilingualFeeStatementDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         title="كشف حساب الرسوم المدرسية الرسمي · Official Student Fee Account Statement"
-        className="max-w-4xl p-0 overflow-hidden bg-background"
+        className="max-w-4xl bg-background"
+        bodyClassName="p-0"
       >
         {/* Modal Toolbar (hidden in print) */}
-        <div className="flex items-center justify-between px-6 py-3 border-b border-border bg-muted/40 no-print">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-3 border-b border-border bg-muted/40 no-print">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-primary">{statementSerial}</span>
+            <span dir="ltr" className="font-mono text-xs font-semibold text-primary">{statementSerial}</span>
             <span className="text-muted-foreground text-xs">·</span>
-            <span className="text-xs text-muted-foreground">{academicYear}</span>
+            <span dir="ltr" className="text-xs text-muted-foreground">{academicYear}</span>
           </div>
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" variant="outline" onClick={handlePrint} className="cursor-pointer">
               <Printer className="h-3.5 w-3.5" />
               <span>طباعة كشف الحساب (PDF)</span>
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => onOpenChange(false)} className="cursor-pointer">
-              <X className="h-4 w-4" />
             </Button>
           </div>
         </div>
@@ -127,7 +125,7 @@ export function BilingualFeeStatementDialog({
           </div>
 
           {/* 3. Invoices & Ledger Table */}
-          <div className="rounded-md border border-border overflow-hidden">
+          <div className="rounded-md border border-border overflow-x-auto">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/60 text-muted-foreground">
@@ -185,15 +183,15 @@ export function BilingualFeeStatementDialog({
 
           {/* 4. Financial Reconciliation Summary */}
           <div className="rounded-md border border-border p-4 bg-muted/10 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
-            <div className="border-e border-border/80 pe-3">
+            <div className="sm:border-e sm:border-border/80 sm:pe-3">
               <span className="text-muted-foreground block">إجمالي الرسوم المفوترة:</span>
               <span className="text-base font-bold font-mono text-foreground" dir="ltr">{totalGross.toLocaleString('en-US')} {currency}</span>
             </div>
-            <div className="border-e border-border/80 pe-3">
+            <div className="sm:border-e sm:border-border/80 sm:pe-3">
               <span className="text-muted-foreground block">إجمالي الخصومات (الإخوة/التفوق):</span>
               <span className="text-base font-bold font-mono text-emerald-600" dir="ltr">{totalDiscount.toLocaleString('en-US')} {currency}</span>
             </div>
-            <div className="border-e border-border/80 pe-3">
+            <div className="sm:border-e sm:border-border/80 sm:pe-3">
               <span className="text-muted-foreground block">المدفوع فعلياً (سندات قبض):</span>
               <span className="text-base font-extrabold font-mono text-primary" dir="ltr">{totalPaid.toLocaleString('en-US')} {currency}</span>
             </div>

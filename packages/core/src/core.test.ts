@@ -10,6 +10,7 @@ import {
   formatSequencePreview,
   InMemoryCoreRepository,
   interpolateTemplateVars,
+  mergeCoreNavigation,
   parseAndValidateCsvImport,
   resolveEffectivePermissions,
   sanitizeBatchExportCell,
@@ -262,4 +263,58 @@ test('CoreUseCases enforces config protection, masks secrets in audit/export, an
   assert.equal(validateSettingsBundle({ schemaVersion: 99 }).valid, false);
   assert.equal(await useCases.deleteVariable('comms.gateway_token', 'Admin', 'super_admin'), true);
 });
+
+test('mergeCoreNavigation replaces legacy Enterprise Suite entry with five separate module items while keeping customizations', () => {
+  const snap = createInitialCoreSnapshot();
+  const legacyExpansion = {
+    id: 'nav-exp',
+    code: 'expansion' as const,
+    moduleCode: 'operations',
+    groupKey: 'operations' as const,
+    labelEn: 'Enterprise Suite',
+    labelAr: 'الحلول المتقدمة',
+    iconName: 'Globe',
+    route: '/expansion',
+    requiredPermission: 'operations.view',
+    sortOrder: 155,
+    isActive: true,
+  };
+  const stale = [
+    ...snap.navigation
+      .filter((item) => !item.code.startsWith('exp_'))
+      .map((item) =>
+        item.code === 'operations'
+          ? { ...item, labelEn: 'Campus Ops', labelAr: 'عمليات الحرم', sortOrder: 142 }
+          : item.code === 'hr'
+            ? { ...item, isActive: false }
+            : item
+      ),
+    legacyExpansion,
+  ];
+
+  const merged = mergeCoreNavigation(stale, snap.navigation);
+  assert.equal(merged.find((item) => item.code === 'expansion'), undefined, 'legacy expansion entry should be replaced');
+
+  const expectedCodes = ['exp_transport', 'exp_cover', 'exp_receipts', 'exp_curriculum', 'exp_connectors'];
+  for (const code of expectedCodes) {
+    const found = merged.find((item) => item.code === code);
+    assert.ok(found, `${code} must be merged into stale navigation`);
+    assert.equal(found?.groupKey, 'enterprise');
+    assert.equal(found?.isActive, true);
+  }
+
+  const ops = merged.find((item) => item.code === 'operations');
+  assert.equal(ops?.labelEn, 'Campus Ops');
+  assert.equal(ops?.sortOrder, 142);
+
+  const hr = merged.find((item) => item.code === 'hr');
+  assert.equal(hr?.isActive, false);
+
+  const opsIdx = merged.findIndex((item) => item.code === 'operations');
+  const firstExpIdx = merged.findIndex((item) => item.code === 'exp_transport');
+  const lastExpIdx = merged.findIndex((item) => item.code === 'exp_connectors');
+  const idIdx = merged.findIndex((item) => item.code === 'core_identity');
+  assert.ok(opsIdx < firstExpIdx && firstExpIdx < lastExpIdx && lastExpIdx < idIdx, 'merged nav must stay sorted by sortOrder');
+});
+
 

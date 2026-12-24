@@ -8,36 +8,125 @@ export interface OutboundMessageInput {
   templateCode: string;
   recipientRef: string;
   bodyPreview: string;
+  triggerEvent?: string;
+  simulateFailure?: boolean;
 }
 
 export interface OutboundMessageResult {
   providerMode: 'sandbox' | 'live';
-  deliveryStatus: 'delivered_sandbox' | 'queued' | 'failed';
+  deliveryStatus: 'delivered_sandbox' | 'queued' | 'read' | 'failed';
   externalMessageId: string;
+  errorMessage?: string | null;
+}
+
+export interface MessagingProviderStatus {
+  providerMode: 'sandbox' | 'live';
+  metaCloudConfigured: boolean;
+  hasPhoneNumberId: boolean;
+  hasApiToken: boolean;
+  automatedTriggers: string[];
 }
 
 export interface MessagingProviderPort {
   sendTemplateMessage(input: OutboundMessageInput): Promise<OutboundMessageResult>;
+  getProviderStatus(): MessagingProviderStatus;
 }
 
 /**
  * Default sandbox messaging adapter — persists outbound templates deterministically
  * without calling external vendors or leaking credentials.
- * Swap with a Meta WhatsApp Cloud API adapter once WHATSAPP_API_TOKEN and
- * WHATSAPP_PHONE_NUMBER_ID are configured in production.
+ * When WHATSAPP_PROVIDER_MODE === 'live' with WHATSAPP_API_TOKEN and
+ * WHATSAPP_PHONE_NUMBER_ID configured, attempts Meta WhatsApp Cloud API delivery
+ * and reports failures cleanly without throwing.
  */
 export class SandboxMessagingAdapter implements MessagingProviderPort {
-  async sendTemplateMessage(input: OutboundMessageInput): Promise<OutboundMessageResult> {
-    const mode =
-      process.env.WHATSAPP_PROVIDER_MODE === 'live' &&
-      Boolean(process.env.WHATSAPP_API_TOKEN) &&
-      Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID)
-        ? 'live'
-        : 'sandbox';
+  getProviderStatus(): MessagingProviderStatus {
+    const hasApiToken = Boolean(process.env.WHATSAPP_API_TOKEN);
+    const hasPhoneNumberId = Boolean(process.env.WHATSAPP_PHONE_NUMBER_ID);
+    const metaCloudConfigured = hasApiToken && hasPhoneNumberId;
+    const providerMode = process.env.WHATSAPP_PROVIDER_MODE === 'live' && metaCloudConfigured ? 'live' : 'sandbox';
     return {
-      providerMode: mode,
-      deliveryStatus: mode === 'live' ? 'queued' : 'delivered_sandbox',
-      externalMessageId: `msg_${input.channel}_${randomBytes(6).toString('hex')}`,
+      providerMode,
+      metaCloudConfigured,
+      hasPhoneNumberId,
+      hasApiToken,
+      automatedTriggers: [
+        'admission.status_changed',
+        'student.enrolled',
+        'transport.boarding',
+        'transport.dropoff',
+        'transport.status_changed',
+        'cover.assigned',
+        'portal.excuse_submitted',
+        'portal.excuse_reviewed',
+        'finance.payment_received',
+        'announcement.reminder',
+      ],
+    };
+  }
+
+  async sendTemplateMessage(input: OutboundMessageInput): Promise<OutboundMessageResult> {
+    const { providerMode } = this.getProviderStatus();
+    const externalMessageId = `msg_${input.channel}_${randomBytes(6).toString('hex')}`;
+
+    if (input.simulateFailure) {
+      return {
+        providerMode,
+        deliveryStatus: 'failed',
+        externalMessageId,
+        errorMessage: 'Simulated Meta Cloud API 131026: recipient unreachable',
+      };
+    }
+
+    if (providerMode === 'live' && input.channel === 'whatsapp' && typeof fetch === 'function') {
+      try {
+        const apiVersion = process.env.WHATSAPP_API_VERSION || 'v21.0';
+        const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID!;
+        const token = process.env.WHATSAPP_API_TOKEN!;
+        const recipient = input.recipientRef.replace(/[^\d]/g, '');
+        const res = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneId}/messages`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messaging_product: 'whatsapp',
+            to: recipient || input.recipientRef,
+            type: 'text',
+            text: { body: input.bodyPreview },
+          }),
+        });
+        if (!res.ok) {
+          return {
+            providerMode: 'live',
+            deliveryStatus: 'failed',
+            externalMessageId,
+            errorMessage: `WhatsApp Cloud API HTTP ${res.status}`,
+          };
+        }
+        const json = (await res.json().catch(() => null)) as { messages?: Array<{ id?: string }> } | null;
+        return {
+          providerMode: 'live',
+          deliveryStatus: 'queued',
+          externalMessageId: json?.messages?.[0]?.id || externalMessageId,
+          errorMessage: null,
+        };
+      } catch (err) {
+        return {
+          providerMode: 'live',
+          deliveryStatus: 'failed',
+          externalMessageId,
+          errorMessage: err instanceof Error ? err.message : 'Network error calling WhatsApp Cloud API',
+        };
+      }
+    }
+
+    return {
+      providerMode: 'sandbox',
+      deliveryStatus: 'delivered_sandbox',
+      externalMessageId,
+      errorMessage: null,
     };
   }
 }
@@ -77,11 +166,15 @@ export function verifyWebhookHmac(rawBody: string, signatureHeader: string | und
 import {
   buildWebhookPayloadEnvelope,
   computeWebhookHealthSummary,
+  computeWhatsAppHealthSummary,
   createDefaultWebhookSubscriptions,
   createInitialExpansionState,
   createInitialPortalState,
   resolveWebhookIntegrationForEvent,
   simulateWebhookRetry,
+  simulateWhatsAppStatusTransition,
+  WHATSAPP_TEMPLATE_CATALOG,
+  type ExpansionMessageLog,
   type ExpansionWebhookDelivery,
   type PortalExcuseRequest,
   type PortalExcuseStatus,
@@ -91,6 +184,81 @@ import {
   type WebhookEndpointConfig,
   type WebhookEventType,
 } from '@manara/domain';
+
+export class WhatsAppDispatchBroker {
+  private readonly logsByTenant = new Map<string, ExpansionMessageLog[]>();
+
+  private ensureTenantLogs(tenantId: string): ExpansionMessageLog[] {
+    let logs = this.logsByTenant.get(tenantId);
+    if (!logs) {
+      logs = [...createInitialExpansionState().messageLogs];
+      this.logsByTenant.set(tenantId, logs);
+    }
+    return logs;
+  }
+
+  list(tenantId: string) {
+    const messages = this.ensureTenantLogs(tenantId);
+    return {
+      messages,
+      health: computeWhatsAppHealthSummary(messages),
+      templates: WHATSAPP_TEMPLATE_CATALOG,
+    };
+  }
+
+  record(
+    tenantId: string,
+    input: {
+      id?: string;
+      channel?: 'whatsapp_sandbox' | 'portal' | 'sms_sandbox';
+      templateCode: string;
+      recipientLabel: string;
+      bodyPreview: string;
+      status: ExpansionMessageLog['status'];
+      providerMode?: 'sandbox' | 'live';
+      externalMessageId?: string;
+      lastError?: string | null;
+      triggerEvent?: string;
+    }
+  ): ExpansionMessageLog {
+    const logs = this.ensureTenantLogs(tenantId);
+    const nowIso = new Date().toISOString();
+    const entry: ExpansionMessageLog = {
+      id: input.id || `msg-${Date.now()}-${randomBytes(3).toString('hex')}`,
+      channel: input.channel ?? 'whatsapp_sandbox',
+      templateCode: input.templateCode,
+      recipientLabel: input.recipientLabel,
+      bodyPreview: input.bodyPreview,
+      status: input.status,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      providerMode: input.providerMode ?? 'sandbox',
+      externalMessageId: input.externalMessageId,
+      retryCount: 0,
+      lastError: input.lastError ?? null,
+      triggerEvent: input.triggerEvent,
+    };
+    this.logsByTenant.set(tenantId, [entry, ...logs].slice(0, 120));
+    return entry;
+  }
+
+  transitionStatus(
+    tenantId: string,
+    messageId: string,
+    targetStatus: 'delivered_sandbox' | 'read' | 'failed',
+    errorMessage?: string
+  ): ExpansionMessageLog | null {
+    const logs = this.ensureTenantLogs(tenantId);
+    const existing = logs.find((item) => item.id === messageId);
+    if (!existing) return null;
+    const updated = simulateWhatsAppStatusTransition(existing, targetStatus, { errorMessage });
+    this.logsByTenant.set(
+      tenantId,
+      logs.map((item) => (item.id === messageId ? updated : item))
+    );
+    return updated;
+  }
+}
 
 export class WebhookDeliveryBroker {
   private readonly deliveriesByTenant = new Map<string, ExpansionWebhookDelivery[]>();

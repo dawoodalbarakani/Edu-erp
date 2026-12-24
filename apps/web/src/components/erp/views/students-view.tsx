@@ -116,13 +116,13 @@ export function StudentsView() {
     .filter((item) => item.branchId === form.branchId && item.gradeLevel === form.gradeLevel)
     .map((item) => ({ id: item.section, label: item.section, description: item.room ? `${isAr ? 'الغرفة' : 'Room'}: ${item.room}` : undefined }))
     .concat(form.section && !classes.some((item) => item.branchId === form.branchId && item.gradeLevel === form.gradeLevel && item.section === form.section)
-      ? [{ id: form.section, label: form.section }] : []),
+      ? [{ id: form.section, label: form.section, description: undefined }] : []),
   [classes, form.branchId, form.gradeLevel, form.section, isAr]);
   const transferSectionOptions = React.useMemo(() => classes
     .filter((item) => item.branchId === transferForm.branchId && item.gradeLevel === (transferTarget?.gradeLevel ?? ''))
     .map((item) => ({ id: item.section, label: item.section, description: item.room ? `${isAr ? 'الغرفة' : 'Room'}: ${item.room}` : undefined }))
     .concat(transferForm.section && !classes.some((item) => item.branchId === transferForm.branchId && item.gradeLevel === (transferTarget?.gradeLevel ?? '') && item.section === transferForm.section)
-      ? [{ id: transferForm.section, label: transferForm.section }] : []),
+      ? [{ id: transferForm.section, label: transferForm.section, description: undefined }] : []),
   [classes, isAr, transferForm.branchId, transferForm.section, transferTarget?.gradeLevel]);
 
   const branchName = React.useCallback((branchId: string) => {

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
+import * as DirectionPrimitive from '@radix-ui/react-direction';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import {
   ArrowDown,
@@ -46,6 +47,7 @@ export function SlideOverDrawer({
   children,
   footer,
   widthClass = 'max-w-xl',
+  closeLabel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -54,7 +56,14 @@ export function SlideOverDrawer({
   children: React.ReactNode;
   footer?: React.ReactNode;
   widthClass?: string;
+  closeLabel?: string;
 }) {
+  const dir = DirectionPrimitive.useDirection();
+  const resolvedCloseLabel =
+    closeLabel ??
+    (dir === 'rtl' || (typeof document !== 'undefined' && document.documentElement.dir === 'rtl')
+      ? 'إغلاق'
+      : 'Close');
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -66,7 +75,7 @@ export function SlideOverDrawer({
           )}
         >
           <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4 shrink-0">
-            <div className="min-w-0">
+            <div className="min-w-0 text-start">
               <DialogPrimitive.Title className="text-base font-semibold text-foreground truncate">
                 {title}
               </DialogPrimitive.Title>
@@ -77,15 +86,15 @@ export function SlideOverDrawer({
               ) : null}
             </div>
             <DialogPrimitive.Close
-              className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
-              aria-label="Close"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              aria-label={resolvedCloseLabel}
             >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
           <div className="flex-1 overflow-y-auto p-5">{children}</div>
           {footer ? (
-            <div className="border-t border-border px-5 py-3.5 flex items-center justify-end gap-2 shrink-0 bg-muted/20">
+            <div className="border-t border-border px-5 py-3.5 flex flex-wrap items-center justify-end gap-2 shrink-0 bg-muted/20">
               {footer}
             </div>
           ) : null}

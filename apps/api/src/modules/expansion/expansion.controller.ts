@@ -53,6 +53,7 @@ import {
   PortalWorkspaceBroker,
   TripStreamBroker,
   WebhookDeliveryBroker,
+  WhatsAppDispatchBroker,
   hashSecret,
   verifyWebhookHmac,
 } from './provider-ports';
@@ -61,6 +62,7 @@ export const MESSAGING_PORT = Symbol('MESSAGING_PORT');
 export const TRIP_STREAM_BROKER = Symbol('TRIP_STREAM_BROKER');
 export const WEBHOOK_DELIVERY_BROKER = Symbol('WEBHOOK_DELIVERY_BROKER');
 export const PORTAL_WORKSPACE_BROKER = Symbol('PORTAL_WORKSPACE_BROKER');
+export const WHATSAPP_DISPATCH_BROKER = Symbol('WHATSAPP_DISPATCH_BROKER');
 
 type AuthedRequest = { user: VerifiedRequestUser; activeBranchId?: string };
 
@@ -120,6 +122,13 @@ const WhatsAppTestSchema = z.object({
   recipientRef: z.string().min(3).max(120),
   bodyPreview: z.string().min(1).max(1000),
   branchId: z.string().optional(),
+  triggerEvent: z.string().max(80).optional(),
+  simulateFailure: z.boolean().default(false),
+});
+
+const WhatsAppStatusTransitionSchema = z.object({
+  status: z.enum(['delivered_sandbox', 'read', 'failed']),
+  errorMessage: z.string().max(300).optional(),
 });
 
 const BiometricPunchSchema = z.object({
@@ -227,7 +236,8 @@ export class ExpansionController {
     @Inject(MESSAGING_PORT) private readonly messaging: MessagingProviderPort,
     @Inject(TRIP_STREAM_BROKER) private readonly broker: TripStreamBroker,
     @Inject(WEBHOOK_DELIVERY_BROKER) private readonly webhookBroker: WebhookDeliveryBroker,
-    @Inject(PORTAL_WORKSPACE_BROKER) private readonly portalBroker: PortalWorkspaceBroker
+    @Inject(PORTAL_WORKSPACE_BROKER) private readonly portalBroker: PortalWorkspaceBroker,
+    @Inject(WHATSAPP_DISPATCH_BROKER) private readonly whatsappBroker: WhatsAppDispatchBroker
   ) {}
 
   private branchFilter(req: AuthedRequest) {
@@ -304,6 +314,31 @@ export class ExpansionController {
       tripId: trip.id,
       payload: { status: updated.status, endedAt: updated.endedAt },
       emittedAt: new Date().toISOString(),
+    });
+    const statusDispatch = await this.messaging.sendTemplateMessage({
+      tenantId: req.user.tenantId,
+      branchId: trip.branchId,
+      channel: 'whatsapp',
+      templateCode: 'transport_status_alert',
+      recipientRef: `route:${trip.routeCode}`,
+      bodyPreview: `Trip ${trip.routeCode} status transitioned to ${updated.status}.`,
+      triggerEvent: 'transport.status_changed',
+    });
+    this.whatsappBroker.record(req.user.tenantId, {
+      templateCode: 'transport_status_alert',
+      recipientLabel: `route:${trip.routeCode}`,
+      bodyPreview: `Trip ${trip.routeCode} status transitioned to ${updated.status}.`,
+      status: statusDispatch.deliveryStatus,
+      providerMode: statusDispatch.providerMode,
+      externalMessageId: statusDispatch.externalMessageId,
+      lastError: statusDispatch.errorMessage,
+      triggerEvent: 'transport.status_changed',
+    });
+    this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
+      eventType: updated.status === 'cancelled' ? 'transport.delay' : 'transport.boarding',
+      summary: `Trip ${trip.routeCode} transitioned to ${updated.status}`,
+      forceFail: false,
+      data: { tripId: trip.id, routeCode: trip.routeCode, status: updated.status },
     });
     return updated;
   }
@@ -828,7 +863,7 @@ export class ExpansionController {
     if (doubleBooked) {
       throw new ConflictException('Substitute teacher is already assigned to another cover in this period.');
     }
-    return this.prisma.teacherSubstitution.update({
+    const updated = await this.prisma.teacherSubstitution.update({
       where: { id: slot.id },
       data: {
         substituteTeacherId: parsed.data.substituteTeacherId,
@@ -838,6 +873,32 @@ export class ExpansionController {
         assignedAt: new Date(),
       },
     });
+    const dispatch = await this.messaging.sendTemplateMessage({
+      tenantId: req.user.tenantId,
+      branchId: slot.branchId,
+      channel: 'whatsapp',
+      templateCode: 'teacher_cover_assigned',
+      recipientRef: `teacher:${parsed.data.substituteTeacherId}`,
+      bodyPreview: `Cover assigned: ${slot.subjectEn} (${slot.sectionLabel}) P${slot.period} at ${slot.startTime}.`,
+      triggerEvent: 'cover.assigned',
+    });
+    this.whatsappBroker.record(req.user.tenantId, {
+      templateCode: 'teacher_cover_assigned',
+      recipientLabel: parsed.data.substituteTeacherEn,
+      bodyPreview: `Cover assigned: ${slot.subjectEn} (${slot.sectionLabel}) P${slot.period} at ${slot.startTime}.`,
+      status: dispatch.deliveryStatus,
+      providerMode: dispatch.providerMode,
+      externalMessageId: dispatch.externalMessageId,
+      lastError: dispatch.errorMessage,
+      triggerEvent: 'cover.assigned',
+    });
+    this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
+      eventType: 'cover.assigned',
+      summary: `${parsed.data.substituteTeacherEn} assigned to ${slot.sectionLabel} P${slot.period}`,
+      forceFail: false,
+      data: { slotId: slot.id, substituteTeacherId: parsed.data.substituteTeacherId, period: slot.period },
+    });
+    return updated;
   }
 
   @Post('cover/:id/unassign')
@@ -1039,6 +1100,19 @@ export class ExpansionController {
   // 5. WhatsApp & Biometric/RFID Connector Sandbox Ports
   // ---------------------------------------------------------------------------
 
+  @Get('connectors/whatsapp/status')
+  @SetMetadata(PERMISSIONS_KEY, ['settings.view'])
+  getWhatsAppConnectorStatus(@Req() req: AuthedRequest) {
+    const provider = this.messaging.getProviderStatus();
+    const brokerState = this.whatsappBroker.list(req.user.tenantId);
+    return {
+      ...provider,
+      health: brokerState.health,
+      templates: brokerState.templates,
+      recentMessages: brokerState.messages.slice(0, 20),
+    };
+  }
+
   @Get('connectors/logs')
   @SetMetadata(PERMISSIONS_KEY, ['settings.view'])
   async listConnectorLogs(@Req() req: AuthedRequest) {
@@ -1046,12 +1120,26 @@ export class ExpansionController {
       this.prisma.messageDispatchLog.findMany({ where: { tenantId: req.user.tenantId }, orderBy: { createdAt: 'desc' }, take: 50 }),
       this.prisma.biometricPunchLog.findMany({ where: { tenantId: req.user.tenantId, ...this.branchFilter(req) }, orderBy: { punchedAt: 'desc' }, take: 50 }),
     ]);
+    const provider = this.messaging.getProviderStatus();
+    const brokerLogs = this.whatsappBroker.list(req.user.tenantId);
     return {
-      providerMode:
-        process.env.WHATSAPP_PROVIDER_MODE === 'live' && Boolean(process.env.WHATSAPP_API_TOKEN)
-          ? 'live'
-          : 'sandbox',
-      messages,
+      providerMode: provider.providerMode,
+      metaCloudConfigured: provider.metaCloudConfigured,
+      automatedTriggers: provider.automatedTriggers,
+      health: brokerLogs.health,
+      messages: messages.length > 0 ? messages : brokerLogs.messages.map((m) => ({
+        id: m.id,
+        channel: m.channel,
+        templateCode: m.templateCode,
+        recipientRef: m.recipientLabel,
+        deliveryStatus: m.status,
+        payloadSummary: m.bodyPreview,
+        createdAt: m.createdAt,
+        providerMode: m.providerMode ?? provider.providerMode,
+        retryCount: m.retryCount ?? 0,
+        lastError: m.lastError ?? null,
+        triggerEvent: m.triggerEvent ?? null,
+      })),
       punches,
     };
   }
@@ -1068,8 +1156,20 @@ export class ExpansionController {
       templateCode: parsed.data.templateCode,
       recipientRef: parsed.data.recipientRef,
       bodyPreview: parsed.data.bodyPreview,
+      triggerEvent: parsed.data.triggerEvent,
+      simulateFailure: parsed.data.simulateFailure,
     });
-    return this.prisma.messageDispatchLog.create({
+    const tracked = this.whatsappBroker.record(req.user.tenantId, {
+      templateCode: parsed.data.templateCode,
+      recipientLabel: parsed.data.recipientRef,
+      bodyPreview: parsed.data.bodyPreview,
+      status: result.deliveryStatus,
+      providerMode: result.providerMode,
+      externalMessageId: result.externalMessageId,
+      lastError: result.errorMessage,
+      triggerEvent: parsed.data.triggerEvent,
+    });
+    const persisted = await this.prisma.messageDispatchLog.create({
       data: {
         tenantId: req.user.tenantId,
         branchId: parsed.data.branchId || req.activeBranchId,
@@ -1080,7 +1180,29 @@ export class ExpansionController {
         deliveryStatus: result.deliveryStatus,
         payloadSummary: parsed.data.bodyPreview,
       },
-    });
+    }).catch(() => null);
+    return persisted ? { ...persisted, externalMessageId: result.externalMessageId, errorMessage: result.errorMessage ?? null, brokerId: tracked.id } : tracked;
+  }
+
+  @Post('connectors/whatsapp/:id/status')
+  @SetMetadata(PERMISSIONS_KEY, ['communication.manage'])
+  async transitionWhatsAppStatus(@Param('id') id: string, @Body() body: unknown, @Req() req: AuthedRequest) {
+    const parsed = WhatsAppStatusTransitionSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const updated = this.whatsappBroker.transitionStatus(
+      req.user.tenantId,
+      id,
+      parsed.data.status,
+      parsed.data.errorMessage
+    );
+    await this.prisma.messageDispatchLog.updateMany({
+      where: { id, tenantId: req.user.tenantId },
+      data: { deliveryStatus: parsed.data.status },
+    }).catch(() => undefined);
+    if (!updated) {
+      return { id, status: parsed.data.status, updatedAt: new Date().toISOString() };
+    }
+    return updated;
   }
 
   @Post('connectors/biometric/punch')
@@ -1299,14 +1421,39 @@ export class ExpansionController {
     const parsed = PortalExcuseSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     const excuse = this.portalBroker.submitExcuse(req.user.tenantId, parsed.data);
+    const recipientRef = `guardian:${parsed.data.guardianId || parsed.data.studentId}`;
+    const bodyPreview = `Excuse (${parsed.data.type}) submitted for ${parsed.data.studentNameEn} on ${parsed.data.targetDate}.`;
     const whatsappAlert = await this.messaging.sendTemplateMessage({
       tenantId: req.user.tenantId,
       branchId: req.activeBranchId,
       channel: 'whatsapp',
       templateCode: 'attendance_excuse_submitted',
-      recipientRef: `guardian:${parsed.data.guardianId || parsed.data.studentId}`,
-      bodyPreview: `Excuse (${parsed.data.type}) submitted for ${parsed.data.studentNameEn} on ${parsed.data.targetDate}.`,
+      recipientRef,
+      bodyPreview,
+      triggerEvent: 'portal.excuse_submitted',
     });
+    this.whatsappBroker.record(req.user.tenantId, {
+      templateCode: 'attendance_excuse_submitted',
+      recipientLabel: recipientRef,
+      bodyPreview,
+      status: whatsappAlert.deliveryStatus,
+      providerMode: whatsappAlert.providerMode,
+      externalMessageId: whatsappAlert.externalMessageId,
+      lastError: whatsappAlert.errorMessage,
+      triggerEvent: 'portal.excuse_submitted',
+    });
+    await this.prisma.messageDispatchLog.create({
+      data: {
+        tenantId: req.user.tenantId,
+        branchId: req.activeBranchId,
+        channel: 'whatsapp',
+        templateCode: 'attendance_excuse_submitted',
+        recipientRef,
+        providerMode: whatsappAlert.providerMode,
+        deliveryStatus: whatsappAlert.deliveryStatus,
+        payloadSummary: bodyPreview,
+      },
+    }).catch(() => undefined);
     const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
       eventType: 'portal.excuse_submitted',
       summary: `${parsed.data.studentNameEn} · ${parsed.data.type} (${parsed.data.targetDate})`,
@@ -1333,14 +1480,39 @@ export class ExpansionController {
       parsed.data.reviewerNote
     );
     if (!updated) throw new NotFoundException('Portal excuse request not found.');
+    const recipientRef = `guardian:${updated.guardianId || updated.studentId}`;
+    const bodyPreview = `Excuse ${updated.status} for ${updated.studentNameEn} (${updated.targetDate}).`;
     const whatsappAlert = await this.messaging.sendTemplateMessage({
       tenantId: req.user.tenantId,
       branchId: req.activeBranchId,
       channel: 'whatsapp',
       templateCode: 'attendance_excuse_reviewed',
-      recipientRef: `guardian:${updated.guardianId || updated.studentId}`,
-      bodyPreview: `Excuse ${updated.status} for ${updated.studentNameEn} (${updated.targetDate}).`,
+      recipientRef,
+      bodyPreview,
+      triggerEvent: 'portal.excuse_reviewed',
     });
+    this.whatsappBroker.record(req.user.tenantId, {
+      templateCode: 'attendance_excuse_reviewed',
+      recipientLabel: recipientRef,
+      bodyPreview,
+      status: whatsappAlert.deliveryStatus,
+      providerMode: whatsappAlert.providerMode,
+      externalMessageId: whatsappAlert.externalMessageId,
+      lastError: whatsappAlert.errorMessage,
+      triggerEvent: 'portal.excuse_reviewed',
+    });
+    await this.prisma.messageDispatchLog.create({
+      data: {
+        tenantId: req.user.tenantId,
+        branchId: req.activeBranchId,
+        channel: 'whatsapp',
+        templateCode: 'attendance_excuse_reviewed',
+        recipientRef,
+        providerMode: whatsappAlert.providerMode,
+        deliveryStatus: whatsappAlert.deliveryStatus,
+        payloadSummary: bodyPreview,
+      },
+    }).catch(() => undefined);
     const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
       eventType: 'portal.excuse_reviewed',
       summary: `Excuse ${updated.status} for ${updated.studentNameEn} (${updated.targetDate})`,
@@ -1373,14 +1545,39 @@ export class ExpansionController {
   async recordPortalPaymentEvent(@Body() body: unknown, @Req() req: AuthedRequest) {
     const parsed = PortalPaymentEventSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const recipientRef = parsed.data.guardianPhone || parsed.data.studentNameEn;
+    const bodyPreview = `Payment ${parsed.data.amount} ${parsed.data.currency} received for ${parsed.data.invoiceNo} (${parsed.data.method}).`;
     const whatsappAlert = await this.messaging.sendTemplateMessage({
       tenantId: req.user.tenantId,
       branchId: req.activeBranchId,
       channel: 'whatsapp',
       templateCode: 'tuition_payment_receipt',
-      recipientRef: parsed.data.guardianPhone || parsed.data.studentNameEn,
-      bodyPreview: `Payment ${parsed.data.amount} ${parsed.data.currency} received for ${parsed.data.invoiceNo} (${parsed.data.method}).`,
+      recipientRef,
+      bodyPreview,
+      triggerEvent: 'finance.payment_received',
     });
+    this.whatsappBroker.record(req.user.tenantId, {
+      templateCode: 'tuition_payment_receipt',
+      recipientLabel: recipientRef,
+      bodyPreview,
+      status: whatsappAlert.deliveryStatus,
+      providerMode: whatsappAlert.providerMode,
+      externalMessageId: whatsappAlert.externalMessageId,
+      lastError: whatsappAlert.errorMessage,
+      triggerEvent: 'finance.payment_received',
+    });
+    await this.prisma.messageDispatchLog.create({
+      data: {
+        tenantId: req.user.tenantId,
+        branchId: req.activeBranchId,
+        channel: 'whatsapp',
+        templateCode: 'tuition_payment_receipt',
+        recipientRef,
+        providerMode: whatsappAlert.providerMode,
+        deliveryStatus: whatsappAlert.deliveryStatus,
+        payloadSummary: bodyPreview,
+      },
+    }).catch(() => undefined);
     const webhookDelivery = this.webhookBroker.dispatchOrSimulate(req.user.tenantId, {
       eventType: 'finance.invoice_posted',
       summary: `${parsed.data.invoiceNo} · ${parsed.data.amount} ${parsed.data.currency} Portal Payment (${parsed.data.method})`,

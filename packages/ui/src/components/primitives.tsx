@@ -135,14 +135,29 @@ export const Dialog = DialogPrimitive.Root;
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
+function resolveDefaultCloseLabel(explicitLabel: string | undefined, dir: 'ltr' | 'rtl'): string {
+  if (explicitLabel) return explicitLabel;
+  if (dir === 'rtl') return 'إغلاق';
+  if (typeof document !== 'undefined' && document.documentElement.dir === 'rtl') return 'إغلاق';
+  return 'Close';
+}
+
 export function DialogContent({
   className,
+  bodyClassName,
   children,
   title,
   description,
-  closeLabel = 'Close',
+  closeLabel,
   ...props
-}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { title: string; description?: string; closeLabel?: string }) {
+}: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+  title: string;
+  description?: string;
+  closeLabel?: string;
+  bodyClassName?: string;
+}) {
+  const dir = DirectionPrimitive.useDirection();
+  const resolvedCloseLabel = resolveDefaultCloseLabel(closeLabel, dir);
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[1px]" />
@@ -154,15 +169,15 @@ export function DialogContent({
         {...props}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border/80 px-6 py-4">
-          <div className="min-w-0">
+          <div className="min-w-0 text-start">
             <DialogPrimitive.Title className="text-base font-semibold tracking-[-0.01em] text-foreground">{title}</DialogPrimitive.Title>
             {description ? <DialogPrimitive.Description className="mt-0.5 text-xs text-muted-foreground">{description}</DialogPrimitive.Description> : null}
           </div>
-          <DialogPrimitive.Close className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" aria-label={closeLabel}>
+          <DialogPrimitive.Close className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" aria-label={resolvedCloseLabel}>
             <X className="h-4 w-4" />
           </DialogPrimitive.Close>
         </div>
-        <div className="p-6">{children}</div>
+        <div className={cn('p-6', bodyClassName)}>{children}</div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   );
@@ -214,7 +229,7 @@ export function Drawer({
   description,
   children,
   side = 'end',
-  closeLabel = 'Close',
+  closeLabel,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -224,6 +239,8 @@ export function Drawer({
   side?: 'start' | 'end';
   closeLabel?: string;
 }) {
+  const dir = DirectionPrimitive.useDirection();
+  const resolvedCloseLabel = resolveDefaultCloseLabel(closeLabel, dir);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -235,11 +252,11 @@ export function Drawer({
           )}
         >
           <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
-            <div className="min-w-0">
+            <div className="min-w-0 text-start">
               <DialogPrimitive.Title className="text-base font-semibold text-foreground truncate">{title}</DialogPrimitive.Title>
               {description ? <DialogPrimitive.Description className="mt-0.5 text-xs text-muted-foreground">{description}</DialogPrimitive.Description> : null}
             </div>
-            <DialogPrimitive.Close className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" aria-label={closeLabel}>
+            <DialogPrimitive.Close className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" aria-label={resolvedCloseLabel}>
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>

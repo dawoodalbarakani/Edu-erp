@@ -6,9 +6,9 @@ import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity, AlertTriangle, ArrowRightLeft, BarChart3, Bell, Blocks, BookOpen, Building2, Bus, CalendarCheck2, ChevronRight, Download,
-  FileCheck2, FileText, GitBranch, Globe, GraduationCap, HeartPulse, KeyRound, Layers, LayoutDashboard, LogIn, Menu, MessageSquare,
-  Moon, PanelLeftClose, PanelLeftOpen, Printer, RefreshCw, RotateCcw, Search, Settings, ShieldAlert, ShieldCheck, Sliders, Sun,
-  UserCog, UserPlus, Users, Wallet, X,
+  FileCheck2, FileText, GitBranch, Globe, GraduationCap, HeartPulse, KeyRound, Layers, LayoutDashboard, LogIn, MailCheck, Menu, MessageSquare,
+  Moon, PanelLeftClose, PanelLeftOpen, Printer, RefreshCw, RotateCcw, Route, Search, Settings, ShieldAlert, ShieldCheck, Sliders, Sun,
+  TrendingUp, UserCheck, UserCog, UserPlus, Users, Wallet, Webhook, X,
 } from 'lucide-react';
 import { erpApi, type NotificationDto } from '@manara/api-client';
 import { Button, ConfirmDialog, Label, NativeSelect, StatusText } from '@/components/ui/primitives';
@@ -19,9 +19,9 @@ import { useErp } from './store';
 import { useAuth } from '@/modules/auth/auth-provider';
 import { AccountSecurityDialog } from '@/modules/auth/account-security-dialog';
 
-type NavGroupKey = 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'core' | 'portals';
+type NavGroupKey = 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'enterprise' | 'core' | 'portals';
 
-const GROUP_ORDER: NavGroupKey[] = ['overview', 'sis', 'academics', 'finance', 'operations', 'core', 'portals'];
+const GROUP_ORDER: NavGroupKey[] = ['overview', 'sis', 'academics', 'finance', 'operations', 'enterprise', 'core', 'portals'];
 
 const SECTION_ICONS: Record<NavSectionId, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
@@ -41,6 +41,11 @@ const SECTION_ICONS: Record<NavSectionId, React.ComponentType<{ className?: stri
   operations: Bus,
   communication: MessageSquare,
   expansion: Globe,
+  exp_transport: Route,
+  exp_cover: UserCheck,
+  exp_receipts: MailCheck,
+  exp_curriculum: TrendingUp,
+  exp_connectors: Webhook,
   core_identity: KeyRound,
   core_platform: Blocks,
   core_config: Sliders,

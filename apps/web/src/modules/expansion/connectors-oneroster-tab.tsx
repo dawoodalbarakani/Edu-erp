@@ -28,8 +28,11 @@ import {
   buildWebhookDeliveriesCsv,
   buildWebhookPayloadEnvelope,
   computeWebhookHealthSummary,
+  computeWhatsAppHealthSummary,
+  getWhatsAppTemplateMeta,
   matchesOneRosterFilter,
   parseOneRosterFilter,
+  WHATSAPP_TEMPLATE_CATALOG,
   type ExpansionApiClient,
   type ExpansionBatchJob,
   type ExpansionMessageLog,
@@ -62,7 +65,17 @@ interface ConnectorsOneRosterTabProps {
   batchJobs: ExpansionBatchJob[];
   webhookDeliveries?: ExpansionWebhookDelivery[];
   webhookSubscriptions?: WebhookEndpointConfig[];
-  onSendWhatsAppTest: (templateCode: string, recipientRef: string, bodyPreview: string) => void;
+  whatsappProviderMode?: 'sandbox' | 'live';
+  onSendWhatsAppTest: (
+    templateCode: string,
+    recipientRef: string,
+    bodyPreview: string,
+    options?: { simulateFailure?: boolean }
+  ) => void;
+  onTransitionWhatsAppStatus?: (
+    messageId: string,
+    targetStatus: 'delivered_sandbox' | 'read' | 'failed'
+  ) => void;
   onSimulatePunch: (deviceCode: string, externalUserCode: string, direction: 'check_in' | 'check_out') => void;
   onCreateClient: (name: string, scopes: string[]) => { clientId: string; clientSecret: string };
   onRevokeClient: (clientId: string) => void;
@@ -111,7 +124,9 @@ export function ConnectorsOneRosterTab({
   batchJobs,
   webhookDeliveries = [],
   webhookSubscriptions = [],
+  whatsappProviderMode = 'sandbox',
   onSendWhatsAppTest,
+  onTransitionWhatsAppStatus,
   onSimulatePunch,
   onCreateClient,
   onRevokeClient,
@@ -124,10 +139,23 @@ export function ConnectorsOneRosterTab({
   const isAr = language === 'ar';
   const [waTemplate, setWaTemplate] = React.useState('attendance_absent_daily');
   const [waRecipient, setWaRecipient] = React.useState('+966 5X XXX 2040');
-  const DEFAULT_WA_AR = 'تنبيه: تم تسجيل غياب الطالب في الحصة الأولى اليوم.';
-  const DEFAULT_WA_EN = 'Alert: Student marked absent for Period 1 today.';
   const [waBodyDraft, setWaBodyDraft] = React.useState<string | null>(null);
-  const waBody = waBodyDraft ?? (isAr ? DEFAULT_WA_AR : DEFAULT_WA_EN);
+  const selectedWaMeta = React.useMemo(() => getWhatsAppTemplateMeta(waTemplate), [waTemplate]);
+  const waBody = waBodyDraft ?? (
+    isAr
+      ? (selectedWaMeta?.sampleBodyAr ?? 'تنبيه: تم تسجيل غياب الطالب في الحصة الأولى اليوم.')
+      : (selectedWaMeta?.sampleBodyEn ?? 'Alert: Student marked absent for Period 1 today.')
+  );
+  const whatsappHealth = React.useMemo(
+    () => computeWhatsAppHealthSummary(messageLogs),
+    [messageLogs]
+  );
+  const WA_STATUS_LABEL: Record<ExpansionMessageLog['status'], { ar: string; en: string; tone: 'success' | 'primary' | 'danger' | 'neutral' }> = {
+    delivered_sandbox: { ar: 'تم التسليم', en: 'Delivered', tone: 'success' },
+    read: { ar: 'مقروء', en: 'Read', tone: 'primary' },
+    queued: { ar: 'في الانتظار', en: 'Queued', tone: 'neutral' },
+    failed: { ar: 'تعثر التسليم', en: 'Failed', tone: 'danger' },
+  };
 
   const PUNCH_STATUS_LABEL: Record<string, { ar: string; en: string }> = {
     matched_student: { ar: 'مطابق (طالب)', en: 'Matched Student' },
@@ -214,21 +242,64 @@ export function ConnectorsOneRosterTab({
               <MessageSquare className="h-4 w-4 text-primary" />
               {isAr ? 'بوابة واتساب للأعمال (Sandbox)' : 'WhatsApp Business Adapter (Sandbox)'}
             </h3>
-            <StatusText tone="primary" label={isAr ? 'وضع تجريبي' : 'Sandbox'} />
+            <StatusText
+              tone={whatsappProviderMode === 'live' ? 'success' : 'primary'}
+              label={
+                whatsappProviderMode === 'live'
+                  ? (isAr ? 'متصل مباشر' : 'Meta Live')
+                  : (isAr ? 'وضع تجريبي' : 'Sandbox')
+              }
+            />
+          </div>
+          <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="rounded-md border border-border bg-muted/30 px-2 py-1.5">
+              <p className="text-[10px] text-muted-foreground">{isAr ? 'الإجمالي' : 'Total'}</p>
+              <p className="font-mono text-sm font-semibold tabular-nums text-foreground">{whatsappHealth.total}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-2 py-1.5">
+              <p className="text-[10px] text-muted-foreground">{isAr ? 'تم التسليم' : 'Delivered'}</p>
+              <p className="font-mono text-sm font-semibold tabular-nums text-success">{whatsappHealth.delivered}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-2 py-1.5">
+              <p className="text-[10px] text-muted-foreground">{isAr ? 'مقروء' : 'Read'}</p>
+              <p className="font-mono text-sm font-semibold tabular-nums text-primary">{whatsappHealth.read}</p>
+            </div>
+            <div className="rounded-md border border-border bg-muted/30 px-2 py-1.5">
+              <p className="text-[10px] text-muted-foreground">{isAr ? 'متعثر' : 'Failed'}</p>
+              <p className={cn('font-mono text-sm font-semibold tabular-nums', whatsappHealth.failed > 0 ? 'text-danger' : 'text-foreground')}>
+                {whatsappHealth.failed}
+              </p>
+            </div>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <Label htmlFor="wa-tpl">{isAr ? 'القالب' : 'Template'}</Label>
-              <NativeSelect id="wa-tpl" value={waTemplate} onChange={(e) => setWaTemplate(e.target.value)} className="mt-1">
-                <option value="attendance_absent_daily">attendance_absent_daily</option>
-                <option value="bus_boarding_alert">bus_boarding_alert</option>
-                <option value="fee_due_reminder">fee_due_reminder</option>
-                <option value="announcement_reminder">announcement_reminder</option>
+              <Label htmlFor="wa-tpl">{isAr ? 'القالب المعتمد' : 'Template'}</Label>
+              <NativeSelect
+                id="wa-tpl"
+                value={waTemplate}
+                onChange={(e) => {
+                  const nextCode = e.target.value;
+                  setWaTemplate(nextCode);
+                  setWaBodyDraft(null);
+                }}
+                className="mt-1 font-mono text-xs"
+              >
+                {WHATSAPP_TEMPLATE_CATALOG.map((tpl) => (
+                  <option key={tpl.code} value={tpl.code}>
+                    {tpl.code} — {isAr ? tpl.labelAr : tpl.labelEn}
+                  </option>
+                ))}
               </NativeSelect>
+              {selectedWaMeta ? (
+                <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                  {isAr ? 'المُشغّل الآلي: ' : 'Auto-trigger: '}
+                  <span dir="ltr" className="inline-block">{selectedWaMeta.triggerEvent}</span>
+                </p>
+              ) : null}
             </div>
             <div>
               <Label htmlFor="wa-rec">{isAr ? 'المستلم' : 'Recipient'}</Label>
-              <Input id="wa-rec" value={waRecipient} onChange={(e) => setWaRecipient(e.target.value)} className="mt-1 font-mono" />
+              <Input id="wa-rec" dir="ltr" value={waRecipient} onChange={(e) => setWaRecipient(e.target.value)} className="mt-1 font-mono" />
             </div>
           </div>
           <div>
@@ -237,13 +308,26 @@ export function ConnectorsOneRosterTab({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
+              type="button"
               size="sm"
               disabled={!waRecipient.trim() || !waBody.trim()}
-              onClick={() => onSendWhatsAppTest(waTemplate, waRecipient.trim(), waBody.trim())}
+              onClick={() => onSendWhatsAppTest(waTemplate, waRecipient.trim(), waBody.trim(), { simulateFailure: false })}
             >
+              <Send className="h-3.5 w-3.5" />
               <span>{isAr ? 'إرسال تجريبي عبر المنفذ' : 'Send Sandbox Alert'}</span>
             </Button>
             <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!waRecipient.trim() || !waBody.trim()}
+              onClick={() => onSendWhatsAppTest(waTemplate, waRecipient.trim(), waBody.trim(), { simulateFailure: true })}
+            >
+              <Activity className="h-3.5 w-3.5 text-danger" />
+              <span>{isAr ? 'محاكاة فشل' : 'Simulate Fail'}</span>
+            </Button>
+            <Button
+              type="button"
               size="sm"
               variant="outline"
               onClick={() => {
@@ -258,6 +342,7 @@ export function ConnectorsOneRosterTab({
               <span>CSV</span>
             </Button>
             <Button
+              type="button"
               size="sm"
               variant="outline"
               onClick={() => {
@@ -267,8 +352,8 @@ export function ConnectorsOneRosterTab({
                   orientation: isAr ? 'portrait' : 'landscape',
                   titleAr: 'سجل إرسال رسائل واتساب',
                   titleEn: 'Manara ERP — WhatsApp Dispatch Log',
-                  subtitleAr: `إجمالي الرسائل: ${messageLogs.length}`,
-                  subtitleEn: `Total dispatches: ${messageLogs.length}`,
+                  subtitleAr: `إجمالي الرسائل: ${messageLogs.length} · نسبة التسليم: ${whatsappHealth.deliveryRatePct}%`,
+                  subtitleEn: `Total dispatches: ${messageLogs.length} | Delivery rate: ${whatsappHealth.deliveryRatePct}%`,
                   columns: [
                     { labelAr: 'الوقت', labelEn: 'Timestamp', widthWeight: 18 },
                     { labelAr: 'القالب', labelEn: 'Template', widthWeight: 18 },
@@ -291,13 +376,50 @@ export function ConnectorsOneRosterTab({
               <span>PDF</span>
             </Button>
           </div>
-          <div className="divide-y divide-border border-t border-border pt-2 max-h-44 overflow-y-auto">
-            {messageLogs.slice(0, 6).map((m) => (
-              <div key={m.id} className="py-2 text-xs">
-                <p className="font-mono text-foreground">{m.templateCode} · {m.recipientLabel}</p>
-                <p className="mt-0.5 text-muted-foreground truncate">{m.bodyPreview}</p>
-              </div>
-            ))}
+          <div className="divide-y divide-border border-t border-border pt-2 max-h-56 overflow-y-auto">
+            {messageLogs.slice(0, 8).map((m) => {
+              const statusMeta = WA_STATUS_LABEL[m.status] ?? { ar: m.status, en: m.status, tone: 'neutral' as const };
+              return (
+                <div key={m.id} className="flex flex-wrap items-start justify-between gap-2 py-2 text-xs">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p dir="ltr" className="font-mono text-foreground">{m.templateCode} · {m.recipientLabel}</p>
+                      <StatusText tone={statusMeta.tone} label={isAr ? statusMeta.ar : statusMeta.en} />
+                    </div>
+                    <p dir="auto" className="mt-0.5 text-muted-foreground truncate">{m.bodyPreview}</p>
+                    {m.lastError ? (
+                      <p dir="auto" className="mt-0.5 text-[11px] text-danger">{m.lastError}</p>
+                    ) : null}
+                  </div>
+                  {onTransitionWhatsAppStatus ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {m.status === 'failed' ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onTransitionWhatsAppStatus(m.id, 'delivered_sandbox')}
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          <span>{isAr ? 'إعادة' : 'Retry'}</span>
+                        </Button>
+                      ) : null}
+                      {m.status === 'delivered_sandbox' ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onTransitionWhatsAppStatus(m.id, 'read')}
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          <span>{isAr ? 'مقروء' : 'Read'}</span>
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -1037,20 +1159,20 @@ export function ConnectorsOneRosterTab({
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">HTTP</p>
-                  <p dir="ltr" className="font-mono font-semibold text-foreground tabular-nums">
-                    {inspectedWebhook.httpStatus}
+                  <p className="font-mono font-semibold text-foreground tabular-nums text-start">
+                    <span dir="ltr">{inspectedWebhook.httpStatus}</span>
                   </p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">{isAr ? 'المحاولات' : 'Attempts'}</p>
-                  <p dir="ltr" className="font-mono font-semibold text-foreground tabular-nums">
-                    {inspectedWebhook.attemptCount}/{inspectedWebhook.maxAttempts}
+                  <p className="font-mono font-semibold text-foreground tabular-nums text-start">
+                    <span dir="ltr">{inspectedWebhook.attemptCount}/{inspectedWebhook.maxAttempts}</span>
                   </p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">{isAr ? 'زمن الاستجابة' : 'Latency'}</p>
-                  <p dir="ltr" className="font-mono font-semibold text-foreground tabular-nums">
-                    {inspectedWebhook.latencyMs}ms
+                  <p className="font-mono font-semibold text-foreground tabular-nums text-start">
+                    <span dir="ltr">{inspectedWebhook.latencyMs}ms</span>
                   </p>
                 </div>
               </div>
@@ -1077,7 +1199,7 @@ export function ConnectorsOneRosterTab({
                     <span>{isAr ? 'نسخ' : 'Copy'}</span>
                   </Button>
                 </div>
-                <p dir="ltr" className="font-mono text-[11px] break-all text-muted-foreground">
+                <p dir="ltr" className="font-mono text-[11px] break-all text-muted-foreground text-start">
                   {inspectedWebhook.signatureHeader ?? 'sha256=9c441e82b5012a43c90e64e2f4b180e7'}
                 </p>
               </div>
@@ -1131,11 +1253,11 @@ export function ConnectorsOneRosterTab({
                             }
                           />
                         </div>
-                        <p className="text-muted-foreground">{entry.note}</p>
+                        <p dir="auto" className="text-muted-foreground">{entry.note}</p>
                       </div>
-                      <div className="text-end shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums" dir="ltr">
-                        <p>{entry.latencyMs}ms</p>
-                        <p>{entry.timestamp.replace('T', ' ').slice(0, 19)}</p>
+                      <div className="text-end shrink-0 font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <p><span dir="ltr">{entry.latencyMs}ms</span></p>
+                        <p><span dir="ltr">{entry.timestamp.replace('T', ' ').slice(0, 19)}</span></p>
                       </div>
                     </div>
                   ))}

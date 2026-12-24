@@ -23,6 +23,10 @@ import {
   computeAnnouncementChannelBreakdown,
   computeEarlyWarningSummary,
   computeScheduleVarianceMinutes,
+  computeWhatsAppHealthSummary,
+  getWhatsAppTemplateMeta,
+  simulateWhatsAppStatusTransition,
+  WHATSAPP_TEMPLATE_CATALOG,
   computeStudentPortalSummary,
   computeTripProgressPct,
   computeWebhookHealthSummary,
@@ -516,7 +520,35 @@ test('portal domain summary, excuse webhook routing, and formula-safe CSV export
   assert.ok(invoicesCsv.includes("\"'-Formula\""));
 });
 
+test('WhatsApp template catalog, health summary, and status transition helpers work accurately', () => {
+  assert.ok(WHATSAPP_TEMPLATE_CATALOG.length >= 10);
+  const admTpl = getWhatsAppTemplateMeta('admission_status_update');
+  assert.equal(admTpl?.triggerEvent, 'admission.status_changed');
 
+  const initial = [
+    { id: 'm1', channel: 'whatsapp_sandbox' as const, templateCode: 'bus_boarding_alert', recipientLabel: '+966500000001', bodyPreview: 'Boarded', status: 'delivered_sandbox' as const, createdAt: '2026-12-22T07:00:00Z' },
+    { id: 'm2', channel: 'whatsapp_sandbox' as const, templateCode: 'fee_due_reminder', recipientLabel: '+966500000002', bodyPreview: 'Due', status: 'read' as const, createdAt: '2026-12-22T07:05:00Z' },
+    { id: 'm3', channel: 'whatsapp_sandbox' as const, templateCode: 'admission_status_update', recipientLabel: '+966500000003', bodyPreview: 'Approved', status: 'failed' as const, createdAt: '2026-12-22T07:10:00Z' },
+    { id: 'm4', channel: 'whatsapp_sandbox' as const, templateCode: 'teacher_cover_assigned', recipientLabel: '+966500000004', bodyPreview: 'Cover', status: 'queued' as const, createdAt: '2026-12-22T07:15:00Z' },
+  ];
+  const summary = computeWhatsAppHealthSummary(initial);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.delivered, 2);
+  assert.equal(summary.read, 1);
+  assert.equal(summary.failed, 1);
+  assert.equal(summary.queued, 1);
+  assert.equal(summary.deliveryRatePct, 50);
 
+  const retried = simulateWhatsAppStatusTransition(initial[2], 'delivered_sandbox', { nowIso: '2026-12-22T07:20:00Z' });
+  assert.equal(retried.status, 'delivered_sandbox');
+  assert.equal(retried.retryCount, 1);
+  assert.equal(retried.lastError, null);
 
+  const read = simulateWhatsAppStatusTransition(retried, 'read', { nowIso: '2026-12-22T07:25:00Z' });
+  assert.equal(read.status, 'read');
+  assert.equal(read.retryCount, 1);
 
+  const failedAgain = simulateWhatsAppStatusTransition(read, 'failed', { errorMessage: 'Rate limited', nowIso: '2026-12-22T07:30:00Z' });
+  assert.equal(failedAgain.status, 'failed');
+  assert.equal(failedAgain.lastError, 'Rate limited');
+});

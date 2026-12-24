@@ -306,6 +306,7 @@ export function AccountSecurityDialog({
             : 'Manage your profile, password, two-factor authentication, connected devices, and effective permissions.'
         }
         className="max-w-2xl"
+        closeLabel={ar ? 'إغلاق' : 'Close'}
         data-testid="account-security-dialog"
       >
         <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -348,14 +349,14 @@ export function AccountSecurityDialog({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-lg border border-border bg-muted/30 p-4 text-xs">
                 <div>
                   <div className="text-muted-foreground mb-0.5">{ar ? 'البريد الإلكتروني' : 'Email address'}</div>
-                  <div dir="ltr" className="font-mono text-foreground text-start truncate">
-                    {user?.email || 'director@manara.edu.sa'}
+                  <div className="font-mono text-foreground text-start truncate">
+                    <span dir="ltr">{user?.email || 'director@manara.edu.sa'}</span>
                   </div>
                 </div>
                 <div>
                   <div className="text-muted-foreground mb-0.5">{ar ? 'رمز المؤسسة' : 'Tenant code'}</div>
-                  <div dir="ltr" className="font-mono text-foreground text-start">
-                    {user?.tenantCode || 'MANARA-HQ'}
+                  <div className="font-mono text-foreground text-start">
+                    <span dir="ltr">{user?.tenantCode || 'MANARA-HQ'}</span>
                   </div>
                 </div>
                 <div>
@@ -372,7 +373,7 @@ export function AccountSecurityDialog({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <StatusText
                   tone={isAuthenticated ? 'success' : 'neutral'}
                   label={
@@ -399,7 +400,7 @@ export function AccountSecurityDialog({
                     type={showCurrentPw ? 'text' : 'password'}
                     dir="ltr"
                     autoComplete="current-password"
-                    className="min-h-[44px] sm:min-h-[36px] pr-10 text-left"
+                    className="min-h-[44px] sm:min-h-[36px] pe-10 text-start"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     required
@@ -408,7 +409,7 @@ export function AccountSecurityDialog({
                     type="button"
                     onClick={() => setShowCurrentPw((v) => !v)}
                     aria-label={ar ? 'إظهار أو إخفاء كلمة المرور الحالية' : 'Toggle current password visibility'}
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute inset-y-0 end-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     {showCurrentPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -423,7 +424,7 @@ export function AccountSecurityDialog({
                     type={showNewPw ? 'text' : 'password'}
                     dir="ltr"
                     autoComplete="new-password"
-                    className="min-h-[44px] sm:min-h-[36px] pr-10 text-left"
+                    className="min-h-[44px] sm:min-h-[36px] pe-10 text-start"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     minLength={12}
@@ -433,7 +434,7 @@ export function AccountSecurityDialog({
                     type="button"
                     onClick={() => setShowNewPw((v) => !v)}
                     aria-label={ar ? 'إظهار أو إخفاء كلمة المرور الجديدة' : 'Toggle new password visibility'}
-                    className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="absolute inset-y-0 end-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
                   >
                     {showNewPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -647,8 +648,8 @@ export function AccountSecurityDialog({
                                   <StatusText tone="success" label={ar ? 'الجهاز الحالي' : 'Current'} />
                                 ) : null}
                               </div>
-                              <div dir="ltr" className="text-[11px] font-mono text-muted-foreground tabular-nums text-start">
-                                {session.ipAddress || '—'} · {new Date(session.createdAt).toLocaleString(ar ? 'ar-SA' : 'en-US')}
+                              <div className="text-[11px] font-mono text-muted-foreground tabular-nums text-start">
+                                <span dir="ltr">{session.ipAddress || '—'} · {new Date(session.createdAt).toLocaleString(ar ? 'ar-SA' : 'en-US')}</span>
                               </div>
                             </div>
                           </div>
@@ -685,8 +686,8 @@ export function AccountSecurityDialog({
                               }
                             />
                           </div>
-                          <div dir="ltr" className="text-[11px] font-mono text-muted-foreground tabular-nums text-start">
-                            {session.ipAddress} · {session.deviceLabel}
+                          <div className="text-[11px] font-mono text-muted-foreground tabular-nums text-start">
+                            <span dir="ltr">{session.ipAddress} · {session.deviceLabel}</span>
                           </div>
                         </div>
                       </div>

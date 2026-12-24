@@ -40,6 +40,12 @@ import { SettingsView } from './views/settings-view';
 import { UnifiedObjectPageView } from './views/unified-object-page-view';
 import { AnalyticalGradingView } from './views/analytical-grading-view';
 import { EnterpriseExpansionView } from '@/modules/expansion/enterprise-expansion-view';
+import { ExpansionProvider, resolveExpansionSectionFromTab } from '@/modules/expansion/use-expansion-store';
+import { LiveTransportPage } from '@/modules/expansion/pages/live-transport-page';
+import { TeacherCoverPage } from '@/modules/expansion/pages/teacher-cover-page';
+import { ReadReceiptsPage } from '@/modules/expansion/pages/read-receipts-page';
+import { CurriculumRiskPage } from '@/modules/expansion/pages/curriculum-risk-page';
+import { IntegrationsConnectorsPage } from '@/modules/expansion/pages/integrations-connectors-page';
 import { buildObjectDeepLinkSearch, parseObjectDeepLinkSearch, type ErpInspectableRef } from './views/object-page-adapters';
 
 function resolvePathForState(
@@ -62,6 +68,16 @@ function resolvePathForState(
       return '/sis/documents';
     case 'sis_transfers':
       return '/sis/transfers';
+    case 'exp_transport':
+      return '/expansion/transport';
+    case 'exp_cover':
+      return '/expansion/cover';
+    case 'exp_receipts':
+      return '/expansion/receipts';
+    case 'exp_curriculum':
+      return '/expansion/curriculum';
+    case 'exp_connectors':
+      return '/expansion/connectors';
     case 'core_identity':
       return '/core/identity';
     case 'core_platform':
@@ -104,6 +120,15 @@ function parseRouteState(
   if (clean === '/sis/health') return { section: 'sis_health', studentId: null, objectRef: null };
   if (clean === '/sis/documents') return { section: 'sis_documents', studentId: null, objectRef: null };
   if (clean === '/sis/transfers') return { section: 'sis_transfers', studentId: null, objectRef: null };
+  if (clean === '/expansion/transport') return { section: 'exp_transport', studentId: null, objectRef: null };
+  if (clean === '/expansion/cover') return { section: 'exp_cover', studentId: null, objectRef: null };
+  if (clean === '/expansion/receipts') return { section: 'exp_receipts', studentId: null, objectRef: null };
+  if (clean === '/expansion/curriculum') return { section: 'exp_curriculum', studentId: null, objectRef: null };
+  if (clean === '/expansion/connectors') return { section: 'exp_connectors', studentId: null, objectRef: null };
+  if (clean === '/expansion') {
+    const tab = new URLSearchParams(search).get('tab');
+    return { section: resolveExpansionSectionFromTab(tab), studentId: null, objectRef: null };
+  }
   if (clean === '/core/identity') return { section: 'core_identity', studentId: null, objectRef: null };
   if (clean === '/core/platform') return { section: 'core_platform', studentId: null, objectRef: null };
   if (clean === '/core/config') return { section: 'core_config', studentId: null, objectRef: null };
@@ -120,6 +145,7 @@ function parseRouteState(
   const known: NavSectionId[] = [
     'dashboard', 'organization', 'admissions', 'students', 'academics',
     'attendance', 'exams', 'finance', 'hr', 'operations', 'communication', 'expansion',
+    'exp_transport', 'exp_cover', 'exp_receipts', 'exp_curriculum', 'exp_connectors',
     'portals', 'reports', 'object_page', 'analytics_grades', 'settings',
   ];
   const seg = clean.slice(1) as NavSectionId;
@@ -158,10 +184,10 @@ function WorkspaceRouter() {
       activeSection === 'students' ? selectedStudent360Id : null,
       activeSection === 'object_page' ? inspectedObjectRef : null
     );
-    const preserveQuery = activeSection === 'expansion' && location.pathname === targetPath;
-    if (!preserveQuery && fullLocation !== targetPath) {
+    if (fullLocation !== targetPath) {
+      const replaceLegacy = location.pathname.replace(/\/+$/, '') === '/expansion';
       lastLocationRef.current = targetPath;
-      navigate(targetPath, { replace: false });
+      navigate(targetPath, { replace: replaceLegacy });
     }
   }, [activeSection, fullLocation, inspectedObjectRef, location.pathname, navigate, selectedStudent360Id]);
 
@@ -197,6 +223,11 @@ function WorkspaceRouter() {
       case 'operations': return <OperationsView />;
       case 'communication': return <CommunicationView />;
       case 'expansion': return <EnterpriseExpansionView />;
+      case 'exp_transport': return <LiveTransportPage />;
+      case 'exp_cover': return <TeacherCoverPage />;
+      case 'exp_receipts': return <ReadReceiptsPage />;
+      case 'exp_curriculum': return <CurriculumRiskPage />;
+      case 'exp_connectors': return <IntegrationsConnectorsPage />;
       case 'core_identity': return <IdentityRbacPage />;
       case 'core_platform': return <PlatformRegistryPage />;
       case 'core_config': return <ConfigLocalizationPage />;
@@ -260,7 +291,9 @@ export function ErpWorkspace({ initialRole }: { initialRole?: SystemRole } = {})
           <CoreProvider>
             <SisProvider>
               <SmartSchoolProvider>
-                <WorkspaceRouter />
+                <ExpansionProvider>
+                  <WorkspaceRouter />
+                </ExpansionProvider>
               </SmartSchoolProvider>
             </SisProvider>
           </CoreProvider>

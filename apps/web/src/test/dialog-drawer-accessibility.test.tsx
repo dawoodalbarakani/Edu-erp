@@ -2,7 +2,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Dialog, DialogContent, Drawer } from '@/components/ui/primitives';
+import { Dialog, DialogContent, DirectionProvider, Drawer } from '@/components/ui/primitives';
+import { SlideOverDrawer } from '@manara/ui';
 
 describe('Manara dialog and drawer accessibility', () => {
   it('exposes a localized close control and accessible title and description in dialogs', async () => {
@@ -49,5 +50,36 @@ describe('Manara dialog and drawer accessibility', () => {
     expect(dialog).toHaveAccessibleDescription('بيانات الاتصال');
     await user.click(screen.getByRole('button', { name: 'إغلاق التفاصيل' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('defaults close controls to Arabic inside an RTL DirectionProvider for DialogContent, Drawer, and SlideOverDrawer', () => {
+    const { rerender } = render(
+      <DirectionProvider dir="rtl">
+        <Dialog open onOpenChange={() => undefined}>
+          <DialogContent title="نافذة اختبار" bodyClassName="p-0">
+            <p>محتوى</p>
+          </DialogContent>
+        </Dialog>
+      </DirectionProvider>
+    );
+    expect(screen.getByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
+
+    rerender(
+      <DirectionProvider dir="rtl">
+        <Drawer open onOpenChange={() => undefined} title="لوحة اختبار">
+          <p>محتوى</p>
+        </Drawer>
+      </DirectionProvider>
+    );
+    expect(screen.getByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
+
+    rerender(
+      <DirectionProvider dir="rtl">
+        <SlideOverDrawer open onOpenChange={() => undefined} title="درج اختبار">
+          <p>محتوى</p>
+        </SlideOverDrawer>
+      </DirectionProvider>
+    );
+    expect(screen.getByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
   });
 });

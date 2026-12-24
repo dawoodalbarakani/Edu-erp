@@ -5,7 +5,9 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  Inject,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -32,6 +34,16 @@ import {
   type VerifiedRequestUser,
 } from '../common/guards/auth.guards';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
+import {
+  MESSAGING_PORT,
+  WEBHOOK_DELIVERY_BROKER,
+  WHATSAPP_DISPATCH_BROKER,
+} from './expansion/expansion.controller';
+import type {
+  MessagingProviderPort,
+  WebhookDeliveryBroker,
+  WhatsAppDispatchBroker,
+} from './expansion/provider-ports';
 
 type ScopedRequest = Request & {
   user: VerifiedRequestUser;
@@ -93,7 +105,12 @@ function resolveConfinedPath(storageKey: string): string {
 @UseGuards(JwtAuthGuard, PermissionsGuard, BranchScopeGuard)
 @Controller('admissions')
 export class AdmissionsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() @Inject(MESSAGING_PORT) private readonly messaging?: MessagingProviderPort,
+    @Optional() @Inject(WEBHOOK_DELIVERY_BROKER) private readonly webhookBroker?: WebhookDeliveryBroker,
+    @Optional() @Inject(WHATSAPP_DISPATCH_BROKER) private readonly whatsappBroker?: WhatsAppDispatchBroker
+  ) {}
 
   @Get()
   @RequirePermissions('admissions.read')
@@ -439,6 +456,42 @@ export class AdmissionsController {
 
       return record;
     });
+
+    if (this.messaging) {
+      const recipientRef = admission.guardianPhone || `applicant:${admission.applicantNo}`;
+      const bodyPreview = `Admission ${admission.applicantNo} for ${admission.studentNameEn} moved from ${admission.stage} to ${body.nextStage}.`;
+      const dispatch = await this.messaging.sendTemplateMessage({
+        tenantId: req.user.tenantId,
+        branchId: admission.branchId,
+        channel: 'whatsapp',
+        templateCode: 'admission_status_update',
+        recipientRef,
+        bodyPreview,
+        triggerEvent: 'admission.status_changed',
+      });
+      this.whatsappBroker?.record(req.user.tenantId, {
+        templateCode: 'admission_status_update',
+        recipientLabel: recipientRef,
+        bodyPreview,
+        status: dispatch.deliveryStatus,
+        providerMode: dispatch.providerMode,
+        externalMessageId: dispatch.externalMessageId,
+        lastError: dispatch.errorMessage,
+        triggerEvent: 'admission.status_changed',
+      });
+      await this.prisma.messageDispatchLog.create({
+        data: {
+          tenantId: req.user.tenantId,
+          branchId: admission.branchId,
+          channel: 'whatsapp',
+          templateCode: 'admission_status_update',
+          recipientRef,
+          providerMode: dispatch.providerMode,
+          deliveryStatus: dispatch.deliveryStatus,
+          payloadSummary: bodyPreview,
+        },
+      }).catch(() => undefined);
+    }
 
     return { success: true, data: updated, correlationId: req.correlationId };
   }
@@ -915,6 +968,48 @@ export class AdmissionsController {
       });
 
       return student;
+    });
+
+    if (this.messaging) {
+      const recipientRef = admission.guardianPhone || `student:${enrolled.studentNo}`;
+      const bodyPreview = `Welcome to Manara! ${admission.studentNameEn} is enrolled as ${enrolled.studentNo}.`;
+      const dispatch = await this.messaging.sendTemplateMessage({
+        tenantId: req.user.tenantId,
+        branchId: admission.branchId,
+        channel: 'whatsapp',
+        templateCode: 'admission_status_update',
+        recipientRef,
+        bodyPreview,
+        triggerEvent: 'student.enrolled',
+      });
+      this.whatsappBroker?.record(req.user.tenantId, {
+        templateCode: 'admission_status_update',
+        recipientLabel: recipientRef,
+        bodyPreview,
+        status: dispatch.deliveryStatus,
+        providerMode: dispatch.providerMode,
+        externalMessageId: dispatch.externalMessageId,
+        lastError: dispatch.errorMessage,
+        triggerEvent: 'student.enrolled',
+      });
+      await this.prisma.messageDispatchLog.create({
+        data: {
+          tenantId: req.user.tenantId,
+          branchId: admission.branchId,
+          channel: 'whatsapp',
+          templateCode: 'admission_status_update',
+          recipientRef,
+          providerMode: dispatch.providerMode,
+          deliveryStatus: dispatch.deliveryStatus,
+          payloadSummary: bodyPreview,
+        },
+      }).catch(() => undefined);
+    }
+    this.webhookBroker?.dispatchOrSimulate(req.user.tenantId, {
+      eventType: 'student.enrolled',
+      summary: `${admission.studentNameEn} enrolled as ${enrolled.studentNo}`,
+      forceFail: false,
+      data: { admissionId: admission.id, studentId: enrolled.id, studentNo: enrolled.studentNo },
     });
 
     return { success: true, data: enrolled, correlationId: req.correlationId };

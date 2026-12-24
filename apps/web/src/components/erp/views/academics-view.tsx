@@ -87,7 +87,7 @@ export function AcademicsView() {
     }));
     const current = staff.find((member) => member.nameAr === clsForm.homeroomTeacherAr && member.nameEn === clsForm.homeroomTeacherEn);
     if (current && !options.some((option) => option.id === current.id)) options.push({ id: current.id, label: language === 'ar' ? current.nameAr : current.nameEn, description: current.employeeNo, keywords: [current.employeeNo, current.nameAr, current.nameEn] });
-    else if (!current && clsForm.homeroomTeacherEn && !options.some((option) => option.label === clsForm.homeroomTeacherEn)) options.push({ id: '__legacy_homeroom__', label: language === 'ar' ? clsForm.homeroomTeacherAr || clsForm.homeroomTeacherEn : clsForm.homeroomTeacherEn, description: language === 'ar' ? 'معلم فصل محفوظ سابقاً' : 'Existing homeroom teacher' });
+    else if (!current && clsForm.homeroomTeacherEn && !options.some((option) => option.label === clsForm.homeroomTeacherEn)) options.push({ id: '__legacy_homeroom__', label: language === 'ar' ? clsForm.homeroomTeacherAr || clsForm.homeroomTeacherEn : clsForm.homeroomTeacherEn, description: language === 'ar' ? 'معلم فصل محفوظ سابقاً' : 'Existing homeroom teacher', keywords: [clsForm.homeroomTeacherAr, clsForm.homeroomTeacherEn].filter(Boolean) });
     return options;
   }, [clsForm.branchId, clsForm.homeroomTeacherAr, clsForm.homeroomTeacherEn, language, staff]);
   const selectedHomeroomTeacher = React.useMemo(() => {
@@ -161,7 +161,7 @@ export function AcademicsView() {
     if (current && !options.some((option) => option.id === current.id)) {
       options.push({ id: current.id, label: language === 'ar' ? current.nameAr : current.nameEn, description: current.code, keywords: [current.code, current.departmentEn, current.departmentAr] });
     } else if (!current && slotForm.subjectEn && !options.some((option) => option.label === slotForm.subjectEn)) {
-      options.push({ id: '__legacy__', label: language === 'ar' ? slotForm.subjectAr || slotForm.subjectEn : slotForm.subjectEn, description: language === 'ar' ? 'مقرر محفوظ سابقاً' : 'Existing timetable subject' });
+      options.push({ id: '__legacy__', label: language === 'ar' ? slotForm.subjectAr || slotForm.subjectEn : slotForm.subjectEn, description: language === 'ar' ? 'مقرر محفوظ سابقاً' : 'Existing timetable subject', keywords: [slotForm.subjectAr, slotForm.subjectEn].filter(Boolean) });
     }
     return options;
   }, [classes, language, slotForm.branchId, slotForm.classLabel, slotForm.subjectAr, slotForm.subjectEn, subjects]);
@@ -179,7 +179,7 @@ export function AcademicsView() {
     }));
     const current = staff.find((member) => member.nameAr === slotForm.teacherAr && member.nameEn === slotForm.teacherEn);
     if (current && !options.some((option) => option.id === current.id)) options.push({ id: current.id, label: language === 'ar' ? current.nameAr : current.nameEn, description: current.employeeNo, keywords: [current.employeeNo, current.nameAr, current.nameEn] });
-    else if (!current && slotForm.teacherEn && !options.some((option) => option.label === slotForm.teacherEn)) options.push({ id: '__legacy_teacher__', label: language === 'ar' ? slotForm.teacherAr || slotForm.teacherEn : slotForm.teacherEn, description: language === 'ar' ? 'معلم محفوظ سابقاً' : 'Existing timetable teacher' });
+    else if (!current && slotForm.teacherEn && !options.some((option) => option.label === slotForm.teacherEn)) options.push({ id: '__legacy_teacher__', label: language === 'ar' ? slotForm.teacherAr || slotForm.teacherEn : slotForm.teacherEn, description: language === 'ar' ? 'معلم محفوظ سابقاً' : 'Existing timetable teacher', keywords: [slotForm.teacherAr, slotForm.teacherEn].filter(Boolean) });
     return options;
   }, [language, slotForm.branchId, slotForm.teacherAr, slotForm.teacherEn, staff]);
   const selectedTimetableTeacher = React.useMemo(() => {

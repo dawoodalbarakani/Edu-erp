@@ -1809,14 +1809,22 @@ export interface ExpansionAnnouncementReach {
   receipts: AnnouncementReceiptRecord[];
 }
 
+export type WhatsAppMessageStatus = 'delivered_sandbox' | 'queued' | 'read' | 'failed';
+
 export interface ExpansionMessageLog {
   id: string;
   channel: 'whatsapp_sandbox' | 'portal' | 'sms_sandbox';
   templateCode: string;
   recipientLabel: string;
   bodyPreview: string;
-  status: 'delivered_sandbox' | 'queued' | 'failed';
+  status: WhatsAppMessageStatus;
   createdAt: string;
+  providerMode?: 'sandbox' | 'live';
+  externalMessageId?: string;
+  retryCount?: number;
+  lastError?: string | null;
+  triggerEvent?: string;
+  updatedAt?: string;
 }
 
 export interface ExpansionPunchLog {
@@ -3043,3 +3051,178 @@ export function buildPortalInvoicesCsv(
   return [headers.map(escapeSafeCsvCell).join(','), ...csvRows].join('\n');
 }
 
+export interface WhatsAppTemplateMeta {
+  code: string;
+  category: 'attendance' | 'transport' | 'admissions' | 'finance' | 'academics' | 'communication';
+  labelEn: string;
+  labelAr: string;
+  triggerEvent: string;
+  sampleBodyEn: string;
+  sampleBodyAr: string;
+}
+
+export const WHATSAPP_TEMPLATE_CATALOG: readonly WhatsAppTemplateMeta[] = [
+  {
+    code: 'attendance_absent_daily',
+    category: 'attendance',
+    labelEn: 'Daily Absence Alert',
+    labelAr: 'تنبيه غياب يومي',
+    triggerEvent: 'attendance.marked_absent',
+    sampleBodyEn: 'Alert: Student marked absent for Period 1 today.',
+    sampleBodyAr: 'تنبيه: تم تسجيل غياب الطالب في الحصة الأولى اليوم.',
+  },
+  {
+    code: 'bus_boarding_alert',
+    category: 'transport',
+    labelEn: 'Bus Boarding Confirmation',
+    labelAr: 'تأكيد صعود الحافلة',
+    triggerEvent: 'transport.boarding',
+    sampleBodyEn: 'Update: Student boarded the school bus safely.',
+    sampleBodyAr: 'تحديث: صعد الطالب إلى الحافلة المدرسية بأمان.',
+  },
+  {
+    code: 'bus_dropoff_alert',
+    category: 'transport',
+    labelEn: 'Bus Drop-off Confirmation',
+    labelAr: 'تأكيد نزول الطالب من الحافلة',
+    triggerEvent: 'transport.dropoff',
+    sampleBodyEn: 'Update: Student was dropped off at the assigned stop.',
+    sampleBodyAr: 'تحديث: تم إنزال الطالب في المحطة المحددة بنجاح.',
+  },
+  {
+    code: 'transport_status_alert',
+    category: 'transport',
+    labelEn: 'Trip Status / Delay Update',
+    labelAr: 'تحديث حالة أو تأخر الرحلة',
+    triggerEvent: 'transport.status_changed',
+    sampleBodyEn: 'Transport notice: Bus route status updated by dispatch.',
+    sampleBodyAr: 'إشعار النقل: تم تحديث حالة مسار الحافلة من مركز التشغيل.',
+  },
+  {
+    code: 'teacher_cover_assigned',
+    category: 'academics',
+    labelEn: 'Substitute Cover Assignment',
+    labelAr: 'إسناد حصة تغطية لمعلم بديل',
+    triggerEvent: 'cover.assigned',
+    sampleBodyEn: 'Cover assigned: Please check your schedule for period coverage.',
+    sampleBodyAr: 'تم إسناد حصة تغطية: يرجى مراجعة جدولك للحصة البديلة.',
+  },
+  {
+    code: 'admission_status_update',
+    category: 'admissions',
+    labelEn: 'Admission Status Update',
+    labelAr: 'تحديث حالة طلب القبول',
+    triggerEvent: 'admission.status_changed',
+    sampleBodyEn: 'Admissions update: Your application status has progressed.',
+    sampleBodyAr: 'تحديث القبول: تم تحديث حالة طلب القبول والتسجيل.',
+  },
+  {
+    code: 'attendance_excuse_submitted',
+    category: 'attendance',
+    labelEn: 'Portal Excuse Received',
+    labelAr: 'تأكيد استلام عذر غياب',
+    triggerEvent: 'portal.excuse_submitted',
+    sampleBodyEn: 'We received your excuse request via the Parent Portal.',
+    sampleBodyAr: 'تم استلام طلب العذر/الاستئذان عبر بوابة ولي الأمر.',
+  },
+  {
+    code: 'attendance_excuse_reviewed',
+    category: 'attendance',
+    labelEn: 'Portal Excuse Decision',
+    labelAr: 'قرار مراجعة عذر الغياب',
+    triggerEvent: 'portal.excuse_reviewed',
+    sampleBodyEn: 'Your attendance excuse request has been reviewed.',
+    sampleBodyAr: 'تمت مراجعة طلب عذر الغياب وتحديث حالته في البوابة.',
+  },
+  {
+    code: 'tuition_payment_receipt',
+    category: 'finance',
+    labelEn: 'Tuition Payment Receipt',
+    labelAr: 'إيصال سداد الرسوم الدراسية',
+    triggerEvent: 'finance.payment_received',
+    sampleBodyEn: 'Payment confirmed. Your official tuition receipt is ready.',
+    sampleBodyAr: 'تم تأكيد السداد. إيصال الرسوم الدراسية الرسمي جاهز الآن.',
+  },
+  {
+    code: 'fee_due_reminder',
+    category: 'finance',
+    labelEn: 'Tuition Due Reminder',
+    labelAr: 'تذكير استحقاق الرسوم',
+    triggerEvent: 'finance.invoice_overdue',
+    sampleBodyEn: 'Reminder: Tuition installment is due this week.',
+    sampleBodyAr: 'تذكير: يستحق قسط الرسوم الدراسية خلال هذا الأسبوع.',
+  },
+  {
+    code: 'announcement_reminder',
+    category: 'communication',
+    labelEn: 'Announcement Unread Reminder',
+    labelAr: 'تذكير بقراءة تعميم',
+    triggerEvent: 'announcement.reminder',
+    sampleBodyEn: 'Please review and acknowledge the latest school circular.',
+    sampleBodyAr: 'يرجى الاطلاع على التعميم المدرسي الأخير وتأكيد القراءة.',
+  },
+];
+
+export function getWhatsAppTemplateMeta(code: string): WhatsAppTemplateMeta | undefined {
+  return WHATSAPP_TEMPLATE_CATALOG.find((item) => item.code === code);
+}
+
+export interface WhatsAppHealthSummary {
+  total: number;
+  delivered: number;
+  read: number;
+  queued: number;
+  failed: number;
+  deliveryRatePct: number;
+}
+
+export function computeWhatsAppHealthSummary(
+  messages: readonly ExpansionMessageLog[]
+): WhatsAppHealthSummary {
+  const total = messages.length;
+  let delivered = 0;
+  let read = 0;
+  let queued = 0;
+  let failed = 0;
+  for (const m of messages) {
+    if (m.status === 'read') {
+      read += 1;
+      delivered += 1;
+    } else if (m.status === 'delivered_sandbox') {
+      delivered += 1;
+    } else if (m.status === 'queued') {
+      queued += 1;
+    } else if (m.status === 'failed') {
+      failed += 1;
+    }
+  }
+  return {
+    total,
+    delivered,
+    read,
+    queued,
+    failed,
+    deliveryRatePct: total > 0 ? Math.round((delivered / total) * 100) : 100,
+  };
+}
+
+export function simulateWhatsAppStatusTransition(
+  message: ExpansionMessageLog,
+  targetStatus: 'delivered_sandbox' | 'read' | 'failed',
+  options?: { errorMessage?: string; nowIso?: string }
+): ExpansionMessageLog {
+  const nowIso = options?.nowIso ?? new Date().toISOString();
+  const nextRetry = targetStatus === 'delivered_sandbox' && message.status === 'failed'
+    ? (message.retryCount ?? 0) + 1
+    : (message.retryCount ?? 0);
+  return {
+    ...message,
+    status: targetStatus,
+    retryCount: nextRetry,
+    lastError:
+      targetStatus === 'failed'
+        ? options?.errorMessage || 'Simulated Meta Cloud API 131026 delivery failure'
+        : null,
+    updatedAt: nowIso,
+  };
+}
