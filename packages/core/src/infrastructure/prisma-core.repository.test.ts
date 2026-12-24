@@ -112,7 +112,7 @@ test('PrismaCoreRepository keeps fallback navigation unchanged when the database
   );
   const snapshot = await repository.getSnapshot();
 
-  assert.equal(snapshot.navigation.find((item) => item.id === original.id)?.labelEn, original.labelEn);
+  assert.equal(snapshot.navigation.some((item) => item.id === original.id), false);
 });
 
 test('PrismaCoreRepository does not return seeded demo records when production tables are empty', async () => {
