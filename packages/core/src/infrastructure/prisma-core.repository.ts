@@ -70,10 +70,43 @@ export class CorePersistenceUnsupportedError extends Error {
   }
 }
 
+const REQUIRED_CORE_PRISMA_DELEGATES: Array<keyof PrismaCoreClient> = [
+  'organization',
+  'erpModule',
+  'navigationItem',
+  'systemAction',
+  'user',
+  'userGroup',
+  'role',
+  'permission',
+  'rolePermission',
+  'session',
+  'securityPolicy',
+  'sequence',
+  'configuration',
+  'globalVariable',
+  'localizationOverride',
+  'systemMessage',
+  'approvalWorkflow',
+  'approvalRequest',
+  'printTemplate',
+  'notificationRule',
+  'batchIoJob',
+  'systemLog',
+  'auditLog',
+];
+
 export class PrismaCoreRepository implements CoreRepository {
   private readonly moduleMetadata = new Map<string, ErpModuleDef>(createInitialCoreSnapshot().modules.map((module) => [module.code, module] as const));
 
-  constructor(private readonly prisma: PrismaCoreClient) {}
+  constructor(private readonly prisma: PrismaCoreClient) {
+    for (const delegateName of REQUIRED_CORE_PRISMA_DELEGATES) {
+      const delegate = prisma[delegateName];
+      if (!delegate || typeof delegate.findMany !== 'function') {
+        throw new Error(`PrismaCoreRepository requires Prisma delegate: ${delegateName}`);
+      }
+    }
+  }
 
   private async getOrgId(): Promise<string> {
     const organization = await this.prisma.organization.findFirst({ select: { id: true } });
