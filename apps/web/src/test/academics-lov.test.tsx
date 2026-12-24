@@ -109,7 +109,7 @@ describe('Academic Structure LOV integration', () => {
     const workload = screen.getByRole('region', { name: /عبء المعلمين الأسبوعي/ });
     const teacherRow = within(workload).getByRole('row', { name: /هدى الفارسي EMP-101/ });
     expect(teacherRow).toBeInTheDocument();
-    expect(within(teacherRow).getByRole('cell', { name: '2' })).toBeInTheDocument();
+    expect(within(teacherRow).getByRole('cell', { name: '2 / 24' })).toBeInTheDocument();
   });
 
   it('selects a catalog subject and fills both timetable subject names', async () => {

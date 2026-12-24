@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PrismaService } from '../infrastructure/database/prisma.service';
@@ -210,6 +210,64 @@ export class AcademicsController {
       include: { section: true, subject: true, teacher: { include: { employee: true } }, classRoom: true },
     });
     return { success: true, data, correlationId: req.correlationId };
+  }
+
+  @Get('teacher-workload')
+  @RequirePermissions('academics.read')
+  async teacherWorkload(@Query('branchId') branchId: string | undefined, @Req() req: ScopedRequest) {
+    const selectedBranchId = branchId || req.activeBranchId;
+    if (selectedBranchId && !req.user.branchIds.includes(selectedBranchId)) {
+      throw new ForbiddenException('The selected branch is outside your permitted scope.');
+    }
+    const branchScope = selectedBranchId ? selectedBranchId : { in: req.user.branchIds };
+    const teachers = await this.prisma.teacher.findMany({
+      where: { employee: { status: 'active', branchId: branchScope } },
+      include: { employee: { include: { department: true, position: true } } },
+      orderBy: { employee: { fullNameEn: 'asc' } },
+    });
+    const counts = await this.prisma.timetable.groupBy({
+      by: ['teacherId'],
+      where: { branchId: branchScope, teacherId: { in: teachers.map((teacher) => teacher.id) } },
+      _count: { _all: true },
+    });
+    const countByTeacher = new Map(counts.map((item) => [item.teacherId, item._count._all]));
+    const data = teachers.map((teacher) => ({
+      id: teacher.id,
+      employeeId: teacher.employeeId,
+      employeeNo: teacher.employee.employeeNo,
+      branchId: teacher.employee.branchId,
+      nameEn: teacher.employee.fullNameEn,
+      nameAr: teacher.employee.fullNameAr,
+      departmentEn: teacher.employee.department.nameEn,
+      departmentAr: teacher.employee.department.nameAr,
+      positionEn: teacher.employee.position.titleEn,
+      positionAr: teacher.employee.position.titleAr,
+      weeklyPeriods: countByTeacher.get(teacher.id) ?? 0,
+      maxWeeklyLoad: teacher.maxWeeklyLoad,
+      loadExceeded: (countByTeacher.get(teacher.id) ?? 0) > teacher.maxWeeklyLoad,
+    }));
+    return { success: true, data, correlationId: req.correlationId };
+  }
+
+  @Patch('teachers/:id/workload')
+  @RequirePermissions('academics.write')
+  async updateTeacherWorkload(@Param('id') id: string, @Body() body: { maxWeeklyLoad?: number }, @Req() req: ScopedRequest) {
+    if (!Number.isInteger(body.maxWeeklyLoad) || (body.maxWeeklyLoad ?? 0) < 1 || (body.maxWeeklyLoad ?? 0) > 60) {
+      throw new BadRequestException('maxWeeklyLoad must be an integer between 1 and 60.');
+    }
+    const teacher = await this.prisma.teacher.findFirst({
+      where: { id, employee: { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } } },
+      select: { id: true, employee: { select: { branchId: true } } },
+    });
+    if (!teacher) throw new NotFoundException('Teacher not found in the permitted branches.');
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const teacherUpdate = await tx.teacher.update({ where: { id }, data: { maxWeeklyLoad: body.maxWeeklyLoad! }, select: { id: true, maxWeeklyLoad: true } });
+      await tx.auditLog.create({
+        data: { actorUserId: req.user.sub, branchId: teacher.employee.branchId, action: 'UPDATE_TEACHER_WORKLOAD', module: 'academics', entityType: 'Teacher', entityId: id, correlationId: req.correlationId },
+      });
+      return teacherUpdate;
+    });
+    return { success: true, data: updated, correlationId: req.correlationId };
   }
 
   @Get('attendance')

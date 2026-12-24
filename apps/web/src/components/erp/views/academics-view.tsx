@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { LovField } from '@manara/ui';
+import { apiRequest } from '@manara/api-client';
 import { Button, Card, CardContent, ConfirmDialog, Dialog, DialogContent, Input, Label, NativeSelect, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/primitives';
 import { detectTimetableConflict, filterByBranch, formatNumber } from '@/lib/erp/domain';
 import type { ClassSection, SubjectItem, TimetableSlot } from '@/lib/erp/types';
@@ -26,14 +27,51 @@ export function AcademicsView() {
 
   const scopedClasses = React.useMemo(() => filterByBranch(classes, selectedBranchId), [classes, selectedBranchId]);
   const scopedTimetable = React.useMemo(() => filterByBranch(timetable, selectedBranchId), [selectedBranchId, timetable]);
-  const teacherWorkload = React.useMemo(() => staff
+  const [apiTeacherWorkload, setApiTeacherWorkload] = React.useState<Array<{ id: string; employeeNo: string; branchId: string; nameEn: string; nameAr: string; departmentEn: string; departmentAr: string; weeklyPeriods: number; maxWeeklyLoad: number; loadExceeded: boolean }> | null>(null);
+  const [editingTeacherLoadId, setEditingTeacherLoadId] = React.useState<string | null>(null);
+  const [teacherLoadDraft, setTeacherLoadDraft] = React.useState('24');
+  const [teacherLoadError, setTeacherLoadError] = React.useState<string | null>(null);
+  const [teacherLoadSaving, setTeacherLoadSaving] = React.useState(false);
+  React.useEffect(() => {
+    let active = true;
+    const branchQuery = selectedBranchId !== 'all' ? `?branchId=${encodeURIComponent(selectedBranchId)}` : '';
+    void apiRequest<Array<{ id: string; employeeNo: string; branchId: string; nameEn: string; nameAr: string; departmentEn: string; departmentAr: string; weeklyPeriods: number; maxWeeklyLoad: number; loadExceeded: boolean }>>(`/academics/teacher-workload${branchQuery}`)
+      .then((response) => { if (active) setApiTeacherWorkload(response.data); })
+      .catch(() => { if (active) setApiTeacherWorkload(null); });
+    return () => { active = false; };
+  }, [selectedBranchId]);
+  const saveTeacherWorkload = async (teacherId: string) => {
+    const maxWeeklyLoad = Number(teacherLoadDraft);
+    if (!Number.isInteger(maxWeeklyLoad) || maxWeeklyLoad < 1 || maxWeeklyLoad > 60) {
+      setTeacherLoadError(language === 'ar' ? 'أدخل نصاباً صحيحاً بين 1 و60.' : 'Enter a whole-number load between 1 and 60.');
+      return;
+    }
+    setTeacherLoadSaving(true);
+    setTeacherLoadError(null);
+    try {
+      const response = await apiRequest<{ id: string; maxWeeklyLoad: number }>(`/academics/teachers/${encodeURIComponent(teacherId)}/workload`, {
+        method: 'PATCH',
+        body: JSON.stringify({ maxWeeklyLoad }),
+      });
+      const savedLoad = response.data?.maxWeeklyLoad ?? maxWeeklyLoad;
+      setApiTeacherWorkload((current) => current?.map((teacher) => teacher.id === teacherId
+        ? { ...teacher, maxWeeklyLoad: savedLoad, loadExceeded: teacher.weeklyPeriods > savedLoad }
+        : teacher) ?? null);
+      setEditingTeacherLoadId(null);
+    } catch {
+      setTeacherLoadError(language === 'ar' ? 'تعذر حفظ النصاب. تحقق من الصلاحيات والاتصال ثم أعد المحاولة.' : 'Could not save the load. Check permissions and connection, then retry.');
+    } finally {
+      setTeacherLoadSaving(false);
+    }
+  };
+  const teacherWorkload = React.useMemo(() => apiTeacherWorkload ?? staff
     .filter((member) => member.status === 'active' && (selectedBranchId === 'all' || member.branchId === selectedBranchId) && /teacher|educator|معلم|معلمة|مدرس|رئيسة قسم|head of department/i.test(`${member.roleTitleEn} ${member.roleTitleAr}`))
     .map((member) => {
       const assignedSlots = scopedTimetable.filter((slot) => slot.branchId === member.branchId && (slot.teacherEn === member.nameEn || slot.teacherAr === member.nameAr));
-      return { ...member, weeklyPeriods: assignedSlots.length, subjects: [...new Set(assignedSlots.map((slot) => language === 'ar' ? slot.subjectAr : slot.subjectEn).filter(Boolean))] };
+      return { ...member, weeklyPeriods: assignedSlots.length, maxWeeklyLoad: 24, loadExceeded: assignedSlots.length > 24, subjects: [...new Set(assignedSlots.map((slot) => language === 'ar' ? slot.subjectAr : slot.subjectEn).filter(Boolean))] };
     })
     .sort((a, b) => b.weeklyPeriods - a.weeklyPeriods || a.nameEn.localeCompare(b.nameEn)),
-  [language, scopedTimetable, selectedBranchId, staff]);
+  [apiTeacherWorkload, language, scopedTimetable, selectedBranchId, staff]);
   const branchOptions = React.useMemo(
     () => branches.map((branch) => ({ id: branch.id, label: language === 'ar' ? branch.nameAr : branch.nameEn })),
     [branches, language]
@@ -385,12 +423,28 @@ export function AcademicsView() {
             {teacherWorkload.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
-                  <thead><tr className="bg-muted/30 text-xs text-muted-foreground"><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'المعلم' : 'Teacher'}</th><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th className="px-4 py-2 text-end font-medium">{language === 'ar' ? 'الحصص الأسبوعية' : 'Weekly periods'}</th></tr></thead>
+                  <thead><tr className="bg-muted/30 text-xs text-muted-foreground"><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'المعلم' : 'Teacher'}</th><th className="px-4 py-2 text-start font-medium">{language === 'ar' ? 'القسم' : 'Department'}</th><th className="px-4 py-2 text-end font-medium">{language === 'ar' ? 'الحصص / النصاب' : 'Periods / load'}</th></tr></thead>
                   <tbody className="divide-y divide-border">{teacherWorkload.map((teacher) => (
                     <tr key={teacher.id}>
                       <td className="px-4 py-2.5"><div className="font-medium text-foreground">{language === 'ar' ? teacher.nameAr : teacher.nameEn}</div><div className="text-[11px] text-muted-foreground">{teacher.employeeNo}</div></td>
                       <td className="px-4 py-2.5 text-xs text-muted-foreground">{language === 'ar' ? teacher.departmentAr : teacher.departmentEn}</td>
-                      <td className="px-4 py-2.5 text-end"><span className="inline-flex min-w-8 justify-center rounded-md bg-muted px-2 py-1 font-semibold tabular-nums">{formatNumber(teacher.weeklyPeriods, language)}</span></td>
+                      <td className="px-4 py-2.5 text-end">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {editingTeacherLoadId === teacher.id ? (
+                            <>
+                              <input aria-label={language === 'ar' ? 'النصاب الأسبوعي الأقصى' : 'Maximum weekly load'} type="number" min={1} max={60} step={1} value={teacherLoadDraft} onChange={(event) => setTeacherLoadDraft(event.target.value)} className="h-8 w-16 rounded-md border border-input bg-background px-2 text-center text-sm tabular-nums" />
+                              <button type="button" disabled={teacherLoadSaving} onClick={() => void saveTeacherWorkload(teacher.id)} aria-label={language === 'ar' ? 'حفظ النصاب' : 'Save workload'} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-primary hover:bg-muted disabled:opacity-50"><Check className="h-3.5 w-3.5" /></button>
+                              <button type="button" disabled={teacherLoadSaving} onClick={() => { setEditingTeacherLoadId(null); setTeacherLoadError(null); }} aria-label={language === 'ar' ? 'إلغاء تعديل النصاب' : 'Cancel workload edit'} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted disabled:opacity-50"><X className="h-3.5 w-3.5" /></button>
+                            </>
+                          ) : (
+                            <>
+                              <span className={`inline-flex min-w-8 justify-center rounded-md px-2 py-1 font-semibold tabular-nums ${teacher.loadExceeded ? 'bg-destructive/10 text-destructive' : 'bg-muted'}`}>{formatNumber(teacher.weeklyPeriods, language)} / {formatNumber(teacher.maxWeeklyLoad, language)}</span>
+                              {apiTeacherWorkload ? <button type="button" onClick={() => { setEditingTeacherLoadId(teacher.id); setTeacherLoadDraft(String(teacher.maxWeeklyLoad)); setTeacherLoadError(null); }} aria-label={language === 'ar' ? `تعديل نصاب ${teacher.nameAr}` : `Edit workload for ${teacher.nameEn}`} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"><Pencil className="h-3.5 w-3.5" /></button> : null}
+                            </>
+                          )}
+                        </div>
+                        {editingTeacherLoadId === teacher.id && teacherLoadError ? <p role="alert" className="mt-1 text-xs text-destructive">{teacherLoadError}</p> : null}
+                      </td>
                     </tr>
                   ))}</tbody>
                 </table>

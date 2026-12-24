@@ -127,7 +127,7 @@ export class OneRosterController {
     const mapped = branches
       .map((b: typeof branches[number]) => ({
         sourcedId: b.id,
-        status: b.isActive ? 'active' : 'tobedeleted',
+        status: b.status === 'active' ? 'active' : 'tobedeleted',
         dateLastModified: new Date().toISOString(),
         name: b.nameEn,
         type: 'school',
@@ -147,7 +147,10 @@ export class OneRosterController {
     await this.verifyScope(auth, 'rostering.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const students = await this.prisma.student.findMany({ take: 500 });
+    const students = await this.prisma.student.findMany({
+      include: { enrollments: { where: { status: 'enrolled' }, include: { section: { select: { gradeLevelId: true } } } } },
+      take: 500,
+    });
     const mapped = students
       .map((s: typeof students[number]) => ({
         sourcedId: s.id,
@@ -158,7 +161,7 @@ export class OneRosterController {
         identifier: s.studentNo,
         givenName: s.firstNameEn,
         familyName: s.lastNameEn,
-        grades: [s.gradeLevelId],
+        grades: [...new Set(s.enrollments.map((enrollment) => enrollment.section.gradeLevelId))],
       }))
       .filter((row: Record<string, unknown>) => matchesOneRosterFilter(row, parsedFilter));
     return { users: mapped.slice(offset, offset + limit) };
@@ -180,7 +183,7 @@ export class OneRosterController {
         sourcedId: sec.id,
         status: 'active',
         dateLastModified: new Date().toISOString(),
-        title: `${sec.gradeLevel.nameEn} - ${sec.name}`,
+        title: `${sec.gradeLevel.nameEn} - ${sec.code}`,
         classType: 'homeroom',
         school: { sourcedId: sec.branchId, type: 'org' },
       }))
@@ -202,8 +205,8 @@ export class OneRosterController {
     const mapped = enrollments
       .map((enr: typeof enrollments[number]) => ({
         sourcedId: enr.id,
-        status: enr.status === 'active' ? 'active' : 'tobedeleted',
-        dateLastModified: enr.createdAt.toISOString(),
+        status: enr.status === 'enrolled' || enr.status === 'active' ? 'active' : 'tobedeleted',
+        dateLastModified: enr.enrolledAt.toISOString(),
         role: 'student',
         user: { sourcedId: enr.studentId, type: 'user' },
         class: { sourcedId: enr.sectionId, type: 'class' },
@@ -222,13 +225,13 @@ export class OneRosterController {
     await this.verifyScope(auth, 'gradebook.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const assessments = await this.prisma.assessment.findMany({ take: 500 });
+    const assessments = await this.prisma.assessment.findMany({ include: { examination: true, subject: true }, take: 500 });
     const mapped = assessments
       .map((a: typeof assessments[number]) => ({
         sourcedId: a.id,
         status: 'active',
         dateLastModified: new Date().toISOString(),
-        title: a.title,
+        title: `${a.examination.code} - ${a.subject.nameEn}`,
         resultValueMin: 0,
         resultValueMax: Number(a.maxScore),
       }))
@@ -251,10 +254,10 @@ export class OneRosterController {
       .map((g: typeof grades[number]) => ({
         sourcedId: g.id,
         status: 'active',
-        dateLastModified: g.recordedAt.toISOString(),
+        dateLastModified: g.updatedAt.toISOString(),
         lineItem: { sourcedId: g.assessmentId, type: 'lineItem' },
         student: { sourcedId: g.studentId, type: 'user' },
-        score: Number(g.score),
+        score: Number(g.totalScore),
         scoreStatus: 'fully graded',
       }))
       .filter((row: Record<string, unknown>) => matchesOneRosterFilter(row, parsedFilter));
