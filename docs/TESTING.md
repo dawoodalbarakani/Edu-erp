@@ -56,7 +56,7 @@ The migration parity check is a release gate, not a warning. Do not bypass it or
 ## Characterization Backlog
 
 - [ ] DB-CHAR-001: Capture the exact Prisma migrate-diff output for the fresh migration chain and preserve it as a CI artifact or reproducible test output.
-- [ ] DB-CHAR-002: Pin the intended `BiometricPunchLog.deviceId` FK behavior (`ON DELETE SET NULL`, Prisma's expected update action) and verify the deployed constraint.
-- [ ] DB-CHAR-003: Resolve whether the unique constraint names for `BiometricPunchLog` and `TeacherSubstitution` are intentionally custom or should match Prisma-generated names.
-- [ ] DB-CHAR-004: Decide whether `IntegrationApiClient.scopes` has a database-level default. The Prisma model currently declares no default while the migration SQL declares an empty-array default.
+- [x] DB-CHAR-002: Pin the intended `BiometricPunchLog.deviceId` FK behavior (`ON DELETE SET NULL ON UPDATE CASCADE`) and encode it in forward migration `202612260001`.
+- [x] DB-CHAR-003: Use the Prisma-generated unique constraint names for `BiometricPunchLog` and `TeacherSubstitution` in forward migration `202612260001`.
+- [x] DB-CHAR-004: Prisma schema is authoritative; remove the SQL-only `IntegrationApiClient.scopes` default in forward migration `202612260001`.
 - [ ] DB-CHAR-005: Add a disposable-PostgreSQL migration integration test that deploys all migrations and requires a zero-diff Prisma comparison.

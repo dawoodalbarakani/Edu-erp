@@ -30,7 +30,7 @@ Operating constraints:
 - [x] Safety Net Map and characterization backlog documented.
 - [ ] Disposable PostgreSQL migration + zero-diff parity test is reproducible.
 - [x] Prisma validate and database package build pass locally.
-- [ ] Fresh PostgreSQL migration + zero-diff parity passes in CI after drift remediation.
+- [ ] Fresh PostgreSQL migration + zero-diff parity passes in CI after drift remediation (forward migration `202612260001` added; awaiting CI).
 - [ ] Phase 1 artifacts committed and verified on `origin/main`.
 
 Phase 1 is intentionally not marked complete while its database safety gate remains open.
