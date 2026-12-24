@@ -1,6 +1,6 @@
-import type { SystemRole } from '@manara/domain';
 import type { CoreRepository } from '../application/ports';
 import type {
+  CoreRoleCode,
   ActionPermissionKey,
   ActiveSessionRecord,
   ApprovalRequestItem,
@@ -163,7 +163,7 @@ export class PrismaCoreRepository implements CoreRepository {
         email: String(row.email),
         displayNameEn: displayName,
         displayNameAr: displayName,
-        primaryRole: String(role?.code || 'teacher') as SystemRole,
+        primaryRole: String(role?.code || 'teacher') as CoreRoleCode,
         groupIds: [],
         branchIds,
         defaultBranchId: defaultBranch ? String(defaultBranch.branchId) : branchIds[0] || '',
@@ -201,7 +201,7 @@ export class PrismaCoreRepository implements CoreRepository {
         permissions[moduleCode] = Array.from(current);
       }
       return {
-        role: String(row.code) as SystemRole,
+        role: String(row.code) as CoreRoleCode,
         labelEn: String(row.nameEn),
         labelAr: String(row.nameAr),
         permissions,
@@ -552,7 +552,7 @@ export class PrismaCoreRepository implements CoreRepository {
     return structuredClone(group);
   }
   async updateRoleActionGrant(
-    role: SystemRole,
+    role: CoreRoleCode,
     moduleCode: string,
     action: ActionPermissionKey,
     enabled: boolean
@@ -594,7 +594,7 @@ export class PrismaCoreRepository implements CoreRepository {
       permissions[key] = Array.from(current);
     }
     return {
-      role: String(updatedRole.code) as SystemRole,
+      role: String(updatedRole.code) as CoreRoleCode,
       labelEn: String(updatedRole.nameEn),
       labelAr: String(updatedRole.nameAr),
       permissions,
