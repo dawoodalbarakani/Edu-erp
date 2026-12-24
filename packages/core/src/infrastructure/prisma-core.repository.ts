@@ -603,13 +603,13 @@ export class PrismaCoreRepository implements CoreRepository {
   async revokeSession(sessionId: string): Promise<ActiveSessionRecord | null> {
     const existing = await this.prisma.session.findFirst({
       where: { id: sessionId },
-      include: { user: { include: { branches: { include: { branch: true } } } },
+      include: { user: { include: { branches: { include: { branch: true } } } } },
     });
     if (!existing) return null;
     const saved = await this.prisma.session.update({
       where: { id: sessionId },
       data: { revokedAt: new Date() },
-      include: { user: { include: { branches: { include: { branch: true } } } },
+      include: { user: { include: { branches: { include: { branch: true } } } } },
     });
     const user = saved.user as Record<string, unknown> | undefined;
     const branches = Array.isArray(user?.branches) ? user.branches as Array<Record<string, unknown>> : [];
