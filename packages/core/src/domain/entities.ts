@@ -1,4 +1,7 @@
-import type { Language, NavSectionId, SystemRole } from '@manara/domain';
+import type { Language } from '@momken/shared';
+
+export type CoreRoleCode = string;
+export type CoreNavigationCode = string;
 
 export type ActionPermissionKey = 'view' | 'create' | 'update' | 'delete' | 'approve' | 'export' | 'print';
 
@@ -23,7 +26,7 @@ export interface ErpModuleDef {
 
 export interface NavigationMenuEntry {
   id: string;
-  code: NavSectionId;
+  code: CoreNavigationCode;
   moduleCode: string;
   groupKey: 'overview' | 'sis' | 'academics' | 'finance' | 'operations' | 'enterprise' | 'core' | 'portals';
   labelEn: string;
@@ -53,7 +56,7 @@ export interface CoreUserAccount {
   email: string;
   displayNameEn: string;
   displayNameAr: string;
-  primaryRole: SystemRole;
+  primaryRole: CoreRoleCode;
   groupIds: string[];
   branchIds: string[];
   defaultBranchId: string;
