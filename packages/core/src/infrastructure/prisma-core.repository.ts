@@ -279,17 +279,21 @@ export class PrismaCoreRepository implements CoreRepository {
   }
 
   async updateNavigationItem(id: string, patch: Partial<NavigationMenuEntry>): Promise<NavigationMenuEntry | null> {
-    const item = this.fallback.navigation.find((n) => n.id === id);
+    const item = this.fallback.navigation.find((navigationItem) => navigationItem.id === id);
     if (!item) return null;
-    Object.assign(item, patch);
-    try {
-      await this.prisma.navigationItem.update({
-        where: { id },
-        data: { labelEn: item.labelEn, labelAr: item.labelAr, sortOrder: item.sortOrder, isActive: item.isActive },
-      });
-    } catch {
-      // Seed fallback item if not yet persisted
-    }
+
+    const updated = { ...item, ...patch };
+    await this.prisma.navigationItem.update({
+      where: { id },
+      data: {
+        labelEn: updated.labelEn,
+        labelAr: updated.labelAr,
+        sortOrder: updated.sortOrder,
+        isActive: updated.isActive,
+      },
+    });
+
+    Object.assign(item, updated);
     return structuredClone(item);
   }
 
