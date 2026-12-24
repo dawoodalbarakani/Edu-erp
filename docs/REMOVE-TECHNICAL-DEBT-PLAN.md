@@ -17,7 +17,7 @@ Operating constraints:
 | 2 | `refactoring-patterns` | Extract initial expansion workspace factory and isolate its shared risk-weight defaults | Complete — tests, typecheck, and targeted lint pass; merged in `c90bf2d` |
 | 3 | `clean-code` | Document the seed factory contract and retain its readable literal-data structure; characterization test verifies fresh nested snapshots | Complete — no behavior change; merged in `90f851a` |
 | 4 | `software-design-philosophy` | Review Core module boundaries, production persistence semantics, dependency leakage, and alternatives | Complete — review in `docs/DESIGN-REVIEW.md`, merged in `3163fd1` |
-| 5 | `clean-architecture` | Make Core production persistence strict, preserve dependency inversion, remove school-vertical type dependency, and create `docs/ARCHITECTURE.md` | Ready — Phase 4 decisions approved as implementation direction |
+| 5 | `clean-architecture` | Make Core production persistence strict, preserve dependency inversion, remove school-vertical type dependency, and create `docs/ARCHITECTURE.md` | Complete — strict Prisma adapter, explicit 501 for unsupported user writes, PostgreSQL restart/persistence test, baseline RBAC seed, and all CI/container gates passed in run `51688578110`; latest implementation commit `a54f256` |
 | 6 | `pragmatic-programmer` | Improve engineering feedback loops, automation, and operational practices | Pending |
 | 7 | `release-it` | Release/reliability workflow and `docs/RELIABILITY.md` | Pending |
 | 8 | `domain-driven-design` | Clarify bounded contexts, ubiquitous language, and domain ownership; finalize architecture documentation | Pending |
@@ -30,7 +30,20 @@ Operating constraints:
 - [x] Safety Net Map and characterization backlog documented.
 - [x] Disposable PostgreSQL migration + zero-diff parity test is reproducible in CI.
 - [x] Prisma validate and database package build pass locally.
-- [x] Fresh PostgreSQL migration + zero-diff parity passes in CI after forward migration `202612260001` (run `51682990457`).
+- [x] Fresh PostgreSQL migration + zero-diff parity passes in CI after forward migration `202612260001` (runs `51682990457` and `51688578110`).
 - [x] Phase 1 artifacts committed and verified on `origin/main`.
 
 Phase 1 database safety gate is closed; all recorded schema differences are resolved by a forward-only migration and verified against a fresh PostgreSQL database.
+
+
+## Phase 5 Acceptance Gate
+
+- [x] Production `PrismaCoreRepository` reads persisted records only; no demo snapshot fallback remains.
+- [x] Database failures propagate; writes return only after durable Prisma operations.
+- [x] Unsupported Core user writes fail explicitly with `CorePersistenceUnsupportedError` and HTTP 501.
+- [x] Role action permissions are represented by persisted fine-grained `Permission` / `RolePermission` rows; baseline grants seed only for roles without existing grants.
+- [x] Core package no longer depends on `@manara/domain`; role/navigation codes are platform-owned dynamic string contracts.
+- [x] PostgreSQL integration test verifies config persistence across repository instances and seeded teacher grants.
+- [x] Workspace/API typecheck, builds, lint, 164 unit/integration tests, browser E2E, schema parity, and all four production container builds passed in CI run `51688578110`.
+
+Phase 5 is closed. Production deployment was not performed.
