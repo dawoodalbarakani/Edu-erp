@@ -78,7 +78,7 @@ export interface UserGroup {
 }
 
 export interface RoleActionGrant {
-  role: SystemRole;
+  role: CoreRoleCode;
   labelEn: string;
   labelAr: string;
   permissions: Record<string, ActionPermissionKey[]>;
@@ -202,7 +202,7 @@ export interface ApprovalStageDef {
   order: number;
   nameEn: string;
   nameAr: string;
-  approverRole: SystemRole;
+  approverRole: CoreRoleCode;
   approverGroupCode?: string;
   slaHours: number;
 }
@@ -224,7 +224,7 @@ export interface ApprovalStepDecision {
   stageNameEn: string;
   stageNameAr: string;
   actorName: string;
-  actorRole: SystemRole;
+  actorRole: CoreRoleCode;
   decision: 'approved' | 'rejected';
   comment: string;
   decidedAt: string;
@@ -325,7 +325,7 @@ export interface AuditDiffEntry {
   id: string;
   timestamp: string;
   actorName: string;
-  actorRole: SystemRole;
+  actorRole: CoreRoleCode;
   action: string;
   moduleCode: string;
   entityType: string;
