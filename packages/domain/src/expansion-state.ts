@@ -1,6 +1,13 @@
 import { DEFAULT_EARLY_WARNING_WEIGHTS } from './early-warning-weights';
 import type { ExpansionWorkspaceState } from './enterprise-expansion';
 
+/**
+ * Creates a deterministic starter workspace for expansion-domain previews and tests.
+ *
+ * Each call returns a fresh mutable snapshot, including nested trip, stop, boarding,
+ * and webhook data. Mutating one snapshot never changes a later snapshot.
+ * This factory is intentionally side-effect free: it performs no I/O or persistence.
+ */
 export function createInitialExpansionState(): ExpansionWorkspaceState {
   return {
     activeFramework: 'national_sa',
