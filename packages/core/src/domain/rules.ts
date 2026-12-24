@@ -1,5 +1,5 @@
-import type { SystemRole } from '@manara/domain';
 import type {
+  CoreRoleCode,
   ActionPermissionKey,
   ApprovalRequestItem,
   ApprovalWorkflowDef,
@@ -398,7 +398,7 @@ export function validateSettingsBundle(raw: unknown): {
 }
 
 export function resolveEffectivePermissions(input: {
-  role: SystemRole;
+  role: CoreRoleCode;
   userGroupIds: string[];
   roleGrants: RoleActionGrant[];
   groups: UserGroup[];
@@ -449,7 +449,7 @@ export function canPerformModuleAction(
 export function advanceApprovalRequest(
   request: ApprovalRequestItem,
   workflow: ApprovalWorkflowDef,
-  actor: { name: string; role: SystemRole; decision: 'approved' | 'rejected'; comment: string },
+  actor: { name: string; role: CoreRoleCode; decision: 'approved' | 'rejected'; comment: string },
   nowIso = new Date().toISOString()
 ): ApprovalRequestItem {
   if (request.status !== 'pending') {
