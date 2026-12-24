@@ -147,6 +147,20 @@ async function main() {
     }
   }
 
+  // Core's action-level RBAC uses a finer permission vocabulary than the
+  // transport guards' read/write/approve grants above.
+  const coreActions = ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'];
+  for (const moduleCode of modules) {
+    for (const action of coreActions) {
+      const code = `${moduleCode}.${action}`;
+      await prisma.permission.upsert({
+        where: { code },
+        update: {},
+        create: { code, module: moduleCode, description: `${action} action for ${moduleCode}` },
+      });
+    }
+  }
+
   // 5. Chart of Accounts (SAR Default)
   const accounts = [
     { code: '1010', nameEn: 'Bank & Treasury', nameAr: 'النقدية والبنوك', type: 'asset' },
