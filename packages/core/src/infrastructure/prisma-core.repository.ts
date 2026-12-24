@@ -71,7 +71,7 @@ export class CorePersistenceUnsupportedError extends Error {
 }
 
 export class PrismaCoreRepository implements CoreRepository {
-  private readonly fallback = createInitialCoreSnapshot();
+  private readonly moduleMetadata = new Map<string, ErpModuleDef>(createInitialCoreSnapshot().modules.map((module) => [module.code, module] as const));
 
   constructor(private readonly prisma: PrismaCoreClient) {}
 
@@ -132,7 +132,7 @@ export class PrismaCoreRepository implements CoreRepository {
       this.prisma.systemLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
     ]);
 
-    const staticModuleMetadata = new Map<string, ErpModuleDef>(this.fallback.modules.map((module) => [module.code, module] as const));
+    const staticModuleMetadata = this.moduleMetadata;
     const modules: ErpModuleDef[] = moduleRows.map((row) => {
       const metadata = staticModuleMetadata.get(String(row.code));
       return {
@@ -460,55 +460,67 @@ export class PrismaCoreRepository implements CoreRepository {
     };
   }
   async toggleModule(code: string, isActive: boolean): Promise<ErpModuleDef | null> {
-    const module = this.fallback.modules.find((item) => item.code === code);
-    if (!module) return null;
-
-    await this.prisma.erpModule.upsert({
-      where: { code },
-      update: { isActive },
-      create: {
-        code,
-        nameEn: module.nameEn,
-        nameAr: module.nameAr,
-        category: module.category,
-        version: module.version,
-        isActive,
-      },
-    });
-
-    module.isActive = isActive;
-    return structuredClone(module);
+    const existing = await this.prisma.erpModule.findFirst({ where: { code } });
+    if (!existing) return null;
+    const saved = await this.prisma.erpModule.update({ where: { code }, data: { isActive } });
+    const metadata = this.moduleMetadata.get(code);
+    return {
+      id: String(saved.id),
+      code: String(saved.code),
+      nameEn: String(saved.nameEn),
+      nameAr: String(saved.nameAr),
+      category: String(saved.category) as ErpModuleDef['category'],
+      version: String(saved.version || '1.0.0'),
+      owner: metadata?.owner ?? 'platform',
+      dependencies: metadata?.dependencies ?? [],
+      isCoreLocked: Boolean(saved.isCoreLocked),
+      isActive: Boolean(saved.isActive),
+      descriptionEn: metadata?.descriptionEn ?? '',
+      descriptionAr: metadata?.descriptionAr ?? '',
+    };
   }
   async updateNavigationItem(id: string, patch: Partial<NavigationMenuEntry>): Promise<NavigationMenuEntry | null> {
-    const item = this.fallback.navigation.find((navigationItem) => navigationItem.id === id);
-    if (!item) return null;
-
-    const updated = { ...item, ...patch };
-    await this.prisma.navigationItem.update({
+    const existing = await this.prisma.navigationItem.findFirst({ where: { id } });
+    if (!existing) return null;
+    const saved = await this.prisma.navigationItem.update({
       where: { id },
       data: {
-        labelEn: updated.labelEn,
-        labelAr: updated.labelAr,
-        sortOrder: updated.sortOrder,
-        isActive: updated.isActive,
+        labelEn: patch.labelEn ?? existing.labelEn,
+        labelAr: patch.labelAr ?? existing.labelAr,
+        sortOrder: patch.sortOrder ?? existing.sortOrder,
+        isActive: patch.isActive ?? existing.isActive,
       },
     });
-
-    Object.assign(item, updated);
-    return structuredClone(item);
+    return {
+      id: String(saved.id),
+      code: String(saved.code) as NavigationMenuEntry['code'],
+      moduleCode: String(saved.requiredPermission || 'core.view').split('.')[0],
+      groupKey: String(saved.groupKey || 'core') as NavigationMenuEntry['groupKey'],
+      labelEn: String(saved.labelEn),
+      labelAr: String(saved.labelAr),
+      iconName: String(saved.icon || 'LayoutDashboard'),
+      route: String(saved.route || '/'),
+      requiredPermission: String(saved.requiredPermission || 'core.view'),
+      sortOrder: Number(saved.sortOrder ?? 0),
+      isActive: Boolean(saved.isActive),
+    };
   }
-
   async toggleAction(id: string, isActive: boolean): Promise<SystemActionDef | null> {
-    const action = this.fallback.actions.find((item) => item.id === id);
-    if (!action) return null;
-
-    await this.prisma.systemAction.update({
-      where: { id },
-      data: { isActive },
-    });
-
-    action.isActive = isActive;
-    return structuredClone(action);
+    const existing = await this.prisma.systemAction.findFirst({ where: { id } });
+    if (!existing) return null;
+    const saved = await this.prisma.systemAction.update({ where: { id }, data: { isActive } });
+    return {
+      id: String(saved.id),
+      code: String(saved.code),
+      moduleCode: String(saved.moduleCode),
+      actionType: String(saved.actionType) as ActionPermissionKey,
+      labelEn: String(saved.labelEn),
+      labelAr: String(saved.labelAr),
+      scope: String(saved.scope || 'toolbar') as SystemActionDef['scope'],
+      requiresConfirmation: Boolean(saved.requiresConfirmation),
+      auditable: Boolean(saved.auditable),
+      isActive: Boolean(saved.isActive),
+    };
   }
   async upsertUser(_user: CoreUserAccount): Promise<CoreUserAccount> {
     throw new CorePersistenceUnsupportedError(
@@ -537,9 +549,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.groups.findIndex((item) => item.id === group.id || item.code === group.code);
-    if (index >= 0) this.fallback.groups[index] = structuredClone(group);
-    else this.fallback.groups.unshift(structuredClone(group));
     return structuredClone(group);
   }
   async updateRoleActionGrant(
@@ -661,9 +670,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.sequences.findIndex((item) => item.key === rule.key);
-    if (index >= 0) this.fallback.sequences[index] = structuredClone(rule);
-    else this.fallback.sequences.push(structuredClone(rule));
     return structuredClone(rule);
   }
   async saveSequenceState(rule: SequenceRule): Promise<void> {
@@ -691,9 +697,6 @@ export class PrismaCoreRepository implements CoreRepository {
       create: { organizationId, key: entry.key, valueJson },
     });
 
-    const idx = this.fallback.configs.findIndex((c) => c.key === entry.key && c.branchId === entry.branchId);
-    if (idx >= 0) this.fallback.configs[idx] = structuredClone(entry);
-    else this.fallback.configs.push(structuredClone(entry));
     return structuredClone(entry);
   }
 
@@ -703,8 +706,6 @@ export class PrismaCoreRepository implements CoreRepository {
     const deleted = Number(result.count ?? 0) > 0;
     if (!deleted) return false;
 
-    const index = this.fallback.configs.findIndex((config) => config.key === key);
-    if (index >= 0) this.fallback.configs.splice(index, 1);
     return true;
   }
   async upsertVariable(entry: GlobalVariableEntry): Promise<GlobalVariableEntry> {
@@ -734,9 +735,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.variables.findIndex((variable) => variable.key === entry.key);
-    if (index >= 0) this.fallback.variables[index] = structuredClone(entry);
-    else this.fallback.variables.push(structuredClone(entry));
     return structuredClone(entry);
   }
   async deleteVariable(key: string): Promise<boolean> {
@@ -744,8 +742,6 @@ export class PrismaCoreRepository implements CoreRepository {
     const deleted = Number(result.count ?? 0) > 0;
     if (!deleted) return false;
 
-    const index = this.fallback.variables.findIndex((variable) => variable.key === key);
-    if (index >= 0) this.fallback.variables.splice(index, 1);
     return true;
   }
   async upsertLocalizationOverride(entry: LocalizationOverrideEntry): Promise<LocalizationOverrideEntry> {
@@ -755,9 +751,6 @@ export class PrismaCoreRepository implements CoreRepository {
       create: { key: entry.key, moduleCode: entry.moduleCode, en: entry.en, ar: entry.ar },
     });
 
-    const index = this.fallback.localizationOverrides.findIndex((item) => item.key === entry.key);
-    if (index >= 0) this.fallback.localizationOverrides[index] = structuredClone(entry);
-    else this.fallback.localizationOverrides.unshift(structuredClone(entry));
     return structuredClone(entry);
   }
   async deleteLocalizationOverride(key: string): Promise<boolean> {
@@ -765,8 +758,6 @@ export class PrismaCoreRepository implements CoreRepository {
     const deleted = Number(result.count ?? 0) > 0;
     if (!deleted) return false;
 
-    const index = this.fallback.localizationOverrides.findIndex((item) => item.key === key);
-    if (index >= 0) this.fallback.localizationOverrides.splice(index, 1);
     return true;
   }
   async upsertSystemMessage(entry: SystemMessageEntry): Promise<SystemMessageEntry> {
@@ -791,9 +782,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.systemMessages.findIndex((item) => item.code === entry.code);
-    if (index >= 0) this.fallback.systemMessages[index] = structuredClone(entry);
-    else this.fallback.systemMessages.unshift(structuredClone(entry));
     return structuredClone(entry);
   }
   async deleteSystemMessage(code: string): Promise<boolean> {
@@ -801,8 +789,6 @@ export class PrismaCoreRepository implements CoreRepository {
     const deleted = Number(result.count ?? 0) > 0;
     if (!deleted) return false;
 
-    const index = this.fallback.systemMessages.findIndex((item) => item.code === code);
-    if (index >= 0) this.fallback.systemMessages.splice(index, 1);
     return true;
   }
   async upsertWorkflow(workflow: ApprovalWorkflowDef): Promise<ApprovalWorkflowDef> {
@@ -831,9 +817,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.workflows.findIndex((item) => item.code === workflow.code);
-    if (index >= 0) this.fallback.workflows[index] = structuredClone(workflow);
-    else this.fallback.workflows.unshift(structuredClone(workflow));
     return structuredClone(workflow);
   }
   async saveApprovalRequest(request: ApprovalRequestItem): Promise<ApprovalRequestItem> {
@@ -870,9 +853,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.approvalRequests.findIndex((item) => item.id === request.id);
-    if (index >= 0) this.fallback.approvalRequests[index] = structuredClone(request);
-    else this.fallback.approvalRequests.unshift(structuredClone(request));
     return structuredClone(request);
   }
   async updatePrintTemplate(code: PrintDocumentType, patch: Partial<PrintTemplateDef>): Promise<PrintTemplateDef | null> {
@@ -924,9 +904,6 @@ export class PrismaCoreRepository implements CoreRepository {
       },
     });
 
-    const index = this.fallback.notificationRules.findIndex((item) => item.code === rule.code);
-    if (index >= 0) this.fallback.notificationRules[index] = structuredClone(rule);
-    else this.fallback.notificationRules.unshift(structuredClone(rule));
     return structuredClone(rule);
   }
   async recordBatchJob(job: BatchIoJobRecord): Promise<BatchIoJobRecord> {
@@ -948,7 +925,6 @@ export class PrismaCoreRepository implements CoreRepository {
         createdAt: new Date(job.createdAt),
       },
     });
-    this.fallback.batchJobs.unshift(structuredClone(job));
     return structuredClone(job);
   }
   async appendAuditDiff(entry: AuditDiffEntry): Promise<void> {
@@ -963,6 +939,5 @@ export class PrismaCoreRepository implements CoreRepository {
         afterJson: entry.afterJson,
       },
     });
-    this.fallback.auditDiffs.unshift(structuredClone(entry));
   }
 }
