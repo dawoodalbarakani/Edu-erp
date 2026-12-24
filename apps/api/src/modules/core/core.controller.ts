@@ -6,6 +6,7 @@ import {
   Get,
   Inject,
   NotFoundException,
+  NotImplementedException,
   Param,
   Patch,
   Post,
@@ -20,6 +21,7 @@ import type { SystemRole } from '@manara/domain';
 import {
   analyzeTemplateInterpolation,
   buildVariablesMap,
+  CorePersistenceUnsupportedError,
   CoreUseCases,
   sanitizeVariableForExport,
   type ActionPermissionKey,
@@ -122,8 +124,15 @@ export class CoreController {
   @RequirePermissions('settings.write')
   async upsertUser(@Body() body: CoreUserAccount, @Req() req: ScopedRequest) {
     if (typeof body?.email !== 'string' || !body.email.trim()) throw new BadRequestException('Email is required.');
-    const saved = await this.useCases.saveUser(body, req.user.email, req.user.role as SystemRole);
-    return { success: true, data: saved, correlationId: req.correlationId };
+    try {
+      const saved = await this.useCases.saveUser(body, req.user.email, req.user.role as SystemRole);
+      return { success: true, data: saved, correlationId: req.correlationId };
+    } catch (error) {
+      if (error instanceof CorePersistenceUnsupportedError) {
+        throw new NotImplementedException(error.message);
+      }
+      throw error;
+    }
   }
 
   @Put('groups')
