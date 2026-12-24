@@ -74,198 +74,381 @@ export class PrismaCoreRepository implements CoreRepository {
   }
 
   async getSnapshot(): Promise<CoreSnapshot> {
-    const [sequences, configs, workflows, requests, auditRows, sessionRows, navRows, varRows, locRows, msgRows] =
-      await Promise.all([
-        this.prisma.sequence.findMany(),
-        this.prisma.configuration.findMany(),
-        this.prisma.approvalWorkflow.findMany(),
-        this.prisma.approvalRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 40 }),
-        this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
-        this.prisma.session.findMany({ orderBy: { createdAt: 'desc' }, take: 30 }),
-        this.prisma.navigationItem.findMany({ orderBy: { sortOrder: 'asc' } }),
-        this.prisma.globalVariable.findMany(),
-        this.prisma.localizationOverride.findMany(),
-        this.prisma.systemMessage.findMany(),
-      ]);
+    const [
+      moduleRows,
+      actionRows,
+      userRows,
+      groupRows,
+      roleRows,
+      policyRow,
+      sequences,
+      configs,
+      workflows,
+      requests,
+      auditRows,
+      sessionRows,
+      navRows,
+      varRows,
+      locRows,
+      msgRows,
+      printRows,
+      notificationRows,
+      batchRows,
+      systemLogRows,
+    ] = await Promise.all([
+      this.prisma.erpModule.findMany(),
+      this.prisma.systemAction.findMany(),
+      this.prisma.user.findMany({ include: { roles: { include: { role: true } }, branches: true } }),
+      this.prisma.userGroup.findMany(),
+      this.prisma.role.findMany({ include: { permissions: { include: { permission: true } } } }),
+      this.prisma.securityPolicy.findFirst(),
+      this.prisma.sequence.findMany(),
+      this.prisma.configuration.findMany(),
+      this.prisma.approvalWorkflow.findMany(),
+      this.prisma.approvalRequest.findMany({ orderBy: { createdAt: 'desc' }, take: 40 }),
+      this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.prisma.session.findMany({
+        include: { user: { include: { branches: { include: { branch: true } } } } },
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+      this.prisma.navigationItem.findMany({ orderBy: { sortOrder: 'asc' } }),
+      this.prisma.globalVariable.findMany(),
+      this.prisma.localizationOverride.findMany(),
+      this.prisma.systemMessage.findMany(),
+      this.prisma.printTemplate.findMany(),
+      this.prisma.notificationRule.findMany(),
+      this.prisma.batchIoJob.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+      this.prisma.systemLog.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+    ]);
+
+    const staticModuleMetadata = new Map(this.fallback.modules.map((module) => [module.code, module]));
+    const modules: ErpModuleDef[] = moduleRows.map((row) => {
+      const metadata = staticModuleMetadata.get(String(row.code));
+      return {
+        id: String(row.id),
+        code: String(row.code),
+        nameEn: String(row.nameEn),
+        nameAr: String(row.nameAr),
+        category: String(row.category) as ErpModuleDef['category'],
+        version: String(row.version || '1.0.0'),
+        owner: metadata?.owner ?? 'platform',
+        dependencies: metadata?.dependencies ?? [],
+        isCoreLocked: Boolean(row.isCoreLocked),
+        isActive: Boolean(row.isActive),
+        descriptionEn: metadata?.descriptionEn ?? '',
+        descriptionAr: metadata?.descriptionAr ?? '',
+      };
+    });
+
+    const users: CoreUserAccount[] = userRows.map((row) => {
+      const userRoles = Array.isArray(row.roles) ? row.roles as Array<Record<string, unknown>> : [];
+      const role = userRoles[0]?.role as Record<string, unknown> | undefined;
+      const branches = Array.isArray(row.branches) ? row.branches as Array<Record<string, unknown>> : [];
+      const branchIds = branches.map((branch) => String(branch.branchId));
+      const defaultBranch = branches.find((branch) => Boolean(branch.isDefault));
+      const displayName = String(row.displayName || row.email);
+      return {
+        id: String(row.id),
+        email: String(row.email),
+        displayNameEn: displayName,
+        displayNameAr: displayName,
+        primaryRole: String(role?.code || 'teacher') as SystemRole,
+        groupIds: [],
+        branchIds,
+        defaultBranchId: defaultBranch ? String(defaultBranch.branchId) : branchIds[0] || '',
+        preferredLanguage: String(row.preferredLanguage || 'ar') as CoreUserAccount['preferredLanguage'],
+        mfaEnabled: Boolean(row.mfaEnabled),
+        status: Boolean(row.isActive) ? 'active' : 'locked',
+        lastLoginAt: row.lastLoginAt instanceof Date ? row.lastLoginAt.toISOString() : '',
+      };
+    });
+
+    const groups: UserGroup[] = groupRows.map((row) => ({
+      id: String(row.id),
+      code: String(row.code),
+      nameEn: String(row.nameEn),
+      nameAr: String(row.nameAr),
+      descriptionEn: String(row.descriptionEn || ''),
+      descriptionAr: String(row.descriptionAr || ''),
+      branchScope: Array.isArray(row.branchScope) ? row.branchScope.map(String) : ['all'],
+      permissions: row.permissions && typeof row.permissions === 'object' && !Array.isArray(row.permissions)
+        ? row.permissions as UserGroup['permissions']
+        : {},
+    }));
+
+    const roleGrants: RoleActionGrant[] = roleRows.map((row) => {
+      const permissions: RoleActionGrant['permissions'] = {};
+      const grants = Array.isArray(row.permissions) ? row.permissions as Array<Record<string, unknown>> : [];
+      for (const grant of grants) {
+        const permission = grant.permission as Record<string, unknown> | undefined;
+        if (!permission) continue;
+        const moduleCode = String(permission.module || String(permission.code || '').split('.')[0]);
+        const action = String(permission.code || '').split('.').at(-1) as ActionPermissionKey;
+        if (!['view', 'create', 'update', 'delete', 'approve', 'export', 'print'].includes(action)) continue;
+        const current = new Set(permissions[moduleCode] ?? []);
+        current.add(action);
+        permissions[moduleCode] = Array.from(current);
+      }
+      return {
+        role: String(row.code) as SystemRole,
+        labelEn: String(row.nameEn),
+        labelAr: String(row.nameAr),
+        permissions,
+      };
+    });
+
+    const actions: SystemActionDef[] = actionRows.map((row) => ({
+      id: String(row.id),
+      code: String(row.code),
+      moduleCode: String(row.moduleCode),
+      actionType: String(row.actionType) as ActionPermissionKey,
+      labelEn: String(row.labelEn),
+      labelAr: String(row.labelAr),
+      scope: String(row.scope || 'toolbar') as SystemActionDef['scope'],
+      requiresConfirmation: Boolean(row.requiresConfirmation),
+      auditable: Boolean(row.auditable),
+      isActive: Boolean(row.isActive),
+    }));
 
     return {
-      ...structuredClone(this.fallback),
-      navigation: navRows.length > 0
-        ? mergeCoreNavigation(
-            navRows.map((n) => ({
-              id: String(n.id),
-              code: String(n.code) as NavigationMenuEntry['code'],
-              moduleCode: String(n.groupKey || 'core'),
-              groupKey: String(n.groupKey || 'core') as NavigationMenuEntry['groupKey'],
-              labelEn: String(n.labelEn),
-              labelAr: String(n.labelAr),
-              iconName: String(n.icon || 'LayoutDashboard'),
-              route: String(n.route || '/'),
-              requiredPermission: String(n.requiredPermission || 'core.view'),
-              sortOrder: Number(n.sortOrder ?? 0),
-              isActive: Boolean(n.isActive ?? true),
-            })),
-            structuredClone(this.fallback.navigation)
-          )
-        : structuredClone(this.fallback.navigation),
-      sequences: sequences.length > 0
-        ? sequences.map((s) => ({
-            id: String(s.id),
-            key: String(s.key),
-            labelEn: String(s.labelEn || s.key),
-            labelAr: String(s.labelAr || s.key),
-            prefix: String(s.prefix || 'SEQ'),
-            pattern: String(s.pattern || '{PREFIX}-{YYYY}-{SEQ:4}'),
-            padding: Number(s.padding ?? 4),
-            currentValue: Number(s.currentValue ?? 0),
-            resetCycle: (String(s.resetCycle || 'yearly') as SequenceRule['resetCycle']),
-            lastResetKey: String(s.lastResetKey || '2026'),
-          }))
-        : structuredClone(this.fallback.sequences),
-      configs: configs.length > 0
-        ? configs.map((c) => {
-            const payload = (c.valueJson as Record<string, unknown> | undefined) ?? {};
-            return {
-              id: String(c.id),
-              key: String(c.key),
-              category: (String(payload.category || 'general') as GlobalConfigEntry['category']),
-              labelEn: String(payload.labelEn || c.key),
-              labelAr: String(payload.labelAr || c.key),
-              valueType: (String(payload.valueType || 'string') as GlobalConfigEntry['valueType']),
-              value: String(payload.value ?? ''),
-              branchId: String(payload.branchId || 'all'),
-              descriptionEn: payload.descriptionEn ? String(payload.descriptionEn) : undefined,
-              descriptionAr: payload.descriptionAr ? String(payload.descriptionAr) : undefined,
-              isSystem: Boolean(payload.isSystem ?? false),
-              updatedAt: c.updatedAt instanceof Date ? c.updatedAt.toISOString().slice(0, 10) : String(c.updatedAt || '').slice(0, 10),
-            };
-          })
-        : structuredClone(this.fallback.configs),
-      variables: varRows.length > 0
-        ? varRows.map((v) => {
-            const rawOverride = v.branchOverride;
-            const overrideObj =
-              rawOverride && typeof rawOverride === 'object' && !Array.isArray(rawOverride)
-                ? (rawOverride as Record<string, unknown>)
-                : {};
-            const branchOverride: Record<string, string> = {};
-            let meta: Record<string, unknown> = {};
-            for (const [k, val] of Object.entries(overrideObj)) {
-              if (k === '__meta' && val && typeof val === 'object') {
-                meta = val as Record<string, unknown>;
-              } else {
-                branchOverride[k] = String(val ?? '');
-              }
-            }
-            return {
-              id: String(v.id),
-              key: String(v.key),
-              category: (meta.category ? String(meta.category) : undefined) as GlobalVariableEntry['category'],
-              labelEn: String(v.labelEn || v.key),
-              labelAr: String(v.labelAr || v.key),
-              value: String(v.value ?? ''),
-              branchOverride,
-              isSecret: Boolean(meta.isSecret ?? false),
-              descriptionEn: String(meta.descriptionEn || ''),
-              descriptionAr: String(meta.descriptionAr || ''),
-              updatedAt: v.updatedAt instanceof Date ? v.updatedAt.toISOString().slice(0, 10) : undefined,
-            };
-          })
-        : structuredClone(this.fallback.variables),
-      localizationOverrides: locRows.length > 0
-        ? locRows.map((l) => ({
-            id: String(l.id),
-            key: String(l.key),
-            moduleCode: String(l.moduleCode || 'core'),
-            en: String(l.en ?? ''),
-            ar: String(l.ar ?? ''),
-            updatedAt: l.updatedAt instanceof Date ? l.updatedAt.toISOString().slice(0, 10) : String(l.updatedAt || '').slice(0, 10),
-          }))
-        : structuredClone(this.fallback.localizationOverrides),
-      systemMessages: msgRows.length > 0
-        ? msgRows.map((m) => ({
-            id: String(m.id),
-            code: String(m.code),
-            severity: (String(m.severity || 'info') as SystemMessageEntry['severity']),
-            moduleCode: String(m.moduleCode || 'core'),
-            titleEn: String(m.titleEn || m.code),
-            titleAr: String(m.titleAr || m.code),
-            bodyEn: String(m.bodyEn || ''),
-            bodyAr: String(m.bodyAr || ''),
-          }))
-        : structuredClone(this.fallback.systemMessages),
-      workflows: workflows.length > 0
-        ? workflows.map((w) => ({
-            id: String(w.id),
-            code: String(w.code),
-            nameEn: String(w.nameEn || w.code),
-            nameAr: String(w.nameAr || w.code),
-            moduleCode: String(w.module),
-            entityType: (String(w.entityType || 'admission') as ApprovalWorkflowDef['entityType']),
-            conditionLabel: String(w.conditionLabel || ''),
-            isActive: Boolean(w.isActive ?? true),
-            stages: Array.isArray(w.stepsJson) ? (w.stepsJson as ApprovalWorkflowDef['stages']) : [],
-          }))
-        : structuredClone(this.fallback.workflows),
-      approvalRequests: requests.length > 0
-        ? requests.map((r) => {
-            const payload = (r.payload as Record<string, unknown> | undefined) ?? {};
-            return {
-              id: String(r.id),
-              requestNo: String(payload.requestNo || r.id),
-              workflowId: String(r.workflowId),
-              workflowCode: String(payload.workflowCode || 'WF'),
-              moduleCode: String(payload.moduleCode || 'core'),
-              entityType: (String(r.entityType || 'admission') as ApprovalWorkflowDef['entityType']),
-              entityId: String(r.entityId),
-              titleEn: String(payload.titleEn || r.entityId),
-              titleAr: String(payload.titleAr || r.entityId),
-              requesterName: String(payload.requesterName || 'System'),
-              branchId: String(payload.branchId || 'all'),
-              currentStage: Number(payload.currentStage ?? 1),
-              totalStages: Number(payload.totalStages ?? 1),
-              status: (String(r.status || 'pending') as ApprovalRequestItem['status']),
-              amount: typeof payload.amount === 'number' ? payload.amount : undefined,
-              createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString().slice(0, 16).replace('T', ' ') : String(r.createdAt || ''),
-              history: Array.isArray(payload.history) ? (payload.history as ApprovalRequestItem['history']) : [],
-            };
-          })
-        : structuredClone(this.fallback.approvalRequests),
-      sessions: sessionRows.length > 0
-        ? sessionRows.map((s) => ({
-            id: String(s.id),
-            userId: String(s.userId),
-            userEmail: String(s.userId),
-            userNameEn: String(s.userId),
-            deviceLabel: String(s.userAgent || 'Browser Session'),
-            ipAddress: String(s.ipAddress || '127.0.0.1'),
-            branchCode: 'RYD',
-            issuedAt: s.createdAt instanceof Date ? s.createdAt.toISOString().slice(0, 16).replace('T', ' ') : '',
-            expiresAt: s.expiresAt instanceof Date ? s.expiresAt.toISOString().slice(0, 16).replace('T', ' ') : '',
-            status: s.revokedAt ? 'revoked' : 'active',
-          }))
-        : structuredClone(this.fallback.sessions),
-      auditDiffs: auditRows.length > 0
-        ? auditRows.map((a) => ({
-            id: String(a.id),
-            timestamp: a.createdAt instanceof Date ? a.createdAt.toISOString().slice(0, 16).replace('T', ' ') : '',
-            actorName: String(a.actorUserId || 'System'),
-            actorRole: 'super_admin',
-            action: String(a.action),
-            moduleCode: String(a.module),
-            entityType: String(a.entityType),
-            entityId: String(a.entityId),
-            branchId: String(a.branchId || 'all'),
-            correlationId: String(a.correlationId || ''),
-            summaryEn: `${String(a.action)} · ${String(a.entityType)} ${String(a.entityId)}`,
-            summaryAr: `${String(a.action)} · ${String(a.entityType)} ${String(a.entityId)}`,
-            beforeJson: (a.beforeJson as Record<string, unknown>) || {},
-            afterJson: (a.afterJson as Record<string, unknown>) || {},
-          }))
-        : structuredClone(this.fallback.auditDiffs),
+      modules,
+      navigation: navRows.map((row) => ({
+        id: String(row.id),
+        code: String(row.code) as NavigationMenuEntry['code'],
+        moduleCode: String(row.groupKey || 'core'),
+        groupKey: String(row.groupKey || 'core') as NavigationMenuEntry['groupKey'],
+        labelEn: String(row.labelEn),
+        labelAr: String(row.labelAr),
+        iconName: String(row.icon || 'LayoutDashboard'),
+        route: String(row.route || '/'),
+        requiredPermission: String(row.requiredPermission || 'core.view'),
+        sortOrder: Number(row.sortOrder ?? 0),
+        isActive: Boolean(row.isActive ?? true),
+      })),
+      actions,
+      users,
+      groups,
+      roleGrants,
+      sessions: sessionRows.map((row) => {
+        const user = row.user as Record<string, unknown> | undefined;
+        const branches = Array.isArray(user?.branches) ? user.branches as Array<Record<string, unknown>> : [];
+        const firstBranch = branches[0]?.branch as Record<string, unknown> | undefined;
+        return {
+          id: String(row.id),
+          userId: String(row.userId),
+          userEmail: String(user?.email || ''),
+          userNameEn: String(user?.displayName || ''),
+          deviceLabel: String(row.userAgent || 'Browser Session'),
+          ipAddress: String(row.ipAddress || ''),
+          branchCode: String(firstBranch?.code || ''),
+          issuedAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || ''),
+          expiresAt: row.expiresAt instanceof Date ? row.expiresAt.toISOString() : String(row.expiresAt || ''),
+          status: row.revokedAt ? 'revoked' : 'active',
+        };
+      }),
+      securityPolicy: policyRow ? {
+        minPasswordLength: Number(policyRow.minPasswordLength ?? 10),
+        requireUppercaseAndSymbol: Boolean(policyRow.requireUppercaseAndSymbol ?? true),
+        mfaRequiredForAdmins: Boolean(policyRow.mfaRequiredForAdmins ?? true),
+        maxFailedAttempts: Number(policyRow.maxFailedAttempts ?? 5),
+        sessionTimeoutMinutes: Number(policyRow.sessionTimeoutMinutes ?? 30),
+        refreshRotationEnabled: Boolean(policyRow.refreshRotationEnabled ?? true),
+        enforceBranchIsolation: Boolean(policyRow.enforceBranchIsolation ?? true),
+      } : {
+        minPasswordLength: 10,
+        requireUppercaseAndSymbol: true,
+        mfaRequiredForAdmins: true,
+        maxFailedAttempts: 5,
+        sessionTimeoutMinutes: 30,
+        refreshRotationEnabled: true,
+        enforceBranchIsolation: true,
+      },
+      sequences: sequences.map((row) => ({
+        id: String(row.id),
+        key: String(row.key),
+        labelEn: String(row.labelEn || row.key),
+        labelAr: String(row.labelAr || row.key),
+        prefix: String(row.prefix || 'SEQ'),
+        pattern: String(row.pattern || '{PREFIX}-{YYYY}-{SEQ:4}'),
+        padding: Number(row.padding ?? 4),
+        currentValue: Number(row.currentValue ?? 0),
+        resetCycle: String(row.resetCycle || 'yearly') as SequenceRule['resetCycle'],
+        lastResetKey: String(row.lastResetKey || ''),
+      })),
+      configs: configs.map((row) => {
+        const payload = row.valueJson && typeof row.valueJson === 'object'
+          ? row.valueJson as Record<string, unknown>
+          : {};
+        return {
+          id: String(row.id),
+          key: String(row.key),
+          category: String(payload.category || 'general') as GlobalConfigEntry['category'],
+          labelEn: String(payload.labelEn || row.key),
+          labelAr: String(payload.labelAr || row.key),
+          valueType: String(payload.valueType || 'string') as GlobalConfigEntry['valueType'],
+          value: String(payload.value ?? ''),
+          branchId: String(payload.branchId || 'all'),
+          descriptionEn: payload.descriptionEn ? String(payload.descriptionEn) : undefined,
+          descriptionAr: payload.descriptionAr ? String(payload.descriptionAr) : undefined,
+          isSystem: Boolean(payload.isSystem ?? false),
+          updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString().slice(0, 10) : String(row.updatedAt || '').slice(0, 10),
+        };
+      }),
+      variables: varRows.map((row) => {
+        const rawOverrides = row.branchOverride;
+        const overrides = rawOverrides && typeof rawOverrides === 'object' && !Array.isArray(rawOverrides)
+          ? rawOverrides as Record<string, unknown>
+          : {};
+        const branchOverride: Record<string, string> = {};
+        let metadata: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(overrides)) {
+          if (key === '__meta' && value && typeof value === 'object') metadata = value as Record<string, unknown>;
+          else branchOverride[key] = String(value ?? '');
+        }
+        return {
+          id: String(row.id),
+          key: String(row.key),
+          category: metadata.category ? String(metadata.category) as GlobalVariableEntry['category'] : undefined,
+          labelEn: String(row.labelEn || row.key),
+          labelAr: String(row.labelAr || row.key),
+          value: String(row.value ?? ''),
+          branchOverride,
+          isSecret: Boolean(metadata.isSecret ?? false),
+          descriptionEn: String(metadata.descriptionEn || ''),
+          descriptionAr: String(metadata.descriptionAr || ''),
+          updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString().slice(0, 10) : undefined,
+        };
+      }),
+      localizationOverrides: locRows.map((row) => ({
+        id: String(row.id),
+        key: String(row.key),
+        moduleCode: String(row.moduleCode || 'core'),
+        en: String(row.en ?? ''),
+        ar: String(row.ar ?? ''),
+        updatedAt: row.updatedAt instanceof Date ? row.updatedAt.toISOString().slice(0, 10) : String(row.updatedAt || '').slice(0, 10),
+      })),
+      systemMessages: msgRows.map((row) => ({
+        id: String(row.id),
+        code: String(row.code),
+        severity: String(row.severity || 'info') as SystemMessageEntry['severity'],
+        moduleCode: String(row.moduleCode || 'core'),
+        titleEn: String(row.titleEn || row.code),
+        titleAr: String(row.titleAr || row.code),
+        bodyEn: String(row.bodyEn || ''),
+        bodyAr: String(row.bodyAr || ''),
+      })),
+      workflows: workflows.map((row) => ({
+        id: String(row.id),
+        code: String(row.code),
+        nameEn: String(row.nameEn || row.code),
+        nameAr: String(row.nameAr || row.code),
+        moduleCode: String(row.module),
+        entityType: String(row.entityType || 'admission') as ApprovalWorkflowDef['entityType'],
+        conditionLabel: String(row.conditionLabel || ''),
+        isActive: Boolean(row.isActive ?? true),
+        stages: Array.isArray(row.stepsJson) ? row.stepsJson as ApprovalWorkflowDef['stages'] : [],
+      })),
+      approvalRequests: requests.map((row) => {
+        const payload = row.payload && typeof row.payload === 'object'
+          ? row.payload as Record<string, unknown>
+          : {};
+        return {
+          id: String(row.id),
+          requestNo: String(payload.requestNo || row.id),
+          workflowId: String(row.workflowId),
+          workflowCode: String(payload.workflowCode || 'WF'),
+          moduleCode: String(payload.moduleCode || 'core'),
+          entityType: String(row.entityType || 'admission') as ApprovalWorkflowDef['entityType'],
+          entityId: String(row.entityId),
+          titleEn: String(payload.titleEn || row.entityId),
+          titleAr: String(payload.titleAr || row.entityId),
+          requesterName: String(payload.requesterName || 'System'),
+          branchId: String(payload.branchId || 'all'),
+          currentStage: Number(payload.currentStage ?? 1),
+          totalStages: Number(payload.totalStages ?? 1),
+          status: String(row.status || 'pending') as ApprovalRequestItem['status'],
+          amount: typeof payload.amount === 'number' ? payload.amount : undefined,
+          createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || ''),
+          history: Array.isArray(payload.history) ? payload.history as ApprovalRequestItem['history'] : [],
+        };
+      }),
+      printTemplates: printRows.map((row) => ({
+        id: String(row.id),
+        code: String(row.code) as PrintDocumentType,
+        nameEn: String(row.nameEn),
+        nameAr: String(row.nameAr),
+        paperSize: String(row.paperSize || 'A4') as PrintTemplateDef['paperSize'],
+        orientation: String(row.orientation || 'portrait') as PrintTemplateDef['orientation'],
+        marginMm: Number(row.marginMm ?? 16),
+        showOrgHeader: Boolean(row.showOrgHeader),
+        showQrVerification: Boolean(row.showQrVerification),
+        showWatermark: Boolean(row.showWatermark),
+        watermarkText: String(row.watermarkText || ''),
+        footerNoteEn: String(row.footerNoteEn || ''),
+        footerNoteAr: String(row.footerNoteAr || ''),
+        accentHex: String(row.accentHex || '#1d4ed8'),
+      })),
+      notificationRules: notificationRows.map((row) => ({
+        id: String(row.id),
+        code: String(row.code),
+        eventKey: String(row.eventKey),
+        nameEn: String(row.nameEn),
+        nameAr: String(row.nameAr),
+        channels: Array.isArray(row.channels) ? row.channels as NotificationRuleDef['channels'] : ['in_app'],
+        subjectEn: String(row.subjectEn || ''),
+        subjectAr: String(row.subjectAr || ''),
+        bodyEn: String(row.bodyEn || ''),
+        bodyAr: String(row.bodyAr || ''),
+        isActive: Boolean(row.isActive),
+      })),
+      batchJobs: batchRows.map((row) => ({
+        id: String(row.id),
+        jobNo: String(row.jobNo),
+        direction: String(row.direction) as BatchIoJobRecord['direction'],
+        entityType: String(row.entityType) as BatchIoJobRecord['entityType'],
+        format: String(row.format) as BatchIoJobRecord['format'],
+        fileName: String(row.fileName),
+        totalRows: Number(row.totalRows ?? 0),
+        validRows: Number(row.validRows ?? 0),
+        errorRows: Number(row.errorRows ?? 0),
+        status: String(row.status) as BatchIoJobRecord['status'],
+        actorName: String(row.actorName),
+        branchId: String(row.branchId || 'all'),
+        createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || ''),
+        errors: Array.isArray(row.errorsJson) ? row.errorsJson as BatchIoJobRecord['errors'] : [],
+      })),
+      systemLogs: systemLogRows.map((row) => ({
+        id: String(row.id),
+        timestamp: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || ''),
+        level: String(row.level || 'info') as SystemLogEntry['level'],
+        moduleCode: String(row.moduleCode),
+        correlationId: String(row.correlationId),
+        method: String(row.method),
+        path: String(row.path),
+        statusCode: Number(row.statusCode),
+        durationMs: Number(row.durationMs ?? 0),
+        branchId: String(row.branchId || 'all'),
+        message: String(row.message),
+      })),
+      auditDiffs: auditRows.map((row) => ({
+        id: String(row.id),
+        timestamp: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt || ''),
+        actorName: String(row.actorUserId || 'System'),
+        actorRole: 'super_admin',
+        action: String(row.action),
+        moduleCode: String(row.module),
+        entityType: String(row.entityType),
+        entityId: String(row.entityId || ''),
+        branchId: String(row.branchId || 'all'),
+        correlationId: String(row.correlationId || ''),
+        summaryEn: `${String(row.action)} · ${String(row.entityType)} ${String(row.entityId || '')}`,
+        summaryAr: `${String(row.action)} · ${String(row.entityType)} ${String(row.entityId || '')}`,
+        beforeJson: row.beforeJson && typeof row.beforeJson === 'object' ? row.beforeJson as Record<string, unknown> : {},
+        afterJson: row.afterJson && typeof row.afterJson === 'object' ? row.afterJson as Record<string, unknown> : {},
+      })),
     };
   }
-
   async toggleModule(code: string, isActive: boolean): Promise<ErpModuleDef | null> {
     const module = this.fallback.modules.find((item) => item.code === code);
     if (!module) return null;
