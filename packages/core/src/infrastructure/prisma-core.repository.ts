@@ -34,19 +34,21 @@ interface PrismaDelegate {
   update: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
   create: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
   delete?: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  deleteMany?: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  deleteMany: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 
 export type PrismaCoreClient = {
   organization: PrismaDelegate;
-  erpModule?: PrismaDelegate;
+  erpModule: PrismaDelegate;
   navigationItem: PrismaDelegate;
-  systemAction?: PrismaDelegate;
+  systemAction: PrismaDelegate;
   user: PrismaDelegate;
-  userGroup?: PrismaDelegate;
+  userGroup: PrismaDelegate;
   role: PrismaDelegate;
+  permission: PrismaDelegate;
+  rolePermission: PrismaDelegate;
   session: PrismaDelegate;
-  securityPolicy?: PrismaDelegate;
+  securityPolicy: PrismaDelegate;
   sequence: PrismaDelegate;
   configuration: PrismaDelegate;
   globalVariable: PrismaDelegate;
@@ -54,10 +56,10 @@ export type PrismaCoreClient = {
   systemMessage: PrismaDelegate;
   approvalWorkflow: PrismaDelegate;
   approvalRequest: PrismaDelegate;
-  printTemplate?: PrismaDelegate;
-  notificationRule?: PrismaDelegate;
-  batchIoJob?: PrismaDelegate;
-  systemLog?: PrismaDelegate;
+  printTemplate: PrismaDelegate;
+  notificationRule: PrismaDelegate;
+  batchIoJob: PrismaDelegate;
+  systemLog: PrismaDelegate;
   auditLog: PrismaDelegate;
 };
 
@@ -265,19 +267,25 @@ export class PrismaCoreRepository implements CoreRepository {
   }
 
   async toggleModule(code: string, isActive: boolean): Promise<ErpModuleDef | null> {
-    const mod = this.fallback.modules.find((m) => m.code === code);
-    if (!mod) return null;
-    mod.isActive = isActive;
-    if (this.prisma.erpModule) {
-      await this.prisma.erpModule.upsert({
-        where: { code },
-        update: { isActive },
-        create: { code, nameEn: mod.nameEn, nameAr: mod.nameAr, category: mod.category, version: mod.version, isActive },
-      });
-    }
-    return structuredClone(mod);
-  }
+    const module = this.fallback.modules.find((item) => item.code === code);
+    if (!module) return null;
 
+    await this.prisma.erpModule.upsert({
+      where: { code },
+      update: { isActive },
+      create: {
+        code,
+        nameEn: module.nameEn,
+        nameAr: module.nameAr,
+        category: module.category,
+        version: module.version,
+        isActive,
+      },
+    });
+
+    module.isActive = isActive;
+    return structuredClone(module);
+  }
   async updateNavigationItem(id: string, patch: Partial<NavigationMenuEntry>): Promise<NavigationMenuEntry | null> {
     const item = this.fallback.navigation.find((navigationItem) => navigationItem.id === id);
     if (!item) return null;
@@ -298,75 +306,138 @@ export class PrismaCoreRepository implements CoreRepository {
   }
 
   async toggleAction(id: string, isActive: boolean): Promise<SystemActionDef | null> {
-    const act = this.fallback.actions.find((a) => a.id === id);
-    if (!act) return null;
-    act.isActive = isActive;
-    return structuredClone(act);
-  }
+    const action = this.fallback.actions.find((item) => item.id === id);
+    if (!action) return null;
 
-  async upsertUser(user: CoreUserAccount): Promise<CoreUserAccount> {
-    const idx = this.fallback.users.findIndex((u) => u.id === user.id);
-    if (idx >= 0) this.fallback.users[idx] = structuredClone(user);
-    else this.fallback.users.unshift(structuredClone(user));
-    return structuredClone(user);
-  }
+    await this.prisma.systemAction.update({
+      where: { id },
+      data: { isActive },
+    });
 
+    action.isActive = isActive;
+    return structuredClone(action);
+  }
+  async upsertUser(_user: CoreUserAccount): Promise<CoreUserAccount> {
+    throw new Error(
+      'Core user writes are unsupported until they are routed through the identity provisioning workflow.'
+    );
+  }
   async upsertGroup(group: UserGroup): Promise<UserGroup> {
-    const idx = this.fallback.groups.findIndex((g) => g.id === group.id);
-    if (idx >= 0) this.fallback.groups[idx] = structuredClone(group);
+    await this.prisma.userGroup.upsert({
+      where: { code: group.code },
+      update: {
+        nameEn: group.nameEn,
+        nameAr: group.nameAr,
+        descriptionEn: group.descriptionEn,
+        descriptionAr: group.descriptionAr,
+        branchScope: group.branchScope,
+        permissions: group.permissions,
+      },
+      create: {
+        code: group.code,
+        nameEn: group.nameEn,
+        nameAr: group.nameAr,
+        descriptionEn: group.descriptionEn,
+        descriptionAr: group.descriptionAr,
+        branchScope: group.branchScope,
+        permissions: group.permissions,
+      },
+    });
+
+    const index = this.fallback.groups.findIndex((item) => item.id === group.id || item.code === group.code);
+    if (index >= 0) this.fallback.groups[index] = structuredClone(group);
     else this.fallback.groups.unshift(structuredClone(group));
     return structuredClone(group);
   }
-
   async updateRoleActionGrant(
     role: SystemRole,
     moduleCode: string,
     action: ActionPermissionKey,
     enabled: boolean
   ): Promise<RoleActionGrant | null> {
-    const grant = this.fallback.roleGrants.find((rg) => rg.role === role);
+    const roleRecord = await this.prisma.role.findFirst({ where: { code: role }, select: { id: true } });
+    const permissionRecord = await this.prisma.permission.findFirst({
+      where: { code: `${moduleCode}.${action}` },
+      select: { id: true },
+    });
+    if (!roleRecord || !permissionRecord) return null;
+
+    const roleId = String(roleRecord.id);
+    const permissionId = String(permissionRecord.id);
+    if (enabled) {
+      await this.prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId, permissionId } },
+        update: {},
+        create: { roleId, permissionId },
+      });
+    } else {
+      await this.prisma.rolePermission.deleteMany({ where: { roleId, permissionId } });
+    }
+
+    const grant = this.fallback.roleGrants.find((item) => item.role === role);
     if (!grant) return null;
-    const set = new Set(grant.permissions[moduleCode] ?? []);
-    if (enabled) set.add(action);
-    else set.delete(action);
-    grant.permissions[moduleCode] = Array.from(set);
+    const permissions = new Set(grant.permissions[moduleCode] ?? []);
+    if (enabled) permissions.add(action);
+    else permissions.delete(action);
+    grant.permissions[moduleCode] = Array.from(permissions);
     return structuredClone(grant);
   }
-
   async revokeSession(sessionId: string): Promise<ActiveSessionRecord | null> {
-    const ses = this.fallback.sessions.find((s) => s.id === sessionId);
-    if (!ses) return null;
-    ses.status = 'revoked';
-    try {
-      await this.prisma.session.update({ where: { id: sessionId }, data: { revokedAt: new Date() } });
-    } catch {
-      // Ignore if synthetic session id
-    }
-    return structuredClone(ses);
-  }
+    const session = this.fallback.sessions.find((item) => item.id === sessionId);
+    if (!session) return null;
 
+    await this.prisma.session.update({
+      where: { id: sessionId },
+      data: { revokedAt: new Date() },
+    });
+
+    session.status = 'revoked';
+    return structuredClone(session);
+  }
   async updateSecurityPolicy(patch: Partial<SecurityPolicyConfig>): Promise<SecurityPolicyConfig> {
+    const existing = await this.prisma.securityPolicy.findFirst({ select: { id: true } });
+    if (existing) {
+      await this.prisma.securityPolicy.update({ where: { id: existing.id }, data: patch });
+    } else {
+      await this.prisma.securityPolicy.create({ data: patch });
+    }
+
     this.fallback.securityPolicy = { ...this.fallback.securityPolicy, ...patch };
     return structuredClone(this.fallback.securityPolicy);
   }
-
   async upsertSequence(rule: SequenceRule): Promise<SequenceRule> {
-    const idx = this.fallback.sequences.findIndex((s) => s.key === rule.key);
-    if (idx >= 0) this.fallback.sequences[idx] = structuredClone(rule);
-    else this.fallback.sequences.push(structuredClone(rule));
     const organizationId = await this.getOrgId();
-    try {
-      await this.prisma.sequence.upsert({
-        where: { organizationId_key: { organizationId, key: rule.key } },
-        update: { prefix: rule.prefix, currentValue: rule.currentValue, pattern: rule.pattern, padding: rule.padding, resetCycle: rule.resetCycle, lastResetKey: rule.lastResetKey },
-        create: { organizationId, key: rule.key, prefix: rule.prefix, currentValue: rule.currentValue, pattern: rule.pattern, padding: rule.padding, resetCycle: rule.resetCycle, lastResetKey: rule.lastResetKey },
-      });
-    } catch {
-      // Ignore if schema not migrated yet
-    }
+    await this.prisma.sequence.upsert({
+      where: { organizationId_key: { organizationId, key: rule.key } },
+      update: {
+        labelEn: rule.labelEn,
+        labelAr: rule.labelAr,
+        prefix: rule.prefix,
+        currentValue: rule.currentValue,
+        pattern: rule.pattern,
+        padding: rule.padding,
+        resetCycle: rule.resetCycle,
+        lastResetKey: rule.lastResetKey,
+      },
+      create: {
+        organizationId,
+        key: rule.key,
+        labelEn: rule.labelEn,
+        labelAr: rule.labelAr,
+        prefix: rule.prefix,
+        currentValue: rule.currentValue,
+        pattern: rule.pattern,
+        padding: rule.padding,
+        resetCycle: rule.resetCycle,
+        lastResetKey: rule.lastResetKey,
+      },
+    });
+
+    const index = this.fallback.sequences.findIndex((item) => item.key === rule.key);
+    if (index >= 0) this.fallback.sequences[index] = structuredClone(rule);
+    else this.fallback.sequences.push(structuredClone(rule));
     return structuredClone(rule);
   }
-
   async saveSequenceState(rule: SequenceRule): Promise<void> {
     await this.upsertSequence(rule);
   }
