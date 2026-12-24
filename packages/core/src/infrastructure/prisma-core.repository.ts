@@ -76,8 +76,11 @@ export class PrismaCoreRepository implements CoreRepository {
   constructor(private readonly prisma: PrismaCoreClient) {}
 
   private async getOrgId(): Promise<string> {
-    const org = await this.prisma.organization.findFirst({ select: { id: true } });
-    return String(org?.id || 'org-manara');
+    const organization = await this.prisma.organization.findFirst({ select: { id: true } });
+    if (!organization?.id) {
+      throw new Error('Core persistence requires an initialized organization record.');
+    }
+    return String(organization.id);
   }
 
   async getSnapshot(): Promise<CoreSnapshot> {
