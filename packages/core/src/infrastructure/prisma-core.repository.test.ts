@@ -29,10 +29,16 @@ function createPrismaClient(overrides: {
 } = {}): PrismaCoreClient {
   return {
     organization: createDelegate({ findFirst: async () => ({ id: 'org-test' }) }),
+    erpModule: createDelegate(),
     navigationItem: createDelegate(overrides.navigationItem),
+    systemAction: createDelegate(),
     user: createDelegate(),
+    userGroup: createDelegate(),
     role: createDelegate(),
+    permission: createDelegate(),
+    rolePermission: createDelegate(),
     session: createDelegate(),
+    securityPolicy: createDelegate(),
     sequence: createDelegate(),
     configuration: createDelegate(overrides.configuration),
     approvalWorkflow: createDelegate(),
@@ -41,6 +47,10 @@ function createPrismaClient(overrides: {
     globalVariable: createDelegate(overrides.globalVariable),
     localizationOverride: createDelegate(),
     systemMessage: createDelegate(),
+    printTemplate: createDelegate(),
+    notificationRule: createDelegate(),
+    batchIoJob: createDelegate(),
+    systemLog: createDelegate(),
   } as unknown as PrismaCoreClient;
 }
 
@@ -103,4 +113,22 @@ test('PrismaCoreRepository keeps fallback navigation unchanged when the database
   const snapshot = await repository.getSnapshot();
 
   assert.equal(snapshot.navigation.find((item) => item.id === original.id)?.labelEn, original.labelEn);
+});
+
+test('PrismaCoreRepository does not return seeded demo records when production tables are empty', async () => {
+  const repository = new PrismaCoreRepository(createPrismaClient());
+  const snapshot = await repository.getSnapshot();
+
+  assert.deepEqual(snapshot.navigation, []);
+  assert.deepEqual(snapshot.actions, []);
+  assert.deepEqual(snapshot.users, []);
+  assert.deepEqual(snapshot.groups, []);
+  assert.deepEqual(snapshot.roleGrants, []);
+  assert.deepEqual(snapshot.sequences, []);
+  assert.deepEqual(snapshot.configs, []);
+  assert.deepEqual(snapshot.variables, []);
+  assert.deepEqual(snapshot.workflows, []);
+  assert.deepEqual(snapshot.approvalRequests, []);
+  assert.deepEqual(snapshot.sessions, []);
+  assert.deepEqual(snapshot.auditDiffs, []);
 });
