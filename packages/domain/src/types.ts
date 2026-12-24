@@ -4,40 +4,7 @@ export type ColorPreset = 'fiori-horizon' | 'corporate-slate' | 'royal-emerald' 
 export type RadiusPreset = 'sharp' | 'balanced' | 'soft';
 export type TableDensity = 'compact' | 'comfortable';
 
-export type NavSectionId =
-  | 'dashboard'
-  | 'organization'
-  | 'admissions'
-  | 'students'
-  | 'sis_guardians'
-  | 'sis_behavior'
-  | 'sis_health'
-  | 'sis_documents'
-  | 'sis_transfers'
-  | 'academics'
-  | 'attendance'
-  | 'exams'
-  | 'finance'
-  | 'hr'
-  | 'operations'
-  | 'communication'
-  | 'expansion'
-  | 'exp_transport'
-  | 'exp_cover'
-  | 'exp_receipts'
-  | 'exp_curriculum'
-  | 'exp_connectors'
-  | 'core_identity'
-  | 'core_platform'
-  | 'core_config'
-  | 'core_workflows'
-  | 'core_studio'
-  | 'core_observability'
-  | 'portals'
-  | 'reports'
-  | 'object_page'
-  | 'analytics_grades'
-  | 'settings';
+export type NavSectionId = string;
 
 export type PortalRole = 'teacher' | 'parent' | 'student';
 
@@ -50,15 +17,7 @@ export type PoStatus = 'draft' | 'pending' | 'approved' | 'received';
 export type TicketStatus = 'open' | 'in_progress' | 'resolved';
 export type TicketPriority = 'low' | 'medium' | 'high';
 
-export type SystemRole =
-  | 'super_admin'
-  | 'branch_admin'
-  | 'academic_director'
-  | 'accountant'
-  | 'hr_manager'
-  | 'teacher'
-  | 'parent'
-  | 'student';
+export type SystemRole = string;
 
 export type PermissionModuleKey =
   | 'academics'
