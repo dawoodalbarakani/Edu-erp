@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { CORE_ACTION_PERMISSION_KEYS, CORE_DEFAULT_ROLE_ACTION_GRANTS, PERMISSION_MODULE_CODES } from '@momken/shared';
 
 const prisma = new PrismaClient();
 
@@ -135,7 +136,7 @@ async function main() {
     });
   }
 
-  const modules = ['core', 'organization', 'branches', 'students', 'admissions', 'academics', 'attendance', 'examinations', 'finance', 'accounting', 'hr', 'payroll', 'library', 'transportation', 'inventory', 'procurement', 'facilities', 'communication', 'documents', 'reports', 'settings'];
+  const modules = [...PERMISSION_MODULE_CODES];
   for (const m of modules) {
     for (const action of ['read', 'write', 'approve']) {
       const code = `${m}.${action}`;
@@ -149,7 +150,7 @@ async function main() {
 
   // Core's action-level RBAC uses a finer permission vocabulary than the
   // transport guards' read/write/approve grants above.
-  const coreActions = ['view', 'create', 'update', 'delete', 'approve', 'export', 'print'];
+  const coreActions = [...CORE_ACTION_PERMISSION_KEYS];
   for (const moduleCode of modules) {
     for (const action of coreActions) {
       const code = `${moduleCode}.${action}`;
@@ -163,56 +164,9 @@ async function main() {
 
   // Apply the baseline Core role matrix only to roles with no existing grants.
   // This keeps seeding repeatable without overwriting administrator changes.
-  const defaultRoleActionGrants: Record<string, Record<string, string[]>> = {
-    super_admin: Object.fromEntries(modules.map((moduleCode) => [moduleCode, coreActions])),
-    branch_admin: {
-      core: ['view'],
-      organization: ['view', 'update'],
-      students: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      admissions: ['view', 'create', 'update', 'approve', 'export'],
-      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      finance: ['view', 'export', 'print'],
-      hr: ['view', 'approve'],
-      operations: ['view', 'create', 'update', 'approve'],
-      communication: ['view', 'create', 'update'],
-      reports: ['view', 'export', 'print'],
-    },
-    academic_director: {
-      core: ['view'],
-      students: ['view', 'update', 'approve', 'export', 'print'],
-      admissions: ['view', 'update', 'approve'],
-      academics: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      communication: ['view', 'create'],
-      reports: ['view', 'export', 'print'],
-    },
-    accountant: {
-      students: ['view'],
-      finance: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      operations: ['view', 'approve', 'export'],
-      reports: ['view', 'export', 'print'],
-    },
-    hr_manager: {
-      hr: ['view', 'create', 'update', 'approve', 'export', 'print'],
-      communication: ['view', 'create'],
-      reports: ['view', 'export'],
-    },
-    teacher: {
-      students: ['view'],
-      academics: ['view', 'create', 'update'],
-      communication: ['view'],
-    },
-    parent: {
-      students: ['view', 'print'],
-      finance: ['view', 'print'],
-      communication: ['view'],
-    },
-    student: {
-      academics: ['view', 'print'],
-      communication: ['view'],
-    },
-  };
+  const defaultRoleActionGrants = CORE_DEFAULT_ROLE_ACTION_GRANTS;
 
-  for (const [roleCode, grantsByModule] of Object.entries(defaultRoleActionGrants)) {
+  for (const { role: roleCode, permissions: grantsByModule } of defaultRoleActionGrants) {
     const role = await prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } });
     if (!role) continue;
     const existingGrantCount = await prisma.rolePermission.count({ where: { roleId: role.id } });
