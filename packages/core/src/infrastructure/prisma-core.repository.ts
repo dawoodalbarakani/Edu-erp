@@ -470,21 +470,16 @@ export class PrismaCoreRepository implements CoreRepository {
   }
 
   async deleteConfig(key: string): Promise<boolean> {
-    const idx = this.fallback.configs.findIndex((c) => c.key === key);
-    if (idx >= 0) this.fallback.configs.splice(idx, 1);
     const organizationId = await this.getOrgId();
-    try {
-      await this.prisma.configuration.deleteMany?.({ where: { organizationId, key } });
-    } catch {
-      // Ignore if offline
-    }
-    return idx >= 0;
-  }
+    const result = await this.prisma.configuration.deleteMany({ where: { organizationId, key } });
+    const deleted = Number(result.count ?? 0) > 0;
+    if (!deleted) return false;
 
+    const index = this.fallback.configs.findIndex((config) => config.key === key);
+    if (index >= 0) this.fallback.configs.splice(index, 1);
+    return true;
+  }
   async upsertVariable(entry: GlobalVariableEntry): Promise<GlobalVariableEntry> {
-    const idx = this.fallback.variables.findIndex((v) => v.key === entry.key);
-    if (idx >= 0) this.fallback.variables[idx] = structuredClone(entry);
-    else this.fallback.variables.push(structuredClone(entry));
     const packedOverrides = {
       ...entry.branchOverride,
       __meta: {
@@ -494,142 +489,255 @@ export class PrismaCoreRepository implements CoreRepository {
         descriptionAr: entry.descriptionAr,
       },
     };
-    try {
-      await this.prisma.globalVariable?.upsert({
-        where: { key: entry.key },
-        update: { labelEn: entry.labelEn, labelAr: entry.labelAr, value: entry.value, branchOverride: packedOverrides },
-        create: { key: entry.key, labelEn: entry.labelEn, labelAr: entry.labelAr, value: entry.value, branchOverride: packedOverrides },
-      });
-    } catch {
-      // Ignore if offline
-    }
+    await this.prisma.globalVariable.upsert({
+      where: { key: entry.key },
+      update: {
+        labelEn: entry.labelEn,
+        labelAr: entry.labelAr,
+        value: entry.value,
+        branchOverride: packedOverrides,
+      },
+      create: {
+        key: entry.key,
+        labelEn: entry.labelEn,
+        labelAr: entry.labelAr,
+        value: entry.value,
+        branchOverride: packedOverrides,
+      },
+    });
+
+    const index = this.fallback.variables.findIndex((variable) => variable.key === entry.key);
+    if (index >= 0) this.fallback.variables[index] = structuredClone(entry);
+    else this.fallback.variables.push(structuredClone(entry));
     return structuredClone(entry);
   }
-
   async deleteVariable(key: string): Promise<boolean> {
-    const idx = this.fallback.variables.findIndex((v) => v.key === key);
-    if (idx >= 0) this.fallback.variables.splice(idx, 1);
-    try {
-      await this.prisma.globalVariable?.deleteMany?.({ where: { key } });
-    } catch {
-      // Ignore if offline
-    }
-    return idx >= 0;
-  }
+    const result = await this.prisma.globalVariable.deleteMany({ where: { key } });
+    const deleted = Number(result.count ?? 0) > 0;
+    if (!deleted) return false;
 
+    const index = this.fallback.variables.findIndex((variable) => variable.key === key);
+    if (index >= 0) this.fallback.variables.splice(index, 1);
+    return true;
+  }
   async upsertLocalizationOverride(entry: LocalizationOverrideEntry): Promise<LocalizationOverrideEntry> {
-    const idx = this.fallback.localizationOverrides.findIndex((l) => l.key === entry.key);
-    if (idx >= 0) this.fallback.localizationOverrides[idx] = structuredClone(entry);
+    await this.prisma.localizationOverride.upsert({
+      where: { key: entry.key },
+      update: { moduleCode: entry.moduleCode, en: entry.en, ar: entry.ar },
+      create: { key: entry.key, moduleCode: entry.moduleCode, en: entry.en, ar: entry.ar },
+    });
+
+    const index = this.fallback.localizationOverrides.findIndex((item) => item.key === entry.key);
+    if (index >= 0) this.fallback.localizationOverrides[index] = structuredClone(entry);
     else this.fallback.localizationOverrides.unshift(structuredClone(entry));
-    try {
-      await this.prisma.localizationOverride?.upsert({
-        where: { key: entry.key },
-        update: { moduleCode: entry.moduleCode, en: entry.en, ar: entry.ar },
-        create: { key: entry.key, moduleCode: entry.moduleCode, en: entry.en, ar: entry.ar },
-      });
-    } catch {
-      // Ignore if offline
-    }
     return structuredClone(entry);
   }
-
   async deleteLocalizationOverride(key: string): Promise<boolean> {
-    const idx = this.fallback.localizationOverrides.findIndex((l) => l.key === key);
-    if (idx >= 0) this.fallback.localizationOverrides.splice(idx, 1);
-    try {
-      await this.prisma.localizationOverride?.deleteMany?.({ where: { key } });
-    } catch {
-      // Ignore if offline
-    }
-    return idx >= 0;
-  }
+    const result = await this.prisma.localizationOverride.deleteMany({ where: { key } });
+    const deleted = Number(result.count ?? 0) > 0;
+    if (!deleted) return false;
 
+    const index = this.fallback.localizationOverrides.findIndex((item) => item.key === key);
+    if (index >= 0) this.fallback.localizationOverrides.splice(index, 1);
+    return true;
+  }
   async upsertSystemMessage(entry: SystemMessageEntry): Promise<SystemMessageEntry> {
-    const idx = this.fallback.systemMessages.findIndex((m) => m.code === entry.code);
-    if (idx >= 0) this.fallback.systemMessages[idx] = structuredClone(entry);
+    await this.prisma.systemMessage.upsert({
+      where: { code: entry.code },
+      update: {
+        severity: entry.severity,
+        moduleCode: entry.moduleCode,
+        titleEn: entry.titleEn,
+        titleAr: entry.titleAr,
+        bodyEn: entry.bodyEn,
+        bodyAr: entry.bodyAr,
+      },
+      create: {
+        code: entry.code,
+        severity: entry.severity,
+        moduleCode: entry.moduleCode,
+        titleEn: entry.titleEn,
+        titleAr: entry.titleAr,
+        bodyEn: entry.bodyEn,
+        bodyAr: entry.bodyAr,
+      },
+    });
+
+    const index = this.fallback.systemMessages.findIndex((item) => item.code === entry.code);
+    if (index >= 0) this.fallback.systemMessages[index] = structuredClone(entry);
     else this.fallback.systemMessages.unshift(structuredClone(entry));
-    try {
-      await this.prisma.systemMessage?.upsert({
-        where: { code: entry.code },
-        update: { severity: entry.severity, moduleCode: entry.moduleCode, titleEn: entry.titleEn, titleAr: entry.titleAr, bodyEn: entry.bodyEn, bodyAr: entry.bodyAr },
-        create: { code: entry.code, severity: entry.severity, moduleCode: entry.moduleCode, titleEn: entry.titleEn, titleAr: entry.titleAr, bodyEn: entry.bodyEn, bodyAr: entry.bodyAr },
-      });
-    } catch {
-      // Ignore if offline
-    }
     return structuredClone(entry);
   }
-
   async deleteSystemMessage(code: string): Promise<boolean> {
-    const idx = this.fallback.systemMessages.findIndex((m) => m.code === code);
-    if (idx >= 0) this.fallback.systemMessages.splice(idx, 1);
-    try {
-      await this.prisma.systemMessage?.deleteMany?.({ where: { code } });
-    } catch {
-      // Ignore if offline
-    }
-    return idx >= 0;
-  }
+    const result = await this.prisma.systemMessage.deleteMany({ where: { code } });
+    const deleted = Number(result.count ?? 0) > 0;
+    if (!deleted) return false;
 
-  async upsertWorkflow(wf: ApprovalWorkflowDef): Promise<ApprovalWorkflowDef> {
-    const idx = this.fallback.workflows.findIndex((w) => w.code === wf.code);
-    if (idx >= 0) this.fallback.workflows[idx] = structuredClone(wf);
-    else this.fallback.workflows.unshift(structuredClone(wf));
+    const index = this.fallback.systemMessages.findIndex((item) => item.code === code);
+    if (index >= 0) this.fallback.systemMessages.splice(index, 1);
+    return true;
+  }
+  async upsertWorkflow(workflow: ApprovalWorkflowDef): Promise<ApprovalWorkflowDef> {
     const organizationId = await this.getOrgId();
-    try {
-      await this.prisma.approvalWorkflow.upsert({
-        where: { code: wf.code },
-        update: { module: wf.moduleCode, stepsJson: wf.stages },
-        create: { organizationId, code: wf.code, module: wf.moduleCode, stepsJson: wf.stages },
-      });
-    } catch {
-      // Ignore if offline
-    }
-    return structuredClone(wf);
-  }
+    await this.prisma.approvalWorkflow.upsert({
+      where: { code: workflow.code },
+      update: {
+        nameEn: workflow.nameEn,
+        nameAr: workflow.nameAr,
+        module: workflow.moduleCode,
+        entityType: workflow.entityType,
+        conditionLabel: workflow.conditionLabel,
+        isActive: workflow.isActive,
+        stepsJson: workflow.stages,
+      },
+      create: {
+        organizationId,
+        code: workflow.code,
+        nameEn: workflow.nameEn,
+        nameAr: workflow.nameAr,
+        module: workflow.moduleCode,
+        entityType: workflow.entityType,
+        conditionLabel: workflow.conditionLabel,
+        isActive: workflow.isActive,
+        stepsJson: workflow.stages,
+      },
+    });
 
-  async saveApprovalRequest(req: ApprovalRequestItem): Promise<ApprovalRequestItem> {
-    const idx = this.fallback.approvalRequests.findIndex((r) => r.id === req.id);
-    if (idx >= 0) this.fallback.approvalRequests[idx] = structuredClone(req);
-    else this.fallback.approvalRequests.unshift(structuredClone(req));
-    return structuredClone(req);
+    const index = this.fallback.workflows.findIndex((item) => item.code === workflow.code);
+    if (index >= 0) this.fallback.workflows[index] = structuredClone(workflow);
+    else this.fallback.workflows.unshift(structuredClone(workflow));
+    return structuredClone(workflow);
   }
+  async saveApprovalRequest(request: ApprovalRequestItem): Promise<ApprovalRequestItem> {
+    const payload = {
+      requestNo: request.requestNo,
+      workflowCode: request.workflowCode,
+      moduleCode: request.moduleCode,
+      titleEn: request.titleEn,
+      titleAr: request.titleAr,
+      requesterName: request.requesterName,
+      branchId: request.branchId,
+      currentStage: request.currentStage,
+      totalStages: request.totalStages,
+      amount: request.amount,
+      history: request.history,
+      createdAt: request.createdAt,
+    };
+    await this.prisma.approvalRequest.upsert({
+      where: { id: request.id },
+      update: {
+        workflowId: request.workflowId,
+        entityType: request.entityType,
+        entityId: request.entityId,
+        status: request.status,
+        payload,
+      },
+      create: {
+        id: request.id,
+        workflowId: request.workflowId,
+        entityType: request.entityType,
+        entityId: request.entityId,
+        status: request.status,
+        payload,
+      },
+    });
 
+    const index = this.fallback.approvalRequests.findIndex((item) => item.id === request.id);
+    if (index >= 0) this.fallback.approvalRequests[index] = structuredClone(request);
+    else this.fallback.approvalRequests.unshift(structuredClone(request));
+    return structuredClone(request);
+  }
   async updatePrintTemplate(code: PrintDocumentType, patch: Partial<PrintTemplateDef>): Promise<PrintTemplateDef | null> {
-    const tpl = this.fallback.printTemplates.find((p) => p.code === code);
-    if (!tpl) return null;
-    Object.assign(tpl, patch);
-    return structuredClone(tpl);
+    const template = this.fallback.printTemplates.find((item) => item.code === code);
+    if (!template) return null;
+    const updated = { ...template, ...patch };
+    await this.prisma.printTemplate.update({
+      where: { code },
+      data: {
+        nameEn: updated.nameEn,
+        nameAr: updated.nameAr,
+        paperSize: updated.paperSize,
+        orientation: updated.orientation,
+        marginMm: updated.marginMm,
+        showOrgHeader: updated.showOrgHeader,
+        showQrVerification: updated.showQrVerification,
+        showWatermark: updated.showWatermark,
+        watermarkText: updated.watermarkText,
+        footerNoteEn: updated.footerNoteEn,
+        footerNoteAr: updated.footerNoteAr,
+        accentHex: updated.accentHex,
+      },
+    });
+    Object.assign(template, updated);
+    return structuredClone(template);
   }
-
   async upsertNotificationRule(rule: NotificationRuleDef): Promise<NotificationRuleDef> {
-    const idx = this.fallback.notificationRules.findIndex((n) => n.code === rule.code);
-    if (idx >= 0) this.fallback.notificationRules[idx] = structuredClone(rule);
+    await this.prisma.notificationRule.upsert({
+      where: { code: rule.code },
+      update: {
+        eventKey: rule.eventKey,
+        nameEn: rule.nameEn,
+        nameAr: rule.nameAr,
+        channels: rule.channels,
+        subjectEn: rule.subjectEn,
+        subjectAr: rule.subjectAr,
+        bodyEn: rule.bodyEn,
+        bodyAr: rule.bodyAr,
+        isActive: rule.isActive,
+      },
+      create: {
+        code: rule.code,
+        eventKey: rule.eventKey,
+        nameEn: rule.nameEn,
+        nameAr: rule.nameAr,
+        channels: rule.channels,
+        subjectEn: rule.subjectEn,
+        subjectAr: rule.subjectAr,
+        bodyEn: rule.bodyEn,
+        bodyAr: rule.bodyAr,
+        isActive: rule.isActive,
+      },
+    });
+
+    const index = this.fallback.notificationRules.findIndex((item) => item.code === rule.code);
+    if (index >= 0) this.fallback.notificationRules[index] = structuredClone(rule);
     else this.fallback.notificationRules.unshift(structuredClone(rule));
     return structuredClone(rule);
   }
-
   async recordBatchJob(job: BatchIoJobRecord): Promise<BatchIoJobRecord> {
+    await this.prisma.batchIoJob.create({
+      data: {
+        id: job.id,
+        jobNo: job.jobNo,
+        direction: job.direction,
+        entityType: job.entityType,
+        format: job.format,
+        fileName: job.fileName,
+        totalRows: job.totalRows,
+        validRows: job.validRows,
+        errorRows: job.errorRows,
+        status: job.status,
+        actorName: job.actorName,
+        branchId: job.branchId,
+        errorsJson: job.errors,
+        createdAt: new Date(job.createdAt),
+      },
+    });
     this.fallback.batchJobs.unshift(structuredClone(job));
     return structuredClone(job);
   }
-
   async appendAuditDiff(entry: AuditDiffEntry): Promise<void> {
+    await this.prisma.auditLog.create({
+      data: {
+        action: entry.action,
+        module: entry.moduleCode,
+        entityType: entry.entityType,
+        entityId: entry.entityId,
+        correlationId: entry.correlationId,
+        beforeJson: entry.beforeJson,
+        afterJson: entry.afterJson,
+      },
+    });
     this.fallback.auditDiffs.unshift(structuredClone(entry));
-    try {
-      await this.prisma.auditLog.create({
-        data: {
-          action: entry.action,
-          module: entry.moduleCode,
-          entityType: entry.entityType,
-          entityId: entry.entityId,
-          correlationId: entry.correlationId,
-          beforeJson: entry.beforeJson,
-          afterJson: entry.afterJson,
-        },
-      });
-    } catch {
-      // Ignore if DB unavailable
-    }
   }
 }
