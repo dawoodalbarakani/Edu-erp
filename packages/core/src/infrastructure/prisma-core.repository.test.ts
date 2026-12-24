@@ -25,17 +25,20 @@ function createDelegate(overrides: DelegateOverrides = {}) {
 function createPrismaClient(overrides: {
   configuration?: DelegateOverrides;
   globalVariable?: DelegateOverrides;
+  organization?: DelegateOverrides;
+  role?: DelegateOverrides;
+  permission?: DelegateOverrides;
   navigationItem?: DelegateOverrides;
 } = {}): PrismaCoreClient {
   return {
-    organization: createDelegate({ findFirst: async () => ({ id: 'org-test' }) }),
+    organization: createDelegate({ findFirst: async () => ({ id: 'org-test' }), ...overrides.organization }),
     erpModule: createDelegate(),
     navigationItem: createDelegate(overrides.navigationItem),
     systemAction: createDelegate(),
     user: createDelegate(),
     userGroup: createDelegate(),
-    role: createDelegate(),
-    permission: createDelegate(),
+    role: createDelegate(overrides.role),
+    permission: createDelegate(overrides.permission),
     rolePermission: createDelegate(),
     session: createDelegate(),
     securityPolicy: createDelegate(),
@@ -141,4 +144,42 @@ test('PrismaCoreRepository explicitly rejects user writes until identity provisi
     repository.upsertUser(user),
     (error) => error instanceof CorePersistenceUnsupportedError
   );
+});
+
+test('PrismaCoreRepository fails closed when no organization scope exists', async () => {
+  const repository = new PrismaCoreRepository(
+    createPrismaClient({
+      organization: { findFirst: async () => null },
+    })
+  );
+  const entry = createInitialCoreSnapshot().configs[0];
+
+  await assert.rejects(repository.upsertConfig(entry), /initialized organization record/);
+});
+
+test('PrismaCoreRepository persists and returns granular role action grants', async () => {
+  let roleReads = 0;
+  const repository = new PrismaCoreRepository(
+    createPrismaClient({
+      role: {
+        findFirst: async () => {
+          roleReads += 1;
+          if (roleReads === 1) return { id: 'role-teacher' };
+          return {
+            id: 'role-teacher',
+            code: 'teacher',
+            nameEn: 'Teacher',
+            nameAr: 'معلم',
+            permissions: [{ permission: { code: 'students.view', module: 'students' } }],
+          };
+        },
+      },
+      permission: { findFirst: async () => ({ id: 'permission-students-view' }) },
+    })
+  );
+
+  const grant = await repository.updateRoleActionGrant('teacher', 'students', 'view', true);
+
+  assert.equal(grant?.role, 'teacher');
+  assert.deepEqual(grant?.permissions.students, ['view']);
 });
