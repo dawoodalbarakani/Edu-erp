@@ -96,18 +96,30 @@ test('PrismaCoreRepository does not expose a failed configuration write through 
   assert.equal(snapshot.configs.some((config) => config.key === entry.key), false);
 });
 
-test('PrismaCoreRepository keeps fallback navigation unchanged when the database update fails', async () => {
+test('PrismaCoreRepository propagates failed navigation writes without creating phantom records', async () => {
   const databaseError = new Error('navigation database unavailable');
+  const original = createInitialCoreSnapshot().navigation[0];
   const repository = new PrismaCoreRepository(
     createPrismaClient({
       navigationItem: {
+        findFirst: async () => ({
+          id: original.id,
+          code: original.code,
+          groupKey: original.groupKey,
+          labelEn: original.labelEn,
+          labelAr: original.labelAr,
+          sortOrder: original.sortOrder,
+          isActive: original.isActive,
+          icon: original.iconName,
+          route: original.route,
+          requiredPermission: original.requiredPermission,
+        }),
         update: async () => {
           throw databaseError;
         },
       },
     })
   );
-  const original = createInitialCoreSnapshot().navigation[0];
 
   await assert.rejects(
     repository.updateNavigationItem(original.id, { labelEn: 'not persisted' }),
