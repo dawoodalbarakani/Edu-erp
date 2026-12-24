@@ -1,11 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import {
-  GlobalConfigEntry,
-  PrismaCoreClient,
-  PrismaCoreRepository,
-} from '@manara/core';
+import { PrismaCoreRepository, type GlobalConfigEntry, type PrismaCoreClient } from '@manara/core';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 
 test('PrismaCoreRepository persists Core configuration across repository instances', {
