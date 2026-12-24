@@ -17,11 +17,11 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import type { SystemRole } from '@manara/domain';
 import {
   analyzeTemplateInterpolation,
   buildVariablesMap,
   CorePersistenceUnsupportedError,
+  type CoreRoleCode,
   CoreUseCases,
   sanitizeVariableForExport,
   type ActionPermissionKey,
@@ -81,7 +81,7 @@ export class CoreController {
         code,
         body.isActive,
         req.user.email,
-        req.user.role as SystemRole
+        req.user.role as CoreRoleCode
       );
       if (!updated) throw new NotFoundException('Module not found.');
       return { success: true, data: updated, correlationId: req.correlationId };
@@ -125,7 +125,7 @@ export class CoreController {
   async upsertUser(@Body() body: CoreUserAccount, @Req() req: ScopedRequest) {
     if (typeof body?.email !== 'string' || !body.email.trim()) throw new BadRequestException('Email is required.');
     try {
-      const saved = await this.useCases.saveUser(body, req.user.email, req.user.role as SystemRole);
+      const saved = await this.useCases.saveUser(body, req.user.email, req.user.role as CoreRoleCode);
       return { success: true, data: saved, correlationId: req.correlationId };
     } catch (error) {
       if (error instanceof CorePersistenceUnsupportedError) {
@@ -146,7 +146,7 @@ export class CoreController {
   @Patch('permissions/role')
   @RequirePermissions('settings.write')
   async setRolePermission(
-    @Body() body: { role: SystemRole; moduleCode: string; action: ActionPermissionKey; enabled: boolean },
+    @Body() body: { role: CoreRoleCode; moduleCode: string; action: ActionPermissionKey; enabled: boolean },
     @Req() req: ScopedRequest
   ) {
     if (
@@ -164,7 +164,7 @@ export class CoreController {
         body.action,
         body.enabled,
         req.user.email,
-        req.user.role as SystemRole
+        req.user.role as CoreRoleCode
       );
       if (!updated) throw new NotFoundException('Role grant not found.');
       return { success: true, data: updated, correlationId: req.correlationId };
@@ -176,7 +176,7 @@ export class CoreController {
   @Post('sessions/:id/revoke')
   @RequirePermissions('settings.write')
   async revokeSession(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const revoked = await this.useCases.revokeSession(id, req.user.email, req.user.role as SystemRole);
+    const revoked = await this.useCases.revokeSession(id, req.user.email, req.user.role as CoreRoleCode);
     if (!revoked) throw new NotFoundException('Session not found.');
     return { success: true, data: revoked, correlationId: req.correlationId };
   }
@@ -234,7 +234,7 @@ export class CoreController {
   @RequirePermissions('settings.write')
   async upsertConfig(@Body() body: GlobalConfigEntry, @Req() req: ScopedRequest) {
     try {
-      const saved = await this.useCases.saveConfig(body, req.user.email, req.user.role as SystemRole);
+      const saved = await this.useCases.saveConfig(body, req.user.email, req.user.role as CoreRoleCode);
       return { success: true, data: saved, correlationId: req.correlationId };
     } catch (err) {
       throw new BadRequestException(err instanceof Error ? err.message : 'Invalid configuration entry.');
@@ -245,7 +245,7 @@ export class CoreController {
   @RequirePermissions('settings.write')
   async deleteConfig(@Param('key') key: string, @Req() req: ScopedRequest) {
     try {
-      const removed = await this.useCases.deleteConfig(key, req.user.email, req.user.role as SystemRole);
+      const removed = await this.useCases.deleteConfig(key, req.user.email, req.user.role as CoreRoleCode);
       if (!removed) throw new NotFoundException('Configuration key not found.');
       return { success: true, data: { key, deleted: true }, correlationId: req.correlationId };
     } catch (err) {
@@ -295,7 +295,7 @@ export class CoreController {
   @RequirePermissions('settings.write')
   async upsertVariable(@Body() body: GlobalVariableEntry, @Req() req: ScopedRequest) {
     try {
-      const saved = await this.useCases.saveVariable(body, req.user.email, req.user.role as SystemRole);
+      const saved = await this.useCases.saveVariable(body, req.user.email, req.user.role as CoreRoleCode);
       return { success: true, data: sanitizeVariableForExport(saved), correlationId: req.correlationId };
     } catch (err) {
       throw new BadRequestException(err instanceof Error ? err.message : 'Invalid global variable.');
@@ -305,7 +305,7 @@ export class CoreController {
   @Delete('variables/:key')
   @RequirePermissions('settings.write')
   async deleteVariable(@Param('key') key: string, @Req() req: ScopedRequest) {
-    const removed = await this.useCases.deleteVariable(key, req.user.email, req.user.role as SystemRole);
+    const removed = await this.useCases.deleteVariable(key, req.user.email, req.user.role as CoreRoleCode);
     if (!removed) throw new NotFoundException('Global variable not found.');
     return { success: true, data: { key, deleted: true }, correlationId: req.correlationId };
   }
@@ -353,7 +353,7 @@ export class CoreController {
   @RequirePermissions('settings.write')
   async importSettings(@Body() body: unknown, @Req() req: ScopedRequest) {
     try {
-      const result = await this.useCases.importSettingsBundle(body, req.user.email, req.user.role as SystemRole);
+      const result = await this.useCases.importSettingsBundle(body, req.user.email, req.user.role as CoreRoleCode);
       return { success: true, data: result, correlationId: req.correlationId };
     } catch (err) {
       throw new BadRequestException(err instanceof Error ? err.message : 'Invalid settings bundle.');
@@ -382,7 +382,7 @@ export class CoreController {
     }
     const updated = await this.useCases.decideApproval(id, {
       name: req.user.email,
-      role: req.user.role as SystemRole,
+      role: req.user.role as CoreRoleCode,
       decision: body.decision,
       comment: typeof body.comment === 'string' ? body.comment : '',
     });
