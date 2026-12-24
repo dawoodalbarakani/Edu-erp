@@ -195,3 +195,14 @@ test('PrismaCoreRepository persists and returns granular role action grants', as
   assert.equal(grant?.role, 'teacher');
   assert.deepEqual(grant?.permissions.students, ['view']);
 });
+
+test('PrismaCoreRepository fails fast when a required Prisma delegate is missing', () => {
+  const incompleteClient = {
+    organization: createDelegate(),
+  } as unknown as PrismaCoreClient;
+
+  assert.throws(
+    () => new PrismaCoreRepository(incompleteClient),
+    /PrismaCoreRepository requires Prisma delegate: erpModule/
+  );
+});
