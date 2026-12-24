@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialCoreSnapshot } from '../domain/seed-core';
-import { PrismaCoreRepository, type PrismaCoreClient } from './prisma-core.repository';
+import { CorePersistenceUnsupportedError, PrismaCoreRepository, type PrismaCoreClient } from './prisma-core.repository';
 
 type DelegateOverrides = Partial<{
   findMany: (args?: Record<string, unknown>) => Promise<Array<Record<string, unknown>>>;
@@ -131,4 +131,14 @@ test('PrismaCoreRepository does not return seeded demo records when production t
   assert.deepEqual(snapshot.approvalRequests, []);
   assert.deepEqual(snapshot.sessions, []);
   assert.deepEqual(snapshot.auditDiffs, []);
+});
+
+test('PrismaCoreRepository explicitly rejects user writes until identity provisioning owns them', async () => {
+  const repository = new PrismaCoreRepository(createPrismaClient());
+  const user = createInitialCoreSnapshot().users[0];
+
+  await assert.rejects(
+    repository.upsertUser(user),
+    (error) => error instanceof CorePersistenceUnsupportedError
+  );
 });
