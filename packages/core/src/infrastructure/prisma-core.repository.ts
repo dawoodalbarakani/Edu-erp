@@ -544,7 +544,6 @@ export class PrismaCoreRepository implements CoreRepository {
       select: { id: true },
     });
     if (!roleRecord || !permissionRecord) return null;
-
     const roleId = String(roleRecord.id);
     const permissionId = String(permissionRecord.id);
     if (enabled) {
@@ -556,37 +555,73 @@ export class PrismaCoreRepository implements CoreRepository {
     } else {
       await this.prisma.rolePermission.deleteMany({ where: { roleId, permissionId } });
     }
-
-    const grant = this.fallback.roleGrants.find((item) => item.role === role);
-    if (!grant) return null;
-    const permissions = new Set(grant.permissions[moduleCode] ?? []);
-    if (enabled) permissions.add(action);
-    else permissions.delete(action);
-    grant.permissions[moduleCode] = Array.from(permissions);
-    return structuredClone(grant);
+    const updatedRole = await this.prisma.role.findFirst({
+      where: { id: roleId },
+      include: { permissions: { include: { permission: true } } },
+    });
+    if (!updatedRole) return null;
+    const permissions: RoleActionGrant['permissions'] = {};
+    const grants = Array.isArray(updatedRole.permissions)
+      ? updatedRole.permissions as Array<Record<string, unknown>>
+      : [];
+    for (const grant of grants) {
+      const permission = grant.permission as Record<string, unknown> | undefined;
+      if (!permission) continue;
+      const key = String(permission.module || String(permission.code || '').split('.')[0]);
+      const actionKey = String(permission.code || '').split('.').at(-1) as ActionPermissionKey;
+      if (!['view', 'create', 'update', 'delete', 'approve', 'export', 'print'].includes(actionKey)) continue;
+      const current = new Set(permissions[key] ?? []);
+      current.add(actionKey);
+      permissions[key] = Array.from(current);
+    }
+    return {
+      role: String(updatedRole.code) as SystemRole,
+      labelEn: String(updatedRole.nameEn),
+      labelAr: String(updatedRole.nameAr),
+      permissions,
+    };
   }
   async revokeSession(sessionId: string): Promise<ActiveSessionRecord | null> {
-    const session = this.fallback.sessions.find((item) => item.id === sessionId);
-    if (!session) return null;
-
-    await this.prisma.session.update({
+    const existing = await this.prisma.session.findFirst({
+      where: { id: sessionId },
+      include: { user: { include: { branches: { include: { branch: true } } } },
+    });
+    if (!existing) return null;
+    const saved = await this.prisma.session.update({
       where: { id: sessionId },
       data: { revokedAt: new Date() },
+      include: { user: { include: { branches: { include: { branch: true } } } },
     });
-
-    session.status = 'revoked';
-    return structuredClone(session);
+    const user = saved.user as Record<string, unknown> | undefined;
+    const branches = Array.isArray(user?.branches) ? user.branches as Array<Record<string, unknown>> : [];
+    const branch = branches[0]?.branch as Record<string, unknown> | undefined;
+    return {
+      id: String(saved.id),
+      userId: String(saved.userId),
+      userEmail: String(user?.email || ''),
+      userNameEn: String(user?.displayName || ''),
+      deviceLabel: String(saved.userAgent || 'Browser Session'),
+      ipAddress: String(saved.ipAddress || ''),
+      branchCode: String(branch?.code || ''),
+      issuedAt: saved.createdAt instanceof Date ? saved.createdAt.toISOString() : String(saved.createdAt || ''),
+      expiresAt: saved.expiresAt instanceof Date ? saved.expiresAt.toISOString() : String(saved.expiresAt || ''),
+      status: saved.revokedAt ? 'revoked' : 'active',
+    };
   }
   async updateSecurityPolicy(patch: Partial<SecurityPolicyConfig>): Promise<SecurityPolicyConfig> {
     const existing = await this.prisma.securityPolicy.findFirst({ select: { id: true } });
-    if (existing) {
-      await this.prisma.securityPolicy.update({ where: { id: existing.id }, data: patch });
-    } else {
-      await this.prisma.securityPolicy.create({ data: patch });
-    }
-
-    this.fallback.securityPolicy = { ...this.fallback.securityPolicy, ...patch };
-    return structuredClone(this.fallback.securityPolicy);
+    const saved = existing
+      ? await this.prisma.securityPolicy.update({ where: { id: existing.id }, data: patch })
+      : await this.prisma.securityPolicy.create({ data: patch });
+    return {
+      minPasswordLength: Number(saved.minPasswordLength ?? 10),
+      requireUppercaseAndSymbol: Boolean(saved.requireUppercaseAndSymbol ?? true),
+      mfaRequiredForAdmins: Boolean(saved.mfaRequiredForAdmins ?? true),
+      maxFailedAttempts: Number(saved.maxFailedAttempts ?? 5),
+      sessionTimeoutMinutes: Number(saved.sessionTimeoutMinutes ?? 30),
+      refreshRotationEnabled: Boolean(saved.refreshRotationEnabled ?? true),
+      enforceBranchIsolation: Boolean(saved.enforceBranchIsolation ?? true),
+    };
   }
   async upsertSequence(rule: SequenceRule): Promise<SequenceRule> {
     const organizationId = await this.getOrgId();
@@ -831,28 +866,25 @@ export class PrismaCoreRepository implements CoreRepository {
     return structuredClone(request);
   }
   async updatePrintTemplate(code: PrintDocumentType, patch: Partial<PrintTemplateDef>): Promise<PrintTemplateDef | null> {
-    const template = this.fallback.printTemplates.find((item) => item.code === code);
-    if (!template) return null;
-    const updated = { ...template, ...patch };
-    await this.prisma.printTemplate.update({
-      where: { code },
-      data: {
-        nameEn: updated.nameEn,
-        nameAr: updated.nameAr,
-        paperSize: updated.paperSize,
-        orientation: updated.orientation,
-        marginMm: updated.marginMm,
-        showOrgHeader: updated.showOrgHeader,
-        showQrVerification: updated.showQrVerification,
-        showWatermark: updated.showWatermark,
-        watermarkText: updated.watermarkText,
-        footerNoteEn: updated.footerNoteEn,
-        footerNoteAr: updated.footerNoteAr,
-        accentHex: updated.accentHex,
-      },
-    });
-    Object.assign(template, updated);
-    return structuredClone(template);
+    const existing = await this.prisma.printTemplate.findFirst({ where: { code } });
+    if (!existing) return null;
+    const saved = await this.prisma.printTemplate.update({ where: { code }, data: patch });
+    return {
+      id: String(saved.id),
+      code: String(saved.code) as PrintDocumentType,
+      nameEn: String(saved.nameEn),
+      nameAr: String(saved.nameAr),
+      paperSize: String(saved.paperSize || 'A4') as PrintTemplateDef['paperSize'],
+      orientation: String(saved.orientation || 'portrait') as PrintTemplateDef['orientation'],
+      marginMm: Number(saved.marginMm ?? 16),
+      showOrgHeader: Boolean(saved.showOrgHeader),
+      showQrVerification: Boolean(saved.showQrVerification),
+      showWatermark: Boolean(saved.showWatermark),
+      watermarkText: String(saved.watermarkText || ''),
+      footerNoteEn: String(saved.footerNoteEn || ''),
+      footerNoteAr: String(saved.footerNoteAr || ''),
+      accentHex: String(saved.accentHex || '#1d4ed8'),
+    };
   }
   async upsertNotificationRule(rule: NotificationRuleDef): Promise<NotificationRuleDef> {
     await this.prisma.notificationRule.upsert({
