@@ -21,11 +21,11 @@ import type {
   SecurityPolicyConfig,
   SequenceRule,
   SystemActionDef,
+  SystemLogEntry,
   SystemMessageEntry,
   UserGroup,
 } from '../domain/entities';
 import { createInitialCoreSnapshot } from '../domain/seed-core';
-import { mergeCoreNavigation } from '../domain/rules';
 
 interface PrismaDelegate {
   findMany: (args?: Record<string, unknown>) => Promise<Array<Record<string, unknown>>>;
