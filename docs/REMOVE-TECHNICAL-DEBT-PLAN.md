@@ -20,7 +20,7 @@ Operating constraints:
 | 5 | `clean-architecture` | Make Core production persistence strict, preserve dependency inversion, remove school-vertical type dependency, and create `docs/ARCHITECTURE.md` | Complete — strict Prisma adapter, explicit 501 for unsupported user writes, PostgreSQL restart/persistence test, baseline RBAC seed, and all CI/container gates passed in run `51688578110`; latest implementation commit `a54f256` |
 | 6 | `pragmatic-programmer` | Improve engineering feedback loops, automation, and operational practices | Complete — single-source RBAC policy, fail-fast Prisma composition contract, PostgreSQL tracer-bullet test; CI `51690014091` passed |
 | 7 | `release-it` | Release/reliability workflow and `docs/RELIABILITY.md` | Complete — fail-closed readiness, bounded DB probe, worker/scheduler process healthchecks, safe backup/restore, CI shell validation; CI `51692258165` passed |
-| 8 | `domain-driven-design` | Clarify bounded contexts, ubiquitous language, and domain ownership; finalize architecture documentation | Pending |
+| 8 | `domain-driven-design` | Map school business language, record ownership, lifecycles, invariants, and handoffs; create `docs/DOMAIN-MODEL.md` | Complete — schema-backed model and ownership map; uncertain business rules are explicitly reserved for domain-owner confirmation; no service split or unverified policy introduced |
 
 ## Phase 1 Acceptance Gate
 
