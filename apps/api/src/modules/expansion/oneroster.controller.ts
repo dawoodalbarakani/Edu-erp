@@ -14,6 +14,13 @@ import { z } from 'zod';
 import { matchesOneRosterFilter, parseOneRosterFilter } from '@manara/domain';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { verifySecret } from './provider-ports';
+import {
+  buildOneRosterAssessmentScope,
+  buildOneRosterBranchScope,
+  buildOneRosterEnrollmentScope,
+  buildOneRosterGradeScope,
+  buildOneRosterStudentScope,
+} from './oneroster-tenant-scope';
 
 const TokenRequestSchema = z.object({
   grant_type: z.literal('client_credentials'),
@@ -92,7 +99,7 @@ export class OneRosterController {
     }
     try {
       const claims = await this.jwtService.verifyAsync<OneRosterClaims>(authHeader.slice('Bearer '.length).trim());
-      if (claims.tokenKind !== 'oneroster_client' || !Array.isArray(claims.scopes)) {
+      if (claims.tokenKind !== 'oneroster_client' || !Array.isArray(claims.scopes) || typeof claims.tenantId !== 'string' || !claims.tenantId) {
         throw new UnauthorizedException('Invalid OneRoster token.');
       }
       if (!claims.scopes.includes(requiredScope)) {
@@ -120,10 +127,10 @@ export class OneRosterController {
     @Query('limit') limitRaw?: string,
     @Query('offset') offsetRaw?: string
   ) {
-    await this.verifyScope(auth, 'rostering.read');
+    const claims = await this.verifyScope(auth, 'rostering.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const branches = await this.prisma.branch.findMany({ orderBy: { code: 'asc' } });
+    const branches = await this.prisma.branch.findMany({ where: buildOneRosterBranchScope(claims.tenantId), orderBy: { code: 'asc' } });
     const mapped = branches
       .map((b: typeof branches[number]) => ({
         sourcedId: b.id,
@@ -144,11 +151,12 @@ export class OneRosterController {
     @Query('limit') limitRaw?: string,
     @Query('offset') offsetRaw?: string
   ) {
-    await this.verifyScope(auth, 'rostering.read');
+    const claims = await this.verifyScope(auth, 'rostering.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
     const students = await this.prisma.student.findMany({
-      include: { enrollments: { where: { status: 'enrolled' }, include: { section: { select: { gradeLevelId: true } } } } },
+      where: buildOneRosterStudentScope(claims.tenantId),
+      include: { enrollments: { where: { status: 'enrolled', ...buildOneRosterEnrollmentScope(claims.tenantId) }, include: { section: { select: { gradeLevelId: true } } } } },
       take: 500,
     });
     const mapped = students
@@ -174,10 +182,10 @@ export class OneRosterController {
     @Query('limit') limitRaw?: string,
     @Query('offset') offsetRaw?: string
   ) {
-    await this.verifyScope(auth, 'rostering.read');
+    const claims = await this.verifyScope(auth, 'rostering.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const sections = await this.prisma.section.findMany({ include: { gradeLevel: true }, take: 500 });
+    const sections = await this.prisma.section.findMany({ where: { branch: buildOneRosterBranchScope(claims.tenantId) }, include: { gradeLevel: true }, take: 500 });
     const mapped = sections
       .map((sec: typeof sections[number]) => ({
         sourcedId: sec.id,
@@ -198,10 +206,10 @@ export class OneRosterController {
     @Query('limit') limitRaw?: string,
     @Query('offset') offsetRaw?: string
   ) {
-    await this.verifyScope(auth, 'rostering.read');
+    const claims = await this.verifyScope(auth, 'rostering.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const enrollments = await this.prisma.enrollment.findMany({ take: 500 });
+    const enrollments = await this.prisma.enrollment.findMany({ where: buildOneRosterEnrollmentScope(claims.tenantId), take: 500 });
     const mapped = enrollments
       .map((enr: typeof enrollments[number]) => ({
         sourcedId: enr.id,
@@ -222,10 +230,10 @@ export class OneRosterController {
     @Query('limit') limitRaw?: string,
     @Query('offset') offsetRaw?: string
   ) {
-    await this.verifyScope(auth, 'gradebook.read');
+    const claims = await this.verifyScope(auth, 'gradebook.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const assessments = await this.prisma.assessment.findMany({ include: { examination: true, subject: true }, take: 500 });
+    const assessments = await this.prisma.assessment.findMany({ where: buildOneRosterAssessmentScope(claims.tenantId), include: { examination: true, subject: true }, take: 500 });
     const mapped = assessments
       .map((a: typeof assessments[number]) => ({
         sourcedId: a.id,
@@ -246,10 +254,10 @@ export class OneRosterController {
     @Query('limit') limitRaw?: string,
     @Query('offset') offsetRaw?: string
   ) {
-    await this.verifyScope(auth, 'gradebook.read');
+    const claims = await this.verifyScope(auth, 'gradebook.read');
     const parsedFilter = this.safeFilter(filter);
     const { limit, offset } = clampPagination(limitRaw, offsetRaw);
-    const grades = await this.prisma.grade.findMany({ take: 500 });
+    const grades = await this.prisma.grade.findMany({ where: buildOneRosterGradeScope(claims.tenantId), take: 500 });
     const mapped = grades
       .map((g: typeof grades[number]) => ({
         sourcedId: g.id,
