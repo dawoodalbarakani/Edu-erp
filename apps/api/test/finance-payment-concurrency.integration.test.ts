@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '@manara/database';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { buildInvoicePaymentCompareAndSet } from '../src/modules/finance-payment-invariants';
 
