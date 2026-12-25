@@ -14,6 +14,7 @@ export class HealthController {
     return evaluateSystemHealth({
       databaseUrl: process.env.DATABASE_URL,
       redisUrl: process.env.REDIS_URL,
+      databaseTimeoutMs: 2000,
       checkDatabase: async () => {
         await this.prisma.$queryRaw`SELECT 1`;
         return true;
