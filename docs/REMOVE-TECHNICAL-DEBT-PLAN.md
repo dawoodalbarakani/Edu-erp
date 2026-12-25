@@ -67,3 +67,15 @@ Phase 5 is closed. Production deployment was not performed.
 - [x] CI `51692258165` passed 172 unit/integration tests, 34 browser E2E tests, and all four production image builds.
 
 Phase 7 does not imply a production release. Offsite backup, restore rehearsal, load testing, alerting/SLOs, and rollback rehearsal remain tracked operational gaps.
+
+
+## Phase 8 Acceptance Gate
+
+- [x] Shared language distinguishes Tenant, Organization, Branch, User, Student, Guardian, Admission, Enrollment, Employee, Teacher, Invoice, Payment, Allocation, Receipt, Attendance, biometric punch, Route, Trip, Workflow, and Request.
+- [x] Current business-area ownership is mapped to actual Prisma models and package boundaries; schema ownership is distinguished from incomplete code ownership.
+- [x] Record lifecycles and handoffs are described from verified schema relations, with uncertain transition rules explicitly marked for domain-owner confirmation.
+- [x] Schema-enforced constraints are separated from rules that require transactional/application-level enforcement.
+- [x] Migration approach preserves existing data, uses characterization tests, and avoids a big-bang service split.
+- [x] Remaining rule-verification work is recorded in `docs/TECH-DEBT.md`.
+
+All eight journey phases now have implementation artifacts. Open debt and operational gaps remain explicitly tracked; this does not mean every Edu-ERP business workflow is feature-complete or production-deployed.
