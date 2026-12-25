@@ -12,25 +12,40 @@ test('concurrent invoice payments cannot move the paid balance above the invoice
   await prisma.$connect();
   t.after(async () => prisma.$disconnect());
 
-  const student = await prisma.student.findFirst({ select: { id: true, branchId: true } });
-  if (!student) {
-    t.skip('The integration database has no student fixture.');
+  const branch = await prisma.branch.findUnique({ where: { code: 'RYD-01' }, select: { id: true } });
+  if (!branch) {
+    t.skip('The integration database has no seeded RYD-01 branch.');
     return;
   }
 
-  const invoice = await prisma.studentInvoice.create({
+  const student = await prisma.student.create({
     data: {
-      invoiceNo: `PAY-RACE-${randomUUID()}`,
-      branchId: student.branchId,
-      studentId: student.id,
-      dueDate: new Date(),
-      subtotal: new Prisma.Decimal('100.00'),
-      totalAmount: new Prisma.Decimal('100.00'),
-      paidAmount: new Prisma.Decimal('0.00'),
+      studentNo: `PAY-RACE-STU-${randomUUID()}`,
+      branchId: branch.id,
+      firstNameEn: 'Concurrency',
+      lastNameEn: 'Test',
+      fullNameAr: 'اختبار التزامن',
+      gender: 'male',
+      dateOfBirth: new Date('2010-01-01T00:00:00.000Z'),
+      enrolledDate: new Date(),
     },
   });
+  let invoiceId: string | undefined;
 
   try {
+    const invoice = await prisma.studentInvoice.create({
+      data: {
+        invoiceNo: `PAY-RACE-${randomUUID()}`,
+        branchId: student.branchId,
+        studentId: student.id,
+        dueDate: new Date(),
+        subtotal: new Prisma.Decimal('100.00'),
+        totalAmount: new Prisma.Decimal('100.00'),
+        paidAmount: new Prisma.Decimal('0.00'),
+      },
+    });
+    invoiceId = invoice.id;
+
     const attempts = await Promise.allSettled([1, 2].map(() => prisma.$transaction(async (tx) => {
       const current = await tx.studentInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
       const paid = Number(current.paidAmount);
@@ -55,6 +70,7 @@ test('concurrent invoice payments cannot move the paid balance above the invoice
     assert.equal(Number(persisted.paidAmount), acceptedAmount);
     assert.ok(attempts.some((attempt) => attempt.status === 'fulfilled'));
   } finally {
-    await prisma.studentInvoice.delete({ where: { id: invoice.id } });
+    if (invoiceId) await prisma.studentInvoice.delete({ where: { id: invoiceId } });
+    await prisma.student.delete({ where: { id: student.id } });
   }
 });
