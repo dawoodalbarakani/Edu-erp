@@ -59,6 +59,12 @@ services:
       context: .
       dockerfile: infrastructure/docker/worker.Dockerfile
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
     environment:
       NODE_ENV: production
       DATABASE_URL: ${DATABASE_URL}
@@ -76,6 +82,12 @@ services:
       context: .
       dockerfile: infrastructure/docker/scheduler.Dockerfile
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
     environment:
       NODE_ENV: production
       REDIS_URL: redis://redis:6379
