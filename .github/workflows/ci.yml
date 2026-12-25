@@ -46,6 +46,8 @@ jobs:
           SECRETS_MASTER_KEY: ci-only-master-key-at-least-32-characters
           APP_URL: https://example.invalid
           POSTGRES_PASSWORD: ci-password
+      - name: Validate backup scripts
+        run: bash -n infrastructure/backups/backup.sh infrastructure/backups/restore.sh infrastructure/backups/verify-backup.sh
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
       - name: Generate and build Prisma database package
