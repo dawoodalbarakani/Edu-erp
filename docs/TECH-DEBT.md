@@ -34,3 +34,13 @@
 | CORE-001 | `CoreController.upsertUser` / Identity provisioning | Missing durable user-provisioning use case in Core | Medium: Core UI cannot create/update user accounts through this endpoint | L | P1 | Explicitly unsupported: HTTP 501; route to the Identity provisioning workflow before enabling |
 | CORE-002 | `UserGroup` / `CoreUserAccount.groupIds` | Missing persisted user-to-group membership relation in schema | Medium: group membership cannot be hydrated from PostgreSQL | M | P1 | Open — design relation and migration with Identity ownership before enabling membership writes |
 | CORE-003 | `PrismaCoreRepository` | Strict persistence adapter and DB-backed snapshot | High | M | P0 | Closed — no fallback state; PostgreSQL integration test and CI run `51688578110` passed |
+
+
+## Reliability / Release Operations Ledger
+
+| Item | Location | Type | Risk | Effort | Priority | Status |
+|---|---|---|---|---|---|---|
+| REL-001 | Backup storage | No offsite replication or encryption policy verified | High: a host-level incident can affect both primary data and local backups | M | P1 | Open — local backup hardening is implemented; offsite/encryption design remains |
+| REL-002 | Backup/restore operations | No scheduled restore rehearsal against an isolated staging database | High: backup integrity does not prove recoverability | M | P1 | Open — restore script now requires checksum and explicit target confirmation; rehearsal not run |
+| REL-003 | Worker/scheduler | Healthcheck verifies PID 1 process only, not queue-consumer progress | Medium: a live but stalled consumer may remain marked healthy | M | P2 | Open — add application-level worker heartbeat/queue readiness |
+| REL-004 | Production operations | No verified load test, SLO/alerting baseline, or rollback rehearsal | High | L | P1 | Open — no production deployment or operational rehearsal performed |
