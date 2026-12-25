@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Prisma } from '@prisma/client';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '@manara/database';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 
 test('payment update uses the previously observed invoice balance as a compare-and-set guard', () => {

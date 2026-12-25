@@ -51,7 +51,7 @@
 | Item | Location | Type | Risk | Effort | Priority | Status |
 |---|---|---|---|---|---|---|
 | DDD-001 | Tenant/Organization/Branch-scoped API, worker, export queries | Cross-tenant authorization invariant | Critical | L | P0 | Open — verify every access path and add negative cross-tenant tests |
-| DDD-002 | StudentInvoice, Payment, PaymentAllocation, Receipt | Financial transaction invariants | Critical | L | P0 | In progress — payment now uses a compare-and-set invoice balance update inside the transaction to reject concurrent stale writes; idempotency, refund accounting, multi-allocation, and full PostgreSQL concurrency tests remain open |
+| DDD-002 | StudentInvoice, Payment, PaymentAllocation, Receipt | Financial transaction invariants | Critical | L | P0 | In progress — payment now uses a compare-and-set invoice balance update inside the transaction to reject concurrent stale writes; idempotency, refund accounting, and multi-invoice allocation remain open; PostgreSQL concurrent-balance regression test added and awaiting CI evidence |
 | DDD-003 | Timetable, Teacher, Section, ClassRoom | Scheduling invariants | High | M | P1 | Open — characterize teacher/room/section collision and weekly workload rules |
 | DDD-004 | Admission, Student, Enrollment | Student lifecycle transition rules | High | M | P1 | Open — confirm allowed admission stages and idempotent admission-to-enrollment transition with school owners |
 | DDD-005 | OutboxEvent and asynchronous consumers | Cross-area handoff reliability | High | M | P1 | Open — inventory actual producers/consumers, event versions, retries, and dead-letter ownership |

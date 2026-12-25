@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '@manara/database';
 
 export function buildInvoicePaymentCompareAndSet(invoiceId: string, expectedPaidAmount: Prisma.Decimal) {
   return {
