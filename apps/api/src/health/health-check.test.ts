@@ -70,13 +70,13 @@ function startMockRedisServer(options?: { requirePassword?: string }) {
   });
 }
 
-test('evaluateSystemHealth returns ok when DB and Redis are unconfigured', async () => {
+test('evaluateSystemHealth is degraded and not ready when the required database is unconfigured', async () => {
   const result = await evaluateSystemHealth({});
-  assert.equal(result.status, 'ok');
+  assert.equal(result.status, 'degraded');
   assert.equal(result.service, 'manara-erp-api');
   assert.equal(result.checks.database, 'unconfigured');
   assert.equal(result.checks.redis, 'unconfigured');
-  assert.equal(isSystemReady(result), true);
+  assert.equal(isSystemReady(result), false);
 });
 
 test('evaluateSystemHealth verifies healthy PostgreSQL and Redis socket', async () => {
@@ -151,4 +151,16 @@ test('evaluateSystemHealth marks system degraded when PostgreSQL probe fails', a
   } finally {
     await close();
   }
+});
+
+test('evaluateSystemHealth marks a timed-out PostgreSQL probe as down', async () => {
+  const result = await evaluateSystemHealth({
+    databaseUrl: 'postgresql://user:pass@localhost:5432/manara',
+    databaseTimeoutMs: 10,
+    checkDatabase: () => new Promise<boolean>(() => {}),
+  });
+
+  assert.equal(result.status, 'degraded');
+  assert.equal(result.checks.database, 'down');
+  assert.equal(isSystemReady(result), false);
 });
