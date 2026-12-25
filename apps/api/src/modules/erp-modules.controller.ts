@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards, BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PrismaService } from '../infrastructure/database/prisma.service';
 import { BranchScopeGuard, JwtAuthGuard, PermissionsGuard, type VerifiedRequestUser } from '../common/guards/auth.guards';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
+import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -383,10 +384,14 @@ export class FinanceController {
       const receipt = await tx.receipt.create({
         data: { receiptNo: `RCP-${Date.now()}`, paymentId: payment.id },
       });
-      const updatedInvoice = await tx.studentInvoice.update({
-        where: { id: invoice.id },
+      const invoiceUpdate = await tx.studentInvoice.updateMany({
+        ...buildInvoicePaymentCompareAndSet(invoice.id, invoice.paidAmount),
         data: { paidAmount: nextPaid, status: nextStatus },
       });
+      if (invoiceUpdate.count !== 1) {
+        throw new ConflictException('Invoice balance changed while recording payment. Refresh and retry.');
+      }
+      const updatedInvoice = await tx.studentInvoice.findUniqueOrThrow({ where: { id: invoice.id } });
       await tx.auditLog.create({
         data: { actorUserId: req.user.sub, branchId: invoice.branchId, action: 'RECORD_PAYMENT', module: 'finance', entityType: 'Payment', entityId: payment.id, correlationId: req.correlationId },
       });
