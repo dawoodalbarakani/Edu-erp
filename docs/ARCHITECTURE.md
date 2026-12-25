@@ -95,3 +95,18 @@ See `docs/DESIGN-REVIEW.md` for the decision record. Remaining identity/user-gro
 
 All five Phase 5 work items are complete and verified in CI run `51688578110`. The remaining Core user provisioning and user-group membership limitations are explicit backlog items, not hidden fallback behavior.
 
+
+
+## Shared Core Permission Policy and Runtime Contracts
+
+- `packages/shared/src/core-permissions.ts` is the single source of truth for permission module codes, action keys, and baseline Core role grants. Both `packages/core` preview fixtures and `packages/database` seed logic consume it.
+- Database seed adds baseline role grants only when a role has no existing grants, preserving administrator customization on subsequent seed runs.
+- `PrismaCoreRepository` checks every required Prisma delegate at construction and fails fast if the API composition is incomplete.
+- The Core persistence adapter remains behind the `CoreRepository` port; the in-memory adapter is explicit for tests/preview, while production uses the strict Prisma adapter.
+
+## Runtime Readiness and Recovery Contract
+
+- API liveness is distinct from readiness. Readiness requires PostgreSQL to be reachable; the database probe has a 2-second timeout. A missing database configuration is degraded/not-ready, not healthy.
+- Redis is optional only in non-production modes; when configured and unavailable, readiness is false.
+- Worker and scheduler Compose healthchecks verify that their PID 1 process is alive. This is process liveness, not queue-consumer readiness.
+- Database backup/restore safety and the operational release checklist are documented in `docs/RELIABILITY.md`.
