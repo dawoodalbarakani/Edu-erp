@@ -110,3 +110,8 @@ All five Phase 5 work items are complete and verified in CI run `51688578110`. T
 - Redis is optional only in non-production modes; when configured and unavailable, readiness is false.
 - Worker and scheduler Compose healthchecks verify that their PID 1 process is alive. This is process liveness, not queue-consumer readiness.
 - Database backup/restore safety and the operational release checklist are documented in `docs/RELIABILITY.md`.
+
+
+## Domain Model and Business Ownership
+
+See `docs/DOMAIN-MODEL.md` for the schema-backed shared language, business-area ownership map, record lifecycles, handoffs, strong versus asynchronous rules, and migration approach. The map distinguishes facts present in the current schema from business rules that still require school-owner confirmation. It deliberately keeps the deployment as a modular monolith; business-area boundaries do not imply microservices.
