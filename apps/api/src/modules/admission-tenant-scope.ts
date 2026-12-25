@@ -4,3 +4,14 @@ export function buildGuardianTenantScope(guardianId: string, tenantId: string) {
     select: { id: true },
   } as const;
 }
+
+export function buildAdmissionBranchScope(
+  admissionId: string,
+  branchIds: readonly string[],
+  activeBranchId?: string,
+) {
+  return {
+    id: admissionId,
+    branchId: activeBranchId ? activeBranchId : { in: [...branchIds] },
+  };
+}

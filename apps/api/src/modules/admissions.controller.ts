@@ -27,7 +27,7 @@ import {
   validateBinaryUpload,
 } from '@momken/documents';
 import { PrismaService } from '../infrastructure/database/prisma.service';
-import { buildGuardianTenantScope } from './admission-tenant-scope';
+import { buildAdmissionBranchScope, buildGuardianTenantScope } from './admission-tenant-scope';
 import {
   BranchScopeGuard,
   JwtAuthGuard,
@@ -193,8 +193,8 @@ export class AdmissionsController {
   @Get(':id')
   @RequirePermissions('admissions.read')
   async getOne(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const admission = await this.prisma.admission.findUnique({
-      where: { id },
+    const admission = await this.prisma.admission.findFirst({
+      where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId),
       include: {
         branch: true,
         targetGrade: true,
@@ -323,7 +323,7 @@ export class AdmissionsController {
     },
     @Req() req: ScopedRequest
   ) {
-    const existing = await this.prisma.admission.findUnique({ where: { id } });
+    const existing = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!existing) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, existing.branchId);
 
@@ -388,8 +388,8 @@ export class AdmissionsController {
     },
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({
-      where: { id },
+    const admission = await this.prisma.admission.findFirst({
+      where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId),
       include: { documents: true, guardians: true },
     });
     if (!admission) throw new NotFoundException('Admission application not found.');
@@ -511,7 +511,7 @@ export class AdmissionsController {
     },
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
+    const admission = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!admission) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, admission.branchId);
 
@@ -595,7 +595,7 @@ export class AdmissionsController {
     @Body() body: { status: 'verified' | 'rejected'; reviewNote?: string },
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
+    const admission = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!admission) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, admission.branchId);
 
@@ -644,7 +644,7 @@ export class AdmissionsController {
     @Req() req: ScopedRequest,
     @Res() res: Response
   ) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
+    const admission = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!admission) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, admission.branchId);
 
@@ -669,7 +669,7 @@ export class AdmissionsController {
     @Param('docId') docId: string,
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
+    const admission = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!admission) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, admission.branchId);
 
@@ -678,7 +678,8 @@ export class AdmissionsController {
     });
     if (!doc) throw new NotFoundException('Document not found.');
 
-    await this.prisma.admissionDocument.delete({ where: { id: docId } });
+    const deleted = await this.prisma.admissionDocument.deleteMany({ where: { id: docId, admissionId: id } });
+    if (deleted.count === 0) throw new NotFoundException('Document not found.');
     const targetPath = resolveConfinedPath(doc.storageKey);
     await fs.unlink(targetPath).catch(() => undefined);
 
@@ -707,8 +708,8 @@ export class AdmissionsController {
     },
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({
-      where: { id },
+    const admission = await this.prisma.admission.findFirst({
+      where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId),
       include: { guardians: true },
     });
     if (!admission) throw new NotFoundException('Admission application not found.');
@@ -790,7 +791,7 @@ export class AdmissionsController {
     @Param('guardianId') guardianId: string,
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
+    const admission = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!admission) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, admission.branchId);
 
@@ -828,8 +829,8 @@ export class AdmissionsController {
     @Body() body: { sectionId?: string },
     @Req() req: ScopedRequest
   ) {
-    const admission = await this.prisma.admission.findUnique({
-      where: { id },
+    const admission = await this.prisma.admission.findFirst({
+      where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId),
       include: { documents: true, guardians: true },
     });
     if (!admission) throw new NotFoundException('Admission application not found.');
@@ -1019,11 +1020,14 @@ export class AdmissionsController {
   @Delete(':id')
   @RequirePermissions('admissions.approve')
   async remove(@Param('id') id: string, @Req() req: ScopedRequest) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
+    const admission = await this.prisma.admission.findFirst({ where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId) });
     if (!admission) throw new NotFoundException('Admission application not found.');
     assertBranchAccess(req, admission.branchId);
 
-    await this.prisma.admission.delete({ where: { id } });
+    const deleted = await this.prisma.admission.deleteMany({
+      where: buildAdmissionBranchScope(id, req.user.branchIds, req.activeBranchId),
+    });
+    if (deleted.count === 0) throw new NotFoundException('Admission application not found.');
     await this.prisma.auditLog.create({
       data: {
         actorUserId: req.user.sub,
