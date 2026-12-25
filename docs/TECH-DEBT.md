@@ -56,3 +56,11 @@
 | DDD-004 | Admission, Student, Enrollment | Student lifecycle transition rules | High | M | P1 | Open — confirm allowed admission stages and idempotent admission-to-enrollment transition with school owners |
 | DDD-005 | OutboxEvent and asynchronous consumers | Cross-area handoff reliability | High | M | P1 | Open — inventory actual producers/consumers, event versions, retries, and dead-letter ownership |
 | DDD-006 | `packages/domain` and API module ownership | Transitional mixed domain package / incomplete package ownership | Medium | L | P2 | Open — move one tested business slice at a time; no big-bang rewrite |
+
+## Tenant Isolation Characterization Updates
+
+| Item | Location | Type | Risk | Effort | Priority | Status |
+|---|---|---|---|---|---|---|
+| SEC-001 | `AdmissionsController.create` existing guardian link | Cross-tenant reference validation | High | S | P0 | Fixed — guardian lookup now requires both guardian ID and the authenticated tenant ID; focused regression test added. Full CI verification pending. |
+
+The SEC-001 fix closes only this specific cross-tenant reference path. It does **not** close DDD-001: all tenant/branch-scoped API, worker, integration, and export paths still require systematic negative cross-tenant characterization.

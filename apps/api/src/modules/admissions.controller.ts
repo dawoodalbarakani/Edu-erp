@@ -27,6 +27,7 @@ import {
   validateBinaryUpload,
 } from '@momken/documents';
 import { PrismaService } from '../infrastructure/database/prisma.service';
+import { buildGuardianTenantScope } from './admission-tenant-scope';
 import {
   BranchScopeGuard,
   JwtAuthGuard,
@@ -261,7 +262,7 @@ export class AdmissionsController {
       });
 
       if (body.existingGuardianId) {
-        const guardian = await tx.guardian.findUnique({ where: { id: body.existingGuardianId } });
+        const guardian = await tx.guardian.findFirst(buildGuardianTenantScope(body.existingGuardianId, req.user.tenantId));
         if (!guardian) throw new BadRequestException('Selected guardian does not exist.');
         await tx.admissionGuardian.create({
           data: {
