@@ -8,6 +8,7 @@ export interface EvaluateHealthOptions {
   databaseUrl?: string;
   redisUrl?: string;
   checkDatabase?: () => Promise<boolean>;
+  databaseTimeoutMs?: number;
   checkRedis?: (redisUrl: string) => Promise<CheckState>;
 }
 
@@ -114,7 +115,26 @@ export async function pingRedisTcp(redisUrl: string, timeoutMs = 2000): Promise<
 }
 
 export function isSystemReady(status: HealthStatus): boolean {
-  return status.checks.database !== 'down' && status.checks.redis !== 'down';
+  return status.checks.database === 'up' && status.checks.redis !== 'down';
+}
+
+function withTimeout<T>(operation: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error(`Health check timed out after ${timeoutMs}ms`)),
+      timeoutMs,
+    );
+    operation.then(
+      (value) => {
+        clearTimeout(timeout);
+        resolve(value);
+      },
+      (error: unknown) => {
+        clearTimeout(timeout);
+        reject(error);
+      },
+    );
+  });
 }
 
 export async function evaluateSystemHealth(
@@ -124,7 +144,7 @@ export async function evaluateSystemHealth(
   if (options.databaseUrl) {
     if (options.checkDatabase) {
       try {
-        database = (await options.checkDatabase()) ? 'up' : 'down';
+        database = (await withTimeout(options.checkDatabase(), options.databaseTimeoutMs ?? 2000)) ? 'up' : 'down';
       } catch {
         database = 'down';
       }
@@ -145,7 +165,7 @@ export async function evaluateSystemHealth(
   }
 
   return {
-    status: database === 'down' || redis === 'down' ? 'degraded' : 'ok',
+    status: database !== 'up' || redis === 'down' ? 'degraded' : 'ok',
     service: 'manara-erp-api',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
