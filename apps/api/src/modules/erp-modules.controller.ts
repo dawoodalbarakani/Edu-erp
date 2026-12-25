@@ -5,6 +5,7 @@ import { PrismaService } from '../infrastructure/database/prisma.service';
 import { BranchScopeGuard, JwtAuthGuard, PermissionsGuard, type VerifiedRequestUser } from '../common/guards/auth.guards';
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
+import { buildDocumentTenantScope } from './document-tenant-scope';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -619,7 +620,10 @@ export class PlatformController {
   @Delete('documents/:id')
   @RequirePermissions('documents.write')
   async deleteDocument(@Param('id') id: string, @Req() req: ScopedRequest) {
-    await this.prisma.document.delete({ where: { id } });
+    const result = await this.prisma.document.deleteMany({
+      where: buildDocumentTenantScope(id, req.user.tenantId),
+    });
+    if (result.count === 0) throw new NotFoundException('Document not found.');
     return { success: true, data: { deleted: true, id }, correlationId: req.correlationId };
   }
 
