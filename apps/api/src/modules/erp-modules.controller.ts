@@ -6,6 +6,7 @@ import { BranchScopeGuard, JwtAuthGuard, PermissionsGuard, type VerifiedRequestU
 import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 import { buildDocumentTenantScope } from './document-tenant-scope';
+import { buildStudentBranchScope } from './student-tenant-scope';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -166,7 +167,8 @@ export class StudentsController {
   @Post(':id/transfer')
   @RequirePermissions('students.approve')
   async transferBranch(@Param('id') id: string, @Body() body: { toBranchId: string; reason?: string }, @Req() req: ScopedRequest) {
-    const student = await this.prisma.student.findUniqueOrThrow({ where: { id } });
+    const student = await this.prisma.student.findFirst({ where: buildStudentBranchScope(id, req.user.branchIds, req.activeBranchId) });
+    if (!student) throw new NotFoundException('Student not found.');
     if (!req.user.branchIds.includes(student.branchId) || !req.user.branchIds.includes(body.toBranchId)) {
       throw new ForbiddenException('You must have access to both the source and destination branches to transfer a student.');
     }
@@ -176,7 +178,12 @@ export class StudentsController {
       await tx.studentTransfer.create({
         data: { studentId: id, fromBranchId: student.branchId, toBranchId: body.toBranchId, reason: body.reason || '' },
       });
-      const res = await tx.student.update({ where: { id }, data: { branchId: body.toBranchId } });
+      const moved = await tx.student.updateMany({
+        where: { id, branchId: student.branchId },
+        data: { branchId: body.toBranchId },
+      });
+      if (moved.count === 0) throw new ConflictException('Student branch changed during transfer. Retry the operation.');
+      const res = await tx.student.findUniqueOrThrow({ where: { id } });
       await tx.auditLog.create({
         data: { actorUserId: req.user.sub, branchId: body.toBranchId, action: 'TRANSFER_STUDENT', module: 'students', entityType: 'Student', entityId: id, correlationId: req.correlationId },
       });
