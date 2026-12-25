@@ -44,3 +44,15 @@
 | REL-002 | Backup/restore operations | No scheduled restore rehearsal against an isolated staging database | High: backup integrity does not prove recoverability | M | P1 | Open — restore script now requires checksum and explicit target confirmation; rehearsal not run |
 | REL-003 | Worker/scheduler | Healthcheck verifies PID 1 process only, not queue-consumer progress | Medium: a live but stalled consumer may remain marked healthy | M | P2 | Open — add application-level worker heartbeat/queue readiness |
 | REL-004 | Production operations | No verified load test, SLO/alerting baseline, or rollback rehearsal | High | L | P1 | Open — no production deployment or operational rehearsal performed |
+
+
+## Domain Rule Characterization Backlog
+
+| Item | Location | Type | Risk | Effort | Priority | Status |
+|---|---|---|---|---|---|---|
+| DDD-001 | Tenant/Organization/Branch-scoped API, worker, export queries | Cross-tenant authorization invariant | Critical | L | P0 | Open — verify every access path and add negative cross-tenant tests |
+| DDD-002 | StudentInvoice, Payment, PaymentAllocation, Receipt | Financial transaction invariants | Critical | L | P0 | Open — prove allocation totals, invoice balance, idempotency, refunds, and receipt timing are atomic under retries |
+| DDD-003 | Timetable, Teacher, Section, ClassRoom | Scheduling invariants | High | M | P1 | Open — characterize teacher/room/section collision and weekly workload rules |
+| DDD-004 | Admission, Student, Enrollment | Student lifecycle transition rules | High | M | P1 | Open — confirm allowed admission stages and idempotent admission-to-enrollment transition with school owners |
+| DDD-005 | OutboxEvent and asynchronous consumers | Cross-area handoff reliability | High | M | P1 | Open — inventory actual producers/consumers, event versions, retries, and dead-letter ownership |
+| DDD-006 | `packages/domain` and API module ownership | Transitional mixed domain package / incomplete package ownership | Medium | L | P2 | Open — move one tested business slice at a time; no big-bang rewrite |
