@@ -18,8 +18,8 @@ Operating constraints:
 | 3 | `clean-code` | Document the seed factory contract and retain its readable literal-data structure; characterization test verifies fresh nested snapshots | Complete — no behavior change; merged in `90f851a` |
 | 4 | `software-design-philosophy` | Review Core module boundaries, production persistence semantics, dependency leakage, and alternatives | Complete — review in `docs/DESIGN-REVIEW.md`, merged in `3163fd1` |
 | 5 | `clean-architecture` | Make Core production persistence strict, preserve dependency inversion, remove school-vertical type dependency, and create `docs/ARCHITECTURE.md` | Complete — strict Prisma adapter, explicit 501 for unsupported user writes, PostgreSQL restart/persistence test, baseline RBAC seed, and all CI/container gates passed in run `51688578110`; latest implementation commit `a54f256` |
-| 6 | `pragmatic-programmer` | Improve engineering feedback loops, automation, and operational practices | Pending |
-| 7 | `release-it` | Release/reliability workflow and `docs/RELIABILITY.md` | Pending |
+| 6 | `pragmatic-programmer` | Improve engineering feedback loops, automation, and operational practices | Complete — single-source RBAC policy, fail-fast Prisma composition contract, PostgreSQL tracer-bullet test; CI `51690014091` passed |
+| 7 | `release-it` | Release/reliability workflow and `docs/RELIABILITY.md` | Complete — fail-closed readiness, bounded DB probe, worker/scheduler process healthchecks, safe backup/restore, CI shell validation; CI `51692258165` passed |
 | 8 | `domain-driven-design` | Clarify bounded contexts, ubiquitous language, and domain ownership; finalize architecture documentation | Pending |
 
 ## Phase 1 Acceptance Gate
@@ -47,3 +47,23 @@ Phase 1 database safety gate is closed; all recorded schema differences are reso
 - [x] Workspace/API typecheck, builds, lint, 164 unit/integration tests, browser E2E, schema parity, and all four production container builds passed in CI run `51688578110`.
 
 Phase 5 is closed. Production deployment was not performed.
+
+
+## Phase 6 Acceptance Gate
+
+- [x] Shared Core role-action policy is defined once in `packages/shared/src/core-permissions.ts` and consumed by Core preview seed and database seed.
+- [x] Prisma adapter validates required delegates at construction and fails fast if composition is incomplete.
+- [x] PostgreSQL integration test verifies the end-to-end persistence tracer bullet.
+- [x] CI `51690014091` passed schema parity, typechecks, lint, 172 tests (including integration), E2E, and all production image builds.
+
+## Phase 7 Acceptance Gate
+
+- [x] API readiness requires a live PostgreSQL connection; unconfigured/down database returns not-ready.
+- [x] PostgreSQL health probe is bounded to 2 seconds; Redis down is not-ready, while Redis unconfigured remains optional for non-production modes.
+- [x] Worker and scheduler containers expose process-liveness healthchecks.
+- [x] Backup archives are written with restrictive permissions, validated before publication, and checksummed.
+- [x] Restore requires exact target database confirmation, checksum verification, and archive validation.
+- [x] CI validates backup shell syntax and production Compose configuration.
+- [x] CI `51692258165` passed 172 unit/integration tests, 34 browser E2E tests, and all four production image builds.
+
+Phase 7 does not imply a production release. Offsite backup, restore rehearsal, load testing, alerting/SLOs, and rollback rehearsal remain tracked operational gaps.
