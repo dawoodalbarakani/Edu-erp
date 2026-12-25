@@ -41,6 +41,7 @@ import {
   type TripStatus,
 } from '@manara/domain';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { buildActiveTenantUsersScope, buildAnnouncementTenantScope, buildTenantBranchRelationScope, buildTenantTeacherScope } from './expansion-tenant-scope';
 import {
   BranchScopeGuard,
   JwtAuthGuard,
@@ -634,6 +635,7 @@ export class ExpansionController {
     });
     if (!slot) throw new NotFoundException('Cover slot not found.');
     const teachers = await this.prisma.teacher.findMany({
+      where: buildTenantTeacherScope(req.user.tenantId),
       include: { employee: true, timetables: true },
     });
     const activeCovers = await this.prisma.teacherSubstitution.findMany({
@@ -679,7 +681,7 @@ export class ExpansionController {
       throw new ConflictException('Branch is outside the user access scope.');
     }
     const teacher = await this.prisma.teacher.findFirst({
-      where: { id: parsed.data.teacherId },
+      where: { id: parsed.data.teacherId, ...buildTenantTeacherScope(req.user.tenantId) },
       include: {
         employee: true,
         timetables: {
@@ -742,6 +744,7 @@ export class ExpansionController {
       orderBy: [{ period: 'asc' }],
     });
     const teachers = await this.prisma.teacher.findMany({
+      where: buildTenantTeacherScope(req.user.tenantId),
       include: { employee: true, timetables: true },
     });
     const activeCovers = await this.prisma.teacherSubstitution.findMany({
@@ -944,14 +947,14 @@ export class ExpansionController {
   @SetMetadata(PERMISSIONS_KEY, ['communication.view'])
   async getAnnouncementReach(@Req() req: AuthedRequest) {
     const announcements = await this.prisma.announcement.findMany({
-      where: req.activeBranchId ? { OR: [{ branchId: req.activeBranchId }, { branchId: null }] } : {},
+      where: buildAnnouncementTenantScope(req.user.tenantId, req.user.branchIds, req.activeBranchId, req.user.role === 'super_admin'),
       orderBy: { publishedAt: 'desc' },
       take: 25,
     });
     const receipts = await this.prisma.announcementReadReceipt.findMany({
       where: { tenantId: req.user.tenantId },
     });
-    const targetUsers = await this.prisma.user.findMany({ where: { isActive: true }, select: { id: true } });
+    const targetUsers = await this.prisma.user.findMany({ where: buildActiveTenantUsersScope(req.user.tenantId), select: { id: true } });
     const targetIds = targetUsers.map((u: typeof targetUsers[number]) => u.id);
     return announcements.map((ann: typeof announcements[number]) => ({
       ...ann,
@@ -1343,14 +1346,15 @@ export class ExpansionController {
   async triggerBatchExport(@Body() body: unknown, @Req() req: AuthedRequest) {
     const parsed = CreateBatchExportSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const tenantBranch = buildTenantBranchRelationScope(req.user.tenantId, req.user.branchIds, req.activeBranchId, req.user.role === 'super_admin');
     const count =
       parsed.data.dataset === 'students'
-        ? await this.prisma.student.count()
+        ? await this.prisma.student.count({ where: { branch: tenantBranch } })
         : parsed.data.dataset === 'attendance'
-          ? await this.prisma.attendance.count()
+          ? await this.prisma.attendance.count({ where: { branch: tenantBranch } })
           : parsed.data.dataset === 'grades'
-            ? await this.prisma.grade.count()
-            : await this.prisma.enrollment.count();
+            ? await this.prisma.grade.count({ where: { student: { branch: tenantBranch } } })
+            : await this.prisma.enrollment.count({ where: { branch: tenantBranch } });
     return this.prisma.batchExportJob.create({
       data: {
         tenantId: req.user.tenantId,
