@@ -42,6 +42,7 @@ import { partyModuleManifest } from '@momken/module-party';
 import { schoolModuleManifest } from '@momken/module-school';
 import { inventoryModuleManifest } from '@momken/module-inventory';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { buildDynamicRecordTenantScope } from './dynamic-record-tenant-scope';
 import {
   BranchScopeGuard,
   JwtAuthGuard,
@@ -337,9 +338,15 @@ export class MomkenPlatformController {
       ctx: securityContext,
       allowedFields,
     });
-    const branchWhere = { branchId: req.activeBranchId ? req.activeBranchId : { in: req.user.branchIds } };
+    const tenantRecordScope = buildDynamicRecordTenantScope(
+      tenantId,
+      modelCode,
+      req.user.branchIds,
+      req.activeBranchId,
+      req.user.role === 'super_admin',
+    );
     const rows = await this.prisma.dynamicRecord.findMany({
-      where: { AND: [{ modelCode }, recordWhere, branchWhere] } as never,
+      where: { AND: [tenantRecordScope, recordWhere] } as never,
       orderBy: { createdAt: 'desc' },
       take: 500,
     });
