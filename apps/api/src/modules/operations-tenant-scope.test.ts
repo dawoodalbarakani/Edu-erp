@@ -28,3 +28,17 @@ test('active branch narrows inventory movement lookup', () => {
     movements: { some: { warehouse: { branchId: 'branch-a' } } },
   });
 });
+
+test('payroll lines are restricted to employees in permitted branches', async () => {
+  const { buildPayrollLineBranchScope } = await import('./operations-tenant-scope');
+  assert.deepEqual(buildPayrollLineBranchScope(['branch-a', 'branch-b']), {
+    employee: { branchId: { in: ['branch-a', 'branch-b'] } },
+  });
+});
+
+test('active branch narrows payroll lines to its employees', async () => {
+  const { buildPayrollLineBranchScope } = await import('./operations-tenant-scope');
+  assert.deepEqual(buildPayrollLineBranchScope(['branch-a', 'branch-b'], 'branch-b'), {
+    employee: { branchId: 'branch-b' },
+  });
+});

@@ -7,7 +7,7 @@ import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 import { buildDocumentTenantScope } from './document-tenant-scope';
 import { buildStudentBranchScope } from './student-tenant-scope';
-import { buildInventoryItemBranchScope, buildLibraryBookBranchScope } from './operations-tenant-scope';
+import { buildInventoryItemBranchScope, buildLibraryBookBranchScope, buildPayrollLineBranchScope } from './operations-tenant-scope';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -564,7 +564,7 @@ export class HrController {
   @Get('payrolls')
   @RequirePermissions('payroll.read')
   async listPayrolls(@Req() req: ScopedRequest) {
-    const data = await this.prisma.payroll.findMany({ where: buildBranchWhere(req), include: { lines: { include: { payslip: true } } }, orderBy: { monthKey: 'desc' } });
+    const data = await this.prisma.payroll.findMany({ where: buildBranchWhere(req), include: { lines: { where: buildPayrollLineBranchScope(req.user.branchIds, req.activeBranchId), include: { payslip: true } } }, orderBy: { monthKey: 'desc' } });
     return { success: true, data, correlationId: req.correlationId };
   }
 }

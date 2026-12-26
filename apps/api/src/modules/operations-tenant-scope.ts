@@ -25,3 +25,14 @@ export function buildInventoryItemBranchScope(
     },
   };
 }
+
+export function buildPayrollLineBranchScope(
+  branchIds: readonly string[],
+  activeBranchId?: string,
+) {
+  return {
+    employee: {
+      branchId: activeBranchId ? activeBranchId : { in: [...branchIds] },
+    },
+  };
+}
