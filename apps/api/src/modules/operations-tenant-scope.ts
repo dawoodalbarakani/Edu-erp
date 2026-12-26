@@ -57,3 +57,17 @@ export function buildMaintenanceBranchScope(
     branchId: activeBranchId ? activeBranchId : { in: [...branchIds] },
   };
 }
+
+export function buildTransportRouteBranchScope(
+  branchIds: readonly string[],
+  activeBranchId?: string,
+) {
+  const branchScope = activeBranchId ? activeBranchId : { in: [...branchIds] };
+  return {
+    branchId: branchScope,
+    OR: [
+      { vehicleId: null },
+      { vehicle: { is: { branchId: branchScope } } },
+    ],
+  };
+}

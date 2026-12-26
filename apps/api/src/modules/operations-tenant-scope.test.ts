@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildInventoryItemBranchScope,
   buildLibraryBookBranchScope,
+  buildTransportRouteBranchScope,
 } from './operations-tenant-scope';
 
 test('library book lookup is restricted to membership branches', () => {
@@ -61,5 +62,26 @@ test('facility maintenance records are restricted to facility branch', async () 
   const { buildMaintenanceBranchScope } = await import('./operations-tenant-scope');
   assert.deepEqual(buildMaintenanceBranchScope(['branch-a', 'branch-b'], 'branch-b'), {
     branchId: 'branch-b',
+  });
+});
+
+
+test('transport routes cannot expose vehicles from branches outside membership', () => {
+  assert.deepEqual(buildTransportRouteBranchScope(['branch-a', 'branch-b']), {
+    branchId: { in: ['branch-a', 'branch-b'] },
+    OR: [
+      { vehicleId: null },
+      { vehicle: { is: { branchId: { in: ['branch-a', 'branch-b'] } } } },
+    ],
+  });
+});
+
+test('active branch constrains both transport routes and assigned vehicles', () => {
+  assert.deepEqual(buildTransportRouteBranchScope(['branch-a', 'branch-b'], 'branch-b'), {
+    branchId: 'branch-b',
+    OR: [
+      { vehicleId: null },
+      { vehicle: { is: { branchId: 'branch-b' } } },
+    ],
   });
 });

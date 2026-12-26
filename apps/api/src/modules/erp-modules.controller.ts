@@ -7,7 +7,7 @@ import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 import { buildDocumentTenantScope } from './document-tenant-scope';
 import { buildStudentBranchScope } from './student-tenant-scope';
-import { buildInventoryItemBranchScope, buildLibraryBookBranchScope, buildPayrollLineBranchScope, buildAnnouncementBranchScope, buildMaintenanceBranchScope } from './operations-tenant-scope';
+import { buildInventoryItemBranchScope, buildLibraryBookBranchScope, buildPayrollLineBranchScope, buildAnnouncementBranchScope, buildMaintenanceBranchScope, buildTransportRouteBranchScope } from './operations-tenant-scope';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -585,7 +585,7 @@ export class OperationsController {
   @Get('transport')
   @RequirePermissions('transportation.read')
   async transport(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.transportRoute.findMany({ where: buildBranchWhere(req), include: { stops: true, vehicle: true } }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.transportRoute.findMany({ where: buildTransportRouteBranchScope(req.user.branchIds, req.activeBranchId), include: { stops: true, vehicle: true } }), correlationId: req.correlationId };
   }
 
   @Get('inventory')
