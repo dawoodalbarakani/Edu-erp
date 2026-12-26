@@ -7,6 +7,7 @@ import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 import { buildDocumentTenantScope } from './document-tenant-scope';
 import { buildStudentBranchScope } from './student-tenant-scope';
+import { buildInventoryItemBranchScope, buildLibraryBookBranchScope } from './operations-tenant-scope';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -365,10 +366,10 @@ export class FinanceController {
     if (!body.invoiceId || !Number.isFinite(amount) || amount <= 0) {
       throw new BadRequestException('Valid invoiceId and positive payment amount are required.');
     }
-    const invoice = await this.prisma.studentInvoice.findUniqueOrThrow({ where: { id: body.invoiceId } });
-    if (!req.user.branchIds.includes(invoice.branchId)) {
-      throw new BadRequestException('Branch access denied.');
-    }
+    const invoice = await this.prisma.studentInvoice.findFirst({
+      where: buildStudentBranchScope(body.invoiceId, req.user.branchIds, req.activeBranchId),
+    });
+    if (!invoice) throw new NotFoundException('Invoice not found.');
     const remaining = Math.max(0, Number(invoice.totalAmount) - Number(invoice.paidAmount));
     if (remaining <= 0) throw new BadRequestException('Invoice is already settled.');
     const applied = Math.min(remaining, amount);
@@ -578,7 +579,7 @@ export class OperationsController {
   @Get('library')
   @RequirePermissions('library.read')
   async library(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.libraryBook.findMany({ where: { copies: { some: { branchId: { in: req.user.branchIds } } } }, include: { copies: { where: { branchId: { in: req.user.branchIds } } } } }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.libraryBook.findMany({ where: buildLibraryBookBranchScope(req.user.branchIds, req.activeBranchId), include: { copies: { where: buildBranchWhere(req) } } }), correlationId: req.correlationId };
   }
 
   @Get('transport')
@@ -590,7 +591,7 @@ export class OperationsController {
   @Get('inventory')
   @RequirePermissions('inventory.read')
   async inventory(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.inventoryItem.findMany({ where: { movements: { some: { warehouse: { branchId: { in: req.user.branchIds } } } } }, orderBy: { sku: 'asc' } }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.inventoryItem.findMany({ where: buildInventoryItemBranchScope(req.user.branchIds, req.activeBranchId), orderBy: { sku: 'asc' } }), correlationId: req.correlationId };
   }
 
   @Get('procurement')
