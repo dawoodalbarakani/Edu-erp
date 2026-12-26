@@ -7,7 +7,7 @@ import { RequirePermissions } from '../common/decorators/permissions.decorator';
 import { buildInvoicePaymentCompareAndSet } from './finance-payment-invariants';
 import { buildDocumentTenantScope } from './document-tenant-scope';
 import { buildStudentBranchScope } from './student-tenant-scope';
-import { buildInventoryItemBranchScope, buildLibraryBookBranchScope, buildPayrollLineBranchScope } from './operations-tenant-scope';
+import { buildInventoryItemBranchScope, buildLibraryBookBranchScope, buildPayrollLineBranchScope, buildAnnouncementBranchScope, buildMaintenanceBranchScope } from './operations-tenant-scope';
 
 type ScopedRequest = Request & { user: VerifiedRequestUser; activeBranchId?: string; correlationId?: string };
 
@@ -603,7 +603,7 @@ export class OperationsController {
   @Get('facilities')
   @RequirePermissions('facilities.read')
   async facilities(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.facility.findMany({ where: buildBranchWhere(req), include: { bookings: true, maintenance: true } }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.facility.findMany({ where: buildBranchWhere(req), include: { bookings: true, maintenance: { where: buildMaintenanceBranchScope(req.user.branchIds, req.activeBranchId) } } }), correlationId: req.correlationId };
   }
 }
 
@@ -616,7 +616,7 @@ export class PlatformController {
 
   @Get('announcements')
   async announcements(@Req() req: ScopedRequest) {
-    return { success: true, data: await this.prisma.announcement.findMany({ where: { branchId: { in: req.user.branchIds } }, orderBy: { publishedAt: 'desc' }, take: 50 }), correlationId: req.correlationId };
+    return { success: true, data: await this.prisma.announcement.findMany({ where: buildAnnouncementBranchScope(req.user.branchIds, req.activeBranchId), orderBy: { publishedAt: 'desc' }, take: 50 }), correlationId: req.correlationId };
   }
 
   @Get('documents')

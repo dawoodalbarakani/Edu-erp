@@ -42,3 +42,24 @@ test('active branch narrows payroll lines to its employees', async () => {
     employee: { branchId: 'branch-b' },
   });
 });
+
+test('announcements include global and permitted-branch records only', async () => {
+  const { buildAnnouncementBranchScope } = await import('./operations-tenant-scope');
+  assert.deepEqual(buildAnnouncementBranchScope(['branch-a', 'branch-b']), {
+    OR: [{ branchId: null }, { branchId: { in: ['branch-a', 'branch-b'] } }],
+  });
+});
+
+test('active branch limits branch announcements while retaining global announcements', async () => {
+  const { buildAnnouncementBranchScope } = await import('./operations-tenant-scope');
+  assert.deepEqual(buildAnnouncementBranchScope(['branch-a', 'branch-b'], 'branch-a'), {
+    OR: [{ branchId: null }, { branchId: 'branch-a' }],
+  });
+});
+
+test('facility maintenance records are restricted to facility branch', async () => {
+  const { buildMaintenanceBranchScope } = await import('./operations-tenant-scope');
+  assert.deepEqual(buildMaintenanceBranchScope(['branch-a', 'branch-b'], 'branch-b'), {
+    branchId: 'branch-b',
+  });
+});

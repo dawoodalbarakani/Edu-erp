@@ -36,3 +36,24 @@ export function buildPayrollLineBranchScope(
     },
   };
 }
+
+export function buildAnnouncementBranchScope(
+  branchIds: readonly string[],
+  activeBranchId?: string,
+) {
+  return {
+    OR: [
+      { branchId: null },
+      { branchId: activeBranchId ? activeBranchId : { in: [...branchIds] } },
+    ],
+  };
+}
+
+export function buildMaintenanceBranchScope(
+  branchIds: readonly string[],
+  activeBranchId?: string,
+) {
+  return {
+    branchId: activeBranchId ? activeBranchId : { in: [...branchIds] },
+  };
+}
